@@ -17,6 +17,12 @@ interface FeedSource {
 
     /** Marks posts read or unread on the server. */
     suspend fun setRead(entryIds: List<Long>, read: Boolean)
+
+    /**
+     * The whole article from the post's own web page, for feeds that send only a summary. The server
+     * fetches it; its own copy of the post is left unchanged.
+     */
+    suspend fun fullArticle(entryId: Long): String
 }
 
 data class RemoteAccount(val id: Long, val username: String)

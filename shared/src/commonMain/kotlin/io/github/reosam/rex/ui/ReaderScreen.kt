@@ -6,6 +6,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -92,14 +99,45 @@ fun ReaderScreen(
     }
     val dark = isSystemInDarkTheme()
     var text by remember { mutableStateOf(rex.repo.textOptions) }
-    val html = remember(entryId, dark, text) {
-        readerHtml(post, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post), text)
+    val scope = rememberCoroutineScope()
+
+    // Full article: the version the post was last read in, or the blog's "Always load full article"
+    var fullContent by remember(entryId) { mutableStateOf(rex.repo.fullArticle(entryId)?.content) }
+    var wantFull by remember(entryId) { mutableStateOf(rex.repo.opensFull(entryId, post.feedId)) }
+    var loading by remember(entryId) { mutableStateOf(false) }
+    var failed by remember(entryId) { mutableStateOf(0) }
+    // After a switch the other version starts at the top; on opening, each version reopens where it was left
+    var switched by remember(entryId) { mutableStateOf(false) }
+    val showingFull = wantFull && fullContent != null
+
+    fun loadFull() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                fullContent = rex.loadFullArticle(entryId)
+                switched = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                wantFull = false
+                failed++
+            } finally {
+                loading = false
+            }
+        }
     }
-    val state = remember(entryId) {
+    LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
+
+    val html = remember(entryId, dark, text, showingFull) {
+        val shown = if (showingFull) post.copy(content = fullContent.orEmpty()) else post
+        readerHtml(shown, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post), text)
+    }
+    val state = remember(entryId, showingFull) {
         PostBodyState(
             post = post,
-            initialFraction = rex.repo.position(entryId),
-            savePosition = { rex.repo.savePosition(entryId, it) },
+            initialFraction = if (switched) null else rex.repo.position(entryId, showingFull),
+            savePosition = { rex.repo.savePosition(entryId, it, showingFull) },
             openLink = platform::openUrl,
             onScroll = { dy, atEnd ->
                 when {
@@ -112,33 +150,47 @@ fun ReaderScreen(
     }
     Box(modifier.fillMaxSize()) {
         PostBody(state, html, dark, Modifier.fillMaxSize())
-        AnimatedVisibility(
-            visible = barVisible,
-            enter = slideInVertically { it * 2 },
-            exit = slideOutVertically { it * 2 },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("fullArticleLoading"))
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ReaderBar(
-                read = read,
-                starred = starred,
-                hasNext = next != null,
-                fullArticle = false,
-                fullArticleEnabled = false,
-                canShare = post.url.isNotBlank(),
-                onToggleRead = {
-                    read = !read
-                    rex.repo.setRead(entryId, read)
-                    platform.pushStatusSoon()
-                },
-                onToggleStar = {
-                    starred = !starred
-                    rex.repo.setStarred(entryId, starred)
-                    platform.pushStatusSoon()
-                },
-                onNext = { next?.let(onOpenNext) },
-                onFullArticle = {},
-                onShare = { platform.share(post.title, post.url) },
-            )
+            FullArticleError(failed)
+            AnimatedVisibility(
+                visible = barVisible,
+                enter = slideInVertically { it * 2 },
+                exit = slideOutVertically { it * 2 },
+            ) {
+                ReaderBar(
+                    read = read,
+                    starred = starred,
+                    hasNext = next != null,
+                    fullArticle = showingFull,
+                    fullArticleEnabled = !loading && (fullContent != null || post.url.isNotBlank()),
+                    canShare = post.url.isNotBlank(),
+                    onToggleRead = {
+                        read = !read
+                        rex.repo.setRead(entryId, read)
+                        platform.pushStatusSoon()
+                    },
+                    onToggleStar = {
+                        starred = !starred
+                        rex.repo.setStarred(entryId, starred)
+                        platform.pushStatusSoon()
+                    },
+                    onNext = { next?.let(onOpenNext) },
+                    onFullArticle = {
+                        when {
+                            showingFull -> { wantFull = false; switched = true; rex.repo.setShowingFull(entryId, false) }
+                            fullContent != null -> { wantFull = true; switched = true; rex.repo.setShowingFull(entryId, true) }
+                            else -> { wantFull = true; loadFull() }
+                        }
+                    },
+                    onShare = { platform.share(post.title, post.url) },
+                )
+            }
         }
     }
     if (showTextOptions) {
@@ -149,6 +201,31 @@ fun ReaderScreen(
         )
     }
 }
+
+/** "Couldn't load the full article", shown for a few seconds after each failure ([failures] counts them). */
+@Composable
+private fun FullArticleError(failures: Int) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(failures) {
+        if (failures == 0) return@LaunchedEffect
+        visible = true
+        delay(FULL_ARTICLE_ERROR_MS)
+        visible = false
+    }
+    if (visible) {
+        Surface(
+            modifier = Modifier.padding(bottom = 8.dp).testTag("fullArticleError"),
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ) {
+            Text("Couldn't load the full article", maxLines = 1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        }
+    }
+}
+
+private const val FULL_ARTICLE_ERROR_MS = 4_000L
 
 /**
  * The reader's floating bar: one row of five icons, the same on every post whatever the blog's name.

@@ -47,6 +47,24 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun fullArticleUsesFetchContentWithoutSavingOnTheServer() = runTest {
+        val s = source { respond("""{"content":"<p>The whole column</p>","reading_time":12}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals("<p>The whole column</p>", s.fullArticle(42))
+        val req = requests.single()
+        assertEquals(HttpMethod.Get, req.method)
+        assertEquals("/v1/entries/42/fetch-content", req.url.encodedPath)
+        assertEquals(null, req.url.parameters["update_content"])
+    }
+
+    @Test
+    fun fullArticleFailsWhenMinifluxCantLoadThePage() = runTest {
+        val s = source { respond("""{"error_message":"scraper: unable to fetch"}""", HttpStatusCode.InternalServerError, jsonHeaders) }
+        assertFailsWith<SourceException.Server> { s.fullArticle(42) }
+        val empty = source { respond("""{"content":"","reading_time":0}""", HttpStatusCode.OK, jsonHeaders) }
+        assertFailsWith<SourceException.Server> { empty.fullArticle(42) }
+    }
+
+    @Test
     fun putsStatus() = runTest {
         val s = source { respond("", HttpStatusCode.NoContent) }
         s.setRead(listOf(1, 2), true)

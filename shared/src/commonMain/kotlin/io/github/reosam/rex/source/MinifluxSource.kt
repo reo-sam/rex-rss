@@ -22,7 +22,8 @@ import kotlin.time.Instant
 
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
- * Uses only `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries` and `PUT /v1/entries`.
+ * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries` and
+ * `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
  */
@@ -83,6 +84,19 @@ class MinifluxSource(
             }
             checkStatus(response)
         }
+    }
+
+    /**
+     * Miniflux's "fetch original content", the API behind the web interface's button of the same name
+     * (`GET /v1/entries/{id}/fetch-content`, checked in the 2.3.6 source). Miniflux downloads the post's
+     * page, extracts the article with its scraper rules, sanitises it and returns it. Without
+     * `update_content=true` it doesn't save the result; the web interface's button does. Rex keeps the
+     * article locally and leaves the server's copy as the feed sent it.
+     */
+    override suspend fun fullArticle(entryId: Long): String {
+        val answer: ContentJson = call { client.get("$base/v1/entries/$entryId/fetch-content") }
+        if (answer.content.isBlank()) throw SourceException.Server(200, "no article on the page")
+        return answer.content
     }
 
     private suspend inline fun <reified T> call(request: () -> HttpResponse): T {
@@ -187,6 +201,9 @@ private data class EntryJson(
 
 @Serializable
 private data class StatusJson(@SerialName("entry_ids") val entryIds: List<Long>, val status: String)
+
+@Serializable
+private data class ContentJson(val content: String = "")
 
 @Serializable
 private data class ErrorJson(@SerialName("error_message") val errorMessage: String = "")

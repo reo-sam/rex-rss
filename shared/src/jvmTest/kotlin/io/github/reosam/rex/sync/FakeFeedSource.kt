@@ -16,6 +16,9 @@ class FakeFeedSource : FeedSource {
     val queries = mutableListOf<EntryQuery>()
     val statusCalls = mutableListOf<Pair<List<Long>, Boolean>>()
     var offline = false
+    /** Full articles by post; a post missing here fails to load, as an unreachable page would. */
+    val fullArticles = mutableMapOf<Long, String>()
+    val fullArticleCalls = mutableListOf<Long>()
     var clockSeconds = 1_000_000L
 
     fun addFeed(id: Long, title: String = "Blog $id") {
@@ -47,6 +50,12 @@ class FakeFeedSource : FeedSource {
         check()
         statusCalls += entryIds to read
         entryIds.forEach { id -> entries[id]?.let { entries[id] = it.copy(read = read, changedAt = clockSeconds * 1000) } }
+    }
+
+    override suspend fun fullArticle(entryId: Long): String {
+        check()
+        fullArticleCalls += entryId
+        return fullArticles[entryId] ?: throw SourceException.Server(500, "couldn't fetch the page")
     }
 
     /** A change made in the Miniflux web interface. */

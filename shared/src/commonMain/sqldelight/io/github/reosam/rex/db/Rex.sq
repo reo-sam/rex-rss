@@ -38,10 +38,29 @@ CREATE TABLE EntryContent (
     content TEXT NOT NULL
 );
 
+-- Where the reader left each post. A post's feed version and its full article have positions of their own.
 CREATE TABLE Position (
-    entryId INTEGER NOT NULL PRIMARY KEY,
+    entryId INTEGER NOT NULL,
+    full INTEGER NOT NULL DEFAULT 0,
     scrollFraction REAL NOT NULL,
-    updated INTEGER NOT NULL
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (entryId, full)
+);
+
+-- The full article, fetched through Miniflux when the feed sends only a summary. Kept here only:
+-- Miniflux's own copy of the post is left as the feed sent it. `showing` is which version the post
+-- was last read in.
+CREATE TABLE FullContent (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    content TEXT NOT NULL,
+    fetchedAt INTEGER NOT NULL,
+    showing INTEGER NOT NULL DEFAULT 1
+);
+
+-- Per-blog choices made in Rex (kept apart from Feed, which every sync rewrites)
+CREATE TABLE FeedSetting (
+    feedId INTEGER NOT NULL PRIMARY KEY,
+    alwaysFull INTEGER NOT NULL DEFAULT 0
 );
 
 -- Read status changes made in Rex, waiting to be sent to Miniflux. One row per post: the latest wish wins.
@@ -156,10 +175,27 @@ UPDATE Entry SET starred = ? WHERE id = ?;
 -- Reading position
 
 positionFor:
-SELECT scrollFraction FROM Position WHERE entryId = ?;
+SELECT scrollFraction FROM Position WHERE entryId = ? AND full = ?;
 
 savePosition:
-INSERT OR REPLACE INTO Position(entryId, scrollFraction, updated) VALUES (?, ?, ?);
+INSERT OR REPLACE INTO Position(entryId, full, scrollFraction, updated) VALUES (?, ?, ?, ?);
+
+-- Full article
+
+fullContentFor:
+SELECT content, showing FROM FullContent WHERE entryId = ?;
+
+saveFullContent:
+INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing) VALUES (?, ?, ?, ?);
+
+setShowingFull:
+UPDATE FullContent SET showing = ? WHERE entryId = ?;
+
+alwaysFullFor:
+SELECT alwaysFull FROM FeedSetting WHERE feedId = ?;
+
+setAlwaysFull:
+INSERT OR REPLACE INTO FeedSetting(feedId, alwaysFull) VALUES (?, ?);
 
 -- Outbox
 
@@ -198,6 +234,10 @@ clearContent:
 DELETE FROM EntryContent;
 clearPositions:
 DELETE FROM Position;
+clearFullContent:
+DELETE FROM FullContent;
+clearFeedSettings:
+DELETE FROM FeedSetting;
 clearOutbox:
 DELETE FROM Outbox;
 clearValues:

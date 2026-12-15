@@ -121,6 +121,7 @@ class ReaderBarTest {
         onNodeWithTag("readerBlogName").performClick()
         waitForIdle()
         onNodeWithTag("blogList").assertExists()
+        waitUntil { onAllNodesWithTag("blogPost-12").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("blogPost-12").performClick()
         onNodeWithTag("nextPost").performClick()
         waitForIdle()

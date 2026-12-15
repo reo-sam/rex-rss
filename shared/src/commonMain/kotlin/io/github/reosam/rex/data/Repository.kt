@@ -40,6 +40,9 @@ data class ReaderPost(
     val content: String,
 )
 
+/** A post's full article as fetched through Miniflux, and whether it is the version showing. */
+data class FullArticle(val content: String, val showing: Boolean)
+
 /** The list the reader was opened from, which its Next button walks. */
 sealed interface ReaderOrigin {
     /** Home, in Home's order: blogs by last post, each with its latest titles. */
@@ -125,11 +128,40 @@ class RexRepository(
 
     fun pendingOutboxCount(): Int = q.pendingOutbox().executeAsList().size
 
-    fun position(entryId: Long): Double? = q.positionFor(entryId).executeAsOneOrNull()
+    /** Where the reader left [entryId]'s feed version, or its full article when [full]. */
+    fun position(entryId: Long, full: Boolean = false): Double? =
+        q.positionFor(entryId, if (full) 1 else 0).executeAsOneOrNull()
 
-    fun savePosition(entryId: Long, fraction: Double) {
-        q.savePosition(entryId, fraction.coerceIn(0.0, 1.0), now())
+    fun savePosition(entryId: Long, fraction: Double, full: Boolean = false) {
+        q.savePosition(entryId, if (full) 1 else 0, fraction.coerceIn(0.0, 1.0), now())
     }
+
+    /** The full article fetched earlier for [entryId], if any. */
+    fun fullArticle(entryId: Long): FullArticle? =
+        q.fullContentFor(entryId) { content, showing -> FullArticle(content, showing != 0L) }.executeAsOneOrNull()
+
+    /** Keeps a fetched full article, shown from now on. */
+    fun saveFullArticle(entryId: Long, content: String) {
+        q.saveFullContent(entryId, content, now(), 1)
+    }
+
+    /** Which version the post was last read in, so it reopens in the same one. */
+    fun setShowingFull(entryId: Long, showing: Boolean) {
+        q.setShowingFull(if (showing) 1 else 0, entryId)
+    }
+
+    /** True when posts of [feedId] open in the full article. */
+    fun alwaysFull(feedId: Long): Boolean = q.alwaysFullFor(feedId).executeAsOneOrNull() == 1L
+
+    fun setAlwaysFull(feedId: Long, on: Boolean) {
+        q.setAlwaysFull(feedId, if (on) 1 else 0)
+    }
+
+    /**
+     * Whether [entryId] opens in its full article: the version it was last read in, or else the blog's
+     * "Always load full article" switch.
+     */
+    fun opensFull(entryId: Long, feedId: Long): Boolean = fullArticle(entryId)?.showing ?: alwaysFull(feedId)
 
     // Settings and bookkeeping kept in the database
 
@@ -157,6 +189,7 @@ class RexRepository(
         db.transaction {
             q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
             q.clearPositions(); q.clearOutbox(); q.clearValues()
+            q.clearFullContent(); q.clearFeedSettings()
         }
     }
 

@@ -1,6 +1,11 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +53,7 @@ fun BlogScreen(
     var exhausted by remember(feedId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val now = remember { rex.now() }
+    var alwaysFull by remember(feedId) { mutableStateOf(rex.repo.alwaysFull(feedId)) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -76,6 +82,20 @@ fun BlogScreen(
                         Text(site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(value = alwaysFull, role = Role.Switch) {
+                            alwaysFull = it
+                            rex.repo.setAlwaysFull(feedId, it)
+                        }
+                        .padding(vertical = 4.dp)
+                        .testTag("alwaysFull"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Always load full article", style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f))
+                    Switch(checked = alwaysFull, onCheckedChange = null)
                 }
                 if (posts.isEmpty() && exhausted) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)

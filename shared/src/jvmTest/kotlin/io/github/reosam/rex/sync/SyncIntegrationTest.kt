@@ -3,6 +3,7 @@ package io.github.reosam.rex.sync
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.source.SourceException
 import kotlinx.coroutines.runBlocking
 import java.net.URI
 import java.net.http.HttpClient
@@ -76,6 +77,19 @@ class SyncIntegrationTest {
             assertEquals("unread", serverStatus(key, unread))
             assertEquals("read", serverStatus(key, read))
             assertEquals(215L, q.countRead().executeAsOne())
+
+            // Full article: Miniflux's fetch-content endpoint answers for a post, and leaves the server's
+            // copy of the post as the feed sent it. Whether the page itself loads depends on the original
+            // site being reachable from the server, so either outcome is accepted here.
+            val sample = ids.first()
+            val before = serverContent(key, sample)
+            val outcome = try {
+                "loaded ${source.fullArticle(sample).length} characters"
+            } catch (e: SourceException.Server) {
+                "Miniflux couldn't load the page (${e.message})"
+            }
+            println("SyncIntegrationTest: full article of post $sample: $outcome")
+            assertEquals(before, serverContent(key, sample), "fetching the full article doesn't change the server's copy")
         } finally {
             deleteApiKey(keyId)
         }
@@ -108,6 +122,12 @@ class SyncIntegrationTest {
         val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id")).header("X-Auth-Token", key).GET())
         assertEquals(200, r.statusCode(), r.body())
         return Regex("\"status\":\"(\\w+)\"").find(r.body())!!.groupValues[1]
+    }
+
+    private fun serverContent(key: String, id: Long): String {
+        val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id")).header("X-Auth-Token", key).GET())
+        assertEquals(200, r.statusCode(), r.body())
+        return Regex("\"content\":\"((?:[^\"\\\\]|\\\\.)*)\"").find(r.body())!!.groupValues[1]
     }
 
     private fun putStatus(key: String, id: Long, status: String) {
