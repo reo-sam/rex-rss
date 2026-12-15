@@ -8,6 +8,9 @@ plugins {
 dependencies {
     implementation(projects.shared)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.ui)
 }
 
 android {
