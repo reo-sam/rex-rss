@@ -27,8 +27,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # The signing key, so each APK installs as an update. Not given to pull requests from forks.
+      - name: Check out the signing key
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/checkout@v5
+        with:
+          repository: reo-sam/rex-rss-testdata
+          ssh-key: ${{ secrets.REX_TESTDATA_SSH_KEY }}
+          path: testdata
+          persist-credentials: false
+          sparse-checkout: signing
+
       - name: Unit tests, Android debug APK, desktop app
+        env:
+          REX_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew --console=plain :shared:allTests :androidApp:assembleDebug :desktopApp:build
+
+      - name: Check the APK is signed with Rex's key
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs androidApp/build/outputs/apk/debug/*.apk | tee certs.txt
+          grep -qi "SHA-256 digest: $(echo 'DD:34:C7:3D:B3:44:55:37:B5:6A:1C:85:53:84:66:1A:47:F0:7B:E2:DB:FF:24:35:88:ED:90:BE:05:7C:53:FB' | tr -d ':' | tr 'A-Z' 'a-z')" certs.txt
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v5

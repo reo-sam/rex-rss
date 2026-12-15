@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,6 +15,13 @@ dependencies {
     implementation(libs.compose.ui)
 }
 
+// Rex's fixed signing key lives in the private rex-rss-testdata repository, checked out into testdata/.
+// With it, every APK is signed the same way and installs as an update. Without it (pull requests from
+// forks), Gradle's throwaway debug key is used.
+val rexSigning = rootProject.file("testdata/signing/signing.properties")
+    .takeIf { it.exists() }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+
 android {
     namespace = "io.github.reosam.rex.android"
     compileSdk {
@@ -26,7 +34,8 @@ android {
         applicationId = "io.github.reosam.rex"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
+        // Each CI run gets a higher number, so a newer APK always installs over an older one
+        versionCode = System.getenv("REX_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.0.1"
     }
     packaging {
@@ -34,7 +43,20 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    signingConfigs {
+        if (rexSigning != null) {
+            create("rex") {
+                storeFile = rootProject.file("testdata/signing/" + rexSigning.getProperty("storeFile"))
+                storePassword = rexSigning.getProperty("storePassword")
+                keyAlias = rexSigning.getProperty("keyAlias")
+                keyPassword = rexSigning.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
+        getByName("debug") {
+            if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
+        }
         getByName("release") {
             isMinifyEnabled = false
         }
