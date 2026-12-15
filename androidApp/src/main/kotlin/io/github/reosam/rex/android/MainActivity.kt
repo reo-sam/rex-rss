@@ -27,6 +27,19 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        override fun share(title: String, url: String) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TITLE, title)
+            }
+            try {
+                startActivity(Intent.createChooser(send, null))
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
         override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)

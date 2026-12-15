@@ -28,7 +28,9 @@ class RecordingPlatform : RexPlatform {
     var signedIn = 0
     var signedOut = 0
     var pushes = 0
+    val shared = mutableListOf<Pair<String, String>>()
     override fun openUrl(url: String) { opened += url }
+    override fun share(title: String, url: String) { shared += title to url }
     override fun onSignedIn() { signedIn++ }
     override fun onSignedOut() { signedOut++ }
     override fun pushStatusSoon() { pushes++ }

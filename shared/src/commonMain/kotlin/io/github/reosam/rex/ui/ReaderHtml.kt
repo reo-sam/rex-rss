@@ -2,6 +2,12 @@ package io.github.reosam.rex.ui
 
 import io.github.reosam.rex.data.ReaderPost
 
+/**
+ * Space below the post, in CSS pixels (which equal dp in the WebView), so the floating bar never covers
+ * the last lines: the bar is 56 dp tall and sits 12 dp above the bottom.
+ */
+const val READER_BOTTOM_PADDING_PX = 112
+
 /** Colours for the reader page; taken from the app's colour scheme. */
 data class ReaderColors(val background: String, val text: String, val muted: String, val link: String, val rule: String)
 
@@ -15,11 +21,12 @@ val DarkReaderColors = ReaderColors("#151514", "#E6E4DF", "#A8A6A0", "#A9C7F0", 
  */
 fun readerCss(c: ReaderColors): String = """
     html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; padding: 20px 18px 48px; background: ${c.background}; color: ${c.text};
+    body { margin: 0; padding: 20px 18px ${READER_BOTTOM_PADDING_PX}px; background: ${c.background}; color: ${c.text};
            font: 18px/1.6 Georgia, "Noto Serif", serif; overflow-wrap: break-word; }
     main { max-width: 40em; margin: 0 auto; }
     header { margin-bottom: 1.6em; }
     h1.rex-title { font: 600 1.45em/1.25 system-ui, sans-serif; margin: 0 0 .35em; }
+    h1.rex-title a { color: inherit; text-decoration: none; }
     .rex-byline { font: .8em/1.4 system-ui, sans-serif; color: ${c.muted}; }
     h1, h2, h3, h4 { line-height: 1.3; }
     a { color: ${c.link}; }
@@ -43,6 +50,14 @@ fun escapeHtml(s: String): String = buildString(s.length) {
     }
 }
 
+/** The post's title; a link to the original when it has one, so tapping it opens the browser. */
+private fun titleHtml(post: ReaderPost): String {
+    val title = escapeHtml(post.title.ifBlank { "(untitled)" })
+    val url = post.url.trim()
+    val safe = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+    return if (safe) """<a class="rex-title-link" href="${escapeHtml(url)}">$title</a>""" else title
+}
+
 /** The complete page shown in the reader: title, byline, then the post body as Miniflux stored it. */
 fun readerHtml(post: ReaderPost, colors: ReaderColors, byline: String): String = """
     <!DOCTYPE html>
@@ -50,7 +65,7 @@ fun readerHtml(post: ReaderPost, colors: ReaderColors, byline: String): String =
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>${readerCss(colors)}</style></head>
     <body><main>
-    <header><h1 class="rex-title">${escapeHtml(post.title.ifBlank { "(untitled)" })}</h1>
+    <header><h1 class="rex-title">${titleHtml(post)}</h1>
     <div class="rex-byline">${escapeHtml(byline)}</div></header>
     <article>
 """.trimIndent() + "\n" + post.content + "\n</article></main></body></html>"

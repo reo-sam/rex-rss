@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +18,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.ui.BlogScreen
+import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
 import io.github.reosam.rex.ui.ReaderScreen
@@ -37,7 +41,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object ChangeServer : Screen
     data class Blog(val feedId: Long) : Screen
-    data class Reader(val entryId: Long) : Screen
+    data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
 }
 
 /** The whole app: sign-in until a server is set, then Home and the screens it opens. */
@@ -54,6 +58,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
 
         fun go(s: Screen) { stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
         fun syncNow() = scope.launch { runCatching { rex.sync() } }
 
         if (!signedIn) {
@@ -77,11 +82,24 @@ fun App(rex: RexApp, platform: RexPlatform) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(titleFor(screen, rex), maxLines = 1) },
+                    title = {
+                        val title = titleFor(screen, rex)
+                        if (screen is Screen.Reader) {
+                            // The blog's name; tapping it opens the blog's page
+                            val feedId = rex.repo.post(screen.entryId)?.feedId
+                            Text(
+                                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("readerBlogName")
+                                    .clickable(enabled = feedId != null) { feedId?.let { go(Screen.Blog(it)) } },
+                            )
+                        } else {
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
                     navigationIcon = {
                         if (stack.size > 1) {
                             IconButton(onClick = { back() }, modifier = Modifier.testTag("back")) {
-                                Text("←", style = MaterialTheme.typography.titleLarge)
+                                Icon(RexIcons.Back, contentDescription = "Back")
                             }
                         }
                     },
@@ -102,7 +120,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     postsPerBlog = postsPerBlog,
                     refreshing = status.running,
                     onRefresh = { syncNow() },
-                    onOpenPost = { go(Screen.Reader(it)) },
+                    onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
                     onOpenBlog = { go(Screen.Blog(it)) },
                     modifier = inner,
                 )
@@ -136,14 +154,16 @@ fun App(rex: RexApp, platform: RexPlatform) {
                 is Screen.Reader -> ReaderScreen(
                     rex = rex,
                     entryId = screen.entryId,
+                    origin = screen.origin,
                     platform = platform,
-                    onOpenBlog = { go(Screen.Blog(it)) },
+                    // Next replaces the post, so back still returns to the list
+                    onOpenNext = { replaceTop(Screen.Reader(it, screen.origin)) },
                     modifier = inner,
                 )
                 is Screen.Blog -> BlogScreen(
                     rex = rex,
                     feedId = screen.feedId,
-                    onOpenPost = { go(Screen.Reader(it)) },
+                    onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Blog(screen.feedId))) },
                     onOpenSite = platform::openUrl,
                     modifier = inner,
                 )

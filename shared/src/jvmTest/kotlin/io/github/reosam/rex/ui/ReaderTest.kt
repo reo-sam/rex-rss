@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ReaderTest {
     private val post = ReaderPost(1, 2, "Blog", "A <b>bold</b> & title", "https://blog.example/p", "Ann", 0,
-        false, "<table><tr><td>a</td></tr></table><script>alert(1)</script>")
+        false, false, "<table><tr><td>a</td></tr></table><script>alert(1)</script>")
 
     @Test
     fun pageEscapesTheTitleAndKeepsWideTablesInTheirOwnBox() {
@@ -30,6 +30,11 @@ class ReaderTest {
         assertTrue(html.contains("""name="viewport" content="width=device-width"""))
         assertTrue(readerHtml(post, DarkReaderColors, "").contains("#151514"))
         assertEquals("Blog · Ann", bylineFor(post))
+        // Tapping the title opens the original in the browser
+        assertTrue(html.contains("""<a class="rex-title-link" href="https://blog.example/p">A &lt;b&gt;"""))
+        // Room below the post so the floating bar never covers its last lines
+        assertTrue(html.contains("padding: 20px 18px ${READER_BOTTOM_PADDING_PX}px"))
+        assertFalse(readerHtml(post.copy(url = "javascript:alert(1)"), LightReaderColors, "").contains("rex-title-link"))
     }
 
     @Test
@@ -71,7 +76,7 @@ class ReaderTest {
         assertTrue(platform.pushes >= 1)
         onNodeWithTag("openInBrowser").performClick()
         assertEquals(listOf("https://blog1.example/5"), platform.opened)
-        onNodeWithTag("toggleRead").performClick()
+        onNodeWithTag("readToggle").performClick()
         assertEquals(0L, rex.db.rexQueries.entryById(5).executeAsOne().read)
         runBlocking { rex.sync() }
         assertFalse(server.entries.getValue(5).read)

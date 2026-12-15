@@ -143,6 +143,16 @@ WHERE feedId = :feedId
 ORDER BY published DESC, id DESC
 LIMIT :limit OFFSET :offset;
 
+-- The reader's Next from a blog page: the next older post of the same blog
+nextInBlog:
+SELECT id FROM Entry
+WHERE feedId = :feedId AND (published < :published OR (published = :published AND id < :id))
+ORDER BY published DESC, id DESC
+LIMIT 1;
+
+setStarred:
+UPDATE Entry SET starred = ? WHERE id = ?;
+
 -- Reading position
 
 positionFor:

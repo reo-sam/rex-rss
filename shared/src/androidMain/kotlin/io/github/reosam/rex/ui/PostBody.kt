@@ -56,11 +56,16 @@ actual fun PostBody(state: PostBodyState, modifier: Modifier) {
                     return true
                 }
 
-                override fun onPageFinished(view: WebView, url: String?) = restorer.start(view)
+                override fun onPageFinished(view: WebView, url: String?) {
+                    restorer.start(view)
+                    // A short post ends on the first screen: the bar stays up
+                    view.post { if (view.atEnd()) state.onScroll(0, true) }
+                }
             }
-            setOnScrollChangeListener { v, _, scrollY, _, _ ->
+            setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
                 val wv = v as WebView
                 if (restorer.active) return@setOnScrollChangeListener
+                state.onScroll(scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))
             }
             setOnTouchListener { _, event ->
@@ -92,6 +97,9 @@ actual fun PostBody(state: PostBodyState, modifier: Modifier) {
 }
 
 private fun WebView.contentPixels(): Int = (contentHeight * resources.displayMetrics.density).toInt()
+
+/** True when the last lines of the post are on screen. */
+private fun WebView.atEnd(): Boolean = scrollY + height >= contentPixels() - (8 * resources.displayMetrics.density).toInt()
 
 private fun WebView.currentFraction(): Double = ReadingPosition.fraction(scrollY, contentPixels(), height)
 

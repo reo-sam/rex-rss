@@ -35,8 +35,18 @@ data class ReaderPost(
     val author: String,
     val published: Long,
     val read: Boolean,
+    val starred: Boolean,
     val content: String,
 )
+
+/** The list the reader was opened from, which its Next button walks. */
+sealed interface ReaderOrigin {
+    /** Home, in Home's order: blogs by last post, each with its latest titles. */
+    data object Home : ReaderOrigin
+
+    /** One blog's page: newest first, so Next is the next older post. */
+    data class Blog(val feedId: Long) : ReaderOrigin
+}
 
 /**
  * Everything the screens read and write, all from the local database. Nothing here waits on the network.
@@ -78,7 +88,8 @@ class RexRepository(
         val e = q.entryById(id).executeAsOneOrNull() ?: return null
         val feedTitle = q.feedById(e.feedId).executeAsOneOrNull()?.title.orEmpty()
         val content = q.contentById(id).executeAsOneOrNull().orEmpty()
-        return ReaderPost(e.id, e.feedId, feedTitle, e.title, e.url, e.author, e.published, e.read != 0L, content)
+        return ReaderPost(e.id, e.feedId, feedTitle, e.title, e.url, e.author, e.published, e.read != 0L,
+            e.starred != 0L, content)
     }
 
     /** Changes read status here at once and queues it for Miniflux; the next sync sends it. */
@@ -90,6 +101,25 @@ class RexRepository(
             q.setRead(if (read) 1 else 0, entryId)
             q.queueStatus(entryId, if (read) 1 else 0, now())
         }
+    }
+
+    /** The post after [entryId] in the list the reader was opened from, or null at the end of it. */
+    fun nextPost(entryId: Long, origin: ReaderOrigin, postsPerBlog: Int = this.postsPerBlog): Long? = when (origin) {
+        ReaderOrigin.Home -> {
+            val order = home(postsPerBlog).flatMap { blog -> blog.posts.map { it.id } }
+            val at = order.indexOf(entryId)
+            if (at < 0) null else order.getOrNull(at + 1)
+        }
+        is ReaderOrigin.Blog -> {
+            val e = q.entryById(entryId).executeAsOneOrNull()
+            if (e == null || e.feedId != origin.feedId) null
+            else q.nextInBlog(origin.feedId, e.published, e.id).executeAsOneOrNull()
+        }
+    }
+
+    /** Stars or unstars here at once. */
+    fun setStarred(entryId: Long, starred: Boolean) {
+        q.setStarred(if (starred) 1 else 0, entryId)
     }
 
     fun pendingOutboxCount(): Int = q.pendingOutbox().executeAsList().size
