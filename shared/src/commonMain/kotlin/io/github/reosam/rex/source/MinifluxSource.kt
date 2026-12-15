@@ -22,8 +22,8 @@ import kotlin.time.Instant
 
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
- * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries` and
- * `GET /v1/entries/{id}/fetch-content`.
+ * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
+ * `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
  */
@@ -84,6 +84,24 @@ class MinifluxSource(
             }
             checkStatus(response)
         }
+    }
+
+    override suspend fun isStarred(entryId: Long): Boolean? {
+        val response = send { client.get("$base/v1/entries/$entryId") }
+        if (response.status.value == 404) return null
+        checkStatus(response)
+        return try {
+            json.decodeFromString<EntryJson>(response.bodyAsText()).starred
+        } catch (e: SerializationException) {
+            throw SourceException.NotMiniflux("unexpected answer")
+        } catch (e: IllegalArgumentException) {
+            throw SourceException.NotMiniflux("unexpected answer")
+        }
+    }
+
+    /** `PUT /v1/entries/{id}/bookmark`: Miniflux 2.3.6 sets `starred = NOT starred` and answers 204. */
+    override suspend fun toggleStarred(entryId: Long) {
+        checkStatus(send { client.put("$base/v1/entries/$entryId/bookmark") })
     }
 
     /**

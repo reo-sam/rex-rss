@@ -140,5 +140,7 @@ class ReaderBarTest {
         onNodeWithTag("starToggle").performClick()
         waitForIdle()
         assertEquals(0L, rex.db.rexQueries.entryById(11).executeAsOne().starred)
+        // The wanted state waits in the outbox: unstarred, as the server has it, so nothing changes there
+        assertEquals(0L, rex.db.rexQueries.starOutboxFor(11).executeAsOne().starred)
     }
 }

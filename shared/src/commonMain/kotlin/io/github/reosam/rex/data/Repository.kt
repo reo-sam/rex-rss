@@ -121,12 +121,20 @@ class RexRepository(
         }
     }
 
-    /** Stars or unstars here at once. */
+    /** Stars or unstars here at once and queues the wanted state for Miniflux; the next sync sends it. */
     fun setStarred(entryId: Long, starred: Boolean) {
-        q.setStarred(if (starred) 1 else 0, entryId)
+        db.transaction {
+            val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
+            val pending = q.starOutboxFor(entryId).executeAsOneOrNull()
+            if ((current.starred != 0L) == starred && pending == null) return@transaction
+            q.setStarred(if (starred) 1 else 0, entryId)
+            q.queueStar(entryId, if (starred) 1 else 0, now())
+        }
     }
 
-    fun pendingOutboxCount(): Int = q.pendingOutbox().executeAsList().size
+    /** Read and star changes still waiting to be sent. */
+    fun pendingOutboxCount(): Int =
+        q.pendingOutbox().executeAsList().size + q.pendingStars().executeAsList().size
 
     /** Where the reader left [entryId]'s feed version, or its full article when [full]. */
     fun position(entryId: Long, full: Boolean = false): Double? =
@@ -188,7 +196,7 @@ class RexRepository(
     fun clearAll() {
         db.transaction {
             q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
-            q.clearPositions(); q.clearOutbox(); q.clearValues()
+            q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
         }
     }

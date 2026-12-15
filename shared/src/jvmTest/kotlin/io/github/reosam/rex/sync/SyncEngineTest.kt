@@ -100,6 +100,63 @@ class SyncEngineTest {
     }
 
     @Test
+    fun starsGoThroughTheOutboxAsTheWantedState() = runTest {
+        seed()
+        sync.sync(server)
+        repo.setStarred(2002, true)
+        repo.setStarred(2001, false)
+        assertEquals(1L, db.rexQueries.entryById(2002).executeAsOne().starred, "changed here at once")
+        val report = sync.sync(server)
+        assertEquals(2, report.pushed)
+        assertEquals(0, repo.pendingOutboxCount())
+        assertTrue(server.entries.getValue(2002).starred)
+        assertFalse(server.entries.getValue(2001).starred)
+        assertEquals(listOf(2001L, 2002L), server.starToggles.sorted())
+    }
+
+    @Test
+    fun aDoubleTapSendsNothing() = runTest {
+        seed()
+        sync.sync(server)
+        repo.setStarred(2002, true)
+        repo.setStarred(2002, false)
+        sync.sync(server)
+        assertFalse(server.entries.getValue(2002).starred)
+        assertEquals(emptyList(), server.starToggles, "the server already had the wanted state")
+        assertEquals(0, repo.pendingOutboxCount())
+    }
+
+    @Test
+    fun aRetryAfterALostAnswerDoesNotFlipTheStarBack() = runTest {
+        seed()
+        sync.sync(server)
+        repo.setStarred(2002, true)
+        server.loseNextToggleAnswer = true
+        assertFailsWith<SourceException.Unreachable> { sync.sync(server) }
+        assertTrue(server.entries.getValue(2002).starred, "the toggle reached the server")
+        assertEquals(1, repo.pendingOutboxCount(), "but Rex didn't hear back, so it stays queued")
+        sync.sync(server)
+        assertTrue(server.entries.getValue(2002).starred, "the retry saw it was already starred")
+        assertEquals(listOf(2002L), server.starToggles)
+        assertEquals(0, repo.pendingOutboxCount())
+    }
+
+    @Test
+    fun aQueuedStarWinsOverStaleServerStateAndAGonePostIsDropped() = runTest {
+        seed()
+        sync.sync(server)
+        repo.setStarred(2002, true)
+        server.offline = true
+        runCatching { sync.sync(server) }
+        server.offline = false
+        assertEquals(1L, db.rexQueries.entryById(2002).executeAsOne().starred)
+        server.entries.remove(2002)
+        sync.sync(server)
+        assertEquals(0, repo.pendingOutboxCount(), "the server no longer has the post")
+        assertEquals(emptyList(), server.starToggles)
+    }
+
+    @Test
     fun queuedChangeWinsOverStaleServerStatus() = runTest {
         seed()
         sync.sync(server)

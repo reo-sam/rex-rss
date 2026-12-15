@@ -52,6 +52,21 @@ class FakeFeedSource : FeedSource {
         entryIds.forEach { id -> entries[id]?.let { entries[id] = it.copy(read = read, changedAt = clockSeconds * 1000) } }
     }
 
+    val starToggles = mutableListOf<Long>()
+    /** Simulates an answer lost after the server toggled: the next toggle succeeds but throws. */
+    var loseNextToggleAnswer = false
+
+    override suspend fun isStarred(entryId: Long): Boolean? = check().let { entries[entryId]?.starred }
+
+    /** Toggles, like Miniflux's bookmark endpoint. */
+    override suspend fun toggleStarred(entryId: Long) {
+        check()
+        starToggles += entryId
+        val e = entries[entryId] ?: throw SourceException.Server(500, "nothing has been updated")
+        entries[entryId] = e.copy(starred = !e.starred, changedAt = clockSeconds * 1000)
+        if (loseNextToggleAnswer) { loseNextToggleAnswer = false; throw SourceException.Unreachable(null) }
+    }
+
     override suspend fun fullArticle(entryId: Long): String {
         check()
         fullArticleCalls += entryId

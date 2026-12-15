@@ -1,0 +1,9 @@
+-- Version 2 to 3 (M1.1 step 5): stars set in Rex, queued for Miniflux with the wanted state.
+
+CREATE TABLE StarOutbox (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    starred INTEGER NOT NULL,
+    queuedAt INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    lastError TEXT
+);
