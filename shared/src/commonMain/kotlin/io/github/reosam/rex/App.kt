@@ -1,6 +1,5 @@
 package io.github.reosam.rex
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.HomeScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
 import io.github.reosam.rex.ui.ReaderScreen
@@ -140,7 +140,13 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onOpenBlog = { go(Screen.Blog(it)) },
                     modifier = inner,
                 )
-                is Screen.Blog -> Box(inner.fillMaxSize())
+                is Screen.Blog -> BlogScreen(
+                    rex = rex,
+                    feedId = screen.feedId,
+                    onOpenPost = { go(Screen.Reader(it)) },
+                    onOpenSite = platform::openUrl,
+                    modifier = inner,
+                )
             }
         }
     }

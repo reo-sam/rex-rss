@@ -23,6 +23,13 @@ python3 tools/check_server.py --manifest feeds/manifest.json --fixtures testdata
     --expect-feeds 41 --expect-entries 443 --expect-read 215 --expect-starred 37
 ```
 
+Then Rex's own sync code against it (creates a throwaway API key, checks the counts, sends one read and one unread change through the outbox, and puts the server back):
+
+```sh
+REX_TEST_SERVER=http://localhost:8080 REX_TEST_USER=admin REX_TEST_PASSWORD=test123 \
+    ./gradlew :shared:jvmTest --tests io.github.reosam.rex.sync.SyncIntegrationTest
+```
+
 The test Miniflux is then at http://localhost:8080 (user `admin`, password `test123`) with 41 feeds and 443 posts, 215 read and 37 starred. Python 3.8+ only; no packages needed.
 
 ## Test status
@@ -30,5 +37,6 @@ The test Miniflux is then at http://localhost:8080 (user `admin`, password `test
 - Generated feeds: all 41 parse cleanly with a standard feed parser; 443 posts.
 - `seed.py`: run against real Miniflux 2.3.6 in Docker (M0): 41/41 feeds, 443/443 posts, 215 read, 37 starred; a second run changes nothing. Miniflux caps one page of entries at 1,000, so the script pages through them.
 - `check_server.py`: all 29 test posts load. Miniflux trims whitespace at the end of a post body, so the check ignores whitespace at the ends.
-- CI (`.github/workflows/ci.yml`) runs all of this on every push, after building the apps.
+- CI (`.github/workflows/ci.yml`) runs all of this on every push, after building the apps, and then `SyncIntegrationTest` (M1).
+- The test server is pinned to `miniflux/miniflux:2.3.6` (M1), so a new release can't break CI unannounced.
 - `docker-compose.yml` sets `FETCHER_ALLOW_PRIVATE_NETWORKS=1`, because Miniflux refuses feeds on private addresses by default, and turns off automatic clean-up so old fixture posts are kept.
