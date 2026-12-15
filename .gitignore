@@ -3,3 +3,12 @@ feeds/
 fixtures/
 __pycache__/
 testdata/
+
+# Build output and local settings
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store

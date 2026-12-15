@@ -86,7 +86,14 @@ def main():
         print("Could not subscribe to:\n  " + "\n  ".join(failures))
 
     # Match imported posts to the export by (feed, link, title)
-    entries = mf.call("GET", "/v1/entries?limit=100000&order=id&direction=asc")["entries"]
+    # Miniflux caps limit at 1000, so page through with offset
+    entries = []
+    while True:
+        page = mf.call("GET", "/v1/entries?limit=1000&order=id&direction=asc"
+                              f"&offset={len(entries)}")["entries"]
+        entries += page
+        if len(page) < 1000:
+            break
     index = {}
     for e in entries:
         index.setdefault((e["feed"]["feed_url"], e["url"], e["title"]), []).append(e)

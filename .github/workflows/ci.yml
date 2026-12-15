@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tests, Android debug APK, desktop app
+        run: ./gradlew --console=plain :shared:allTests :androidApp:assembleDebug :desktopApp:build
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rex-android-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  test-server:
+    name: Test server, seed and fixtures
+    # Needs the private test data, whose deploy key is not given to pull requests from forks
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check out the private test data
+        uses: actions/checkout@v5
+        with:
+          repository: reo-sam/rex-rss-testdata
+          ssh-key: ${{ secrets.REX_TESTDATA_SSH_KEY }}
+          path: testdata
+          persist-credentials: false
+
+      - name: Generate one Atom feed per blog
+        run: python3 tools/make_feeds.py testdata/rex-fixtures.json.gz feeds
+
+      - name: Start Miniflux, Postgres and the feed server
+        working-directory: server
+        run: docker compose up -d
+
+      - name: Seed Miniflux from the export
+        run: python3 tools/seed.py --manifest feeds/manifest.json
+
+      - name: Check 41 feeds, 443 posts, read and starred status, and all 29 fixture posts
+        run: >
+          python3 tools/check_server.py --manifest feeds/manifest.json
+          --fixtures testdata/fixtures
+          --expect-feeds 41 --expect-entries 443 --expect-read 215 --expect-starred 37
+
+      - name: Miniflux logs on failure
+        if: failure()
+        working-directory: server
+        run: docker compose logs --tail=200 miniflux
