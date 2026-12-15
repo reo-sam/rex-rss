@@ -1,0 +1,29 @@
+-- Version 1 (M1) to 2 (M1.1): full articles, per-blog "always load full article", and a reading
+-- position for each version of a post. Positions saved in M1 belong to the feed version.
+
+CREATE TABLE FullContent (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    content TEXT NOT NULL,
+    fetchedAt INTEGER NOT NULL,
+    showing INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE FeedSetting (
+    feedId INTEGER NOT NULL PRIMARY KEY,
+    alwaysFull INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE Position_v2 (
+    entryId INTEGER NOT NULL,
+    full INTEGER NOT NULL DEFAULT 0,
+    scrollFraction REAL NOT NULL,
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (entryId, full)
+);
+
+INSERT INTO Position_v2(entryId, full, scrollFraction, updated)
+SELECT entryId, 0, scrollFraction, updated FROM Position;
+
+DROP TABLE Position;
+
+ALTER TABLE Position_v2 RENAME TO Position;

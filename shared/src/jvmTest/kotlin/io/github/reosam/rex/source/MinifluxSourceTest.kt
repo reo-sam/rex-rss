@@ -47,6 +47,41 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun fullArticleUsesFetchContentWithoutSavingOnTheServer() = runTest {
+        val s = source { respond("""{"content":"<p>The whole column</p>","reading_time":12}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals("<p>The whole column</p>", s.fullArticle(42))
+        val req = requests.single()
+        assertEquals(HttpMethod.Get, req.method)
+        assertEquals("/v1/entries/42/fetch-content", req.url.encodedPath)
+        assertEquals(null, req.url.parameters["update_content"])
+    }
+
+    @Test
+    fun fullArticleFailsWhenMinifluxCantLoadThePage() = runTest {
+        val s = source { respond("""{"error_message":"scraper: unable to fetch"}""", HttpStatusCode.InternalServerError, jsonHeaders) }
+        assertFailsWith<SourceException.Server> { s.fullArticle(42) }
+        val empty = source { respond("""{"content":"","reading_time":0}""", HttpStatusCode.OK, jsonHeaders) }
+        assertFailsWith<SourceException.Server> { empty.fullArticle(42) }
+    }
+
+    @Test
+    fun readsTheStarAndTogglesItWithTheBookmarkEndpoint() = runTest {
+        val s = source { req ->
+            when {
+                req.url.encodedPath == "/v1/entries/9" -> respond("""{"id":9,"feed_id":1,"starred":true}""", HttpStatusCode.OK, jsonHeaders)
+                req.url.encodedPath == "/v1/entries/10" -> respond("""{"error_message":"Not Found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                else -> respond("", HttpStatusCode.NoContent)
+            }
+        }
+        assertEquals(true, s.isStarred(9))
+        assertEquals(null, s.isStarred(10))
+        s.toggleStarred(9)
+        val put = requests.last()
+        assertEquals(HttpMethod.Put, put.method)
+        assertEquals("/v1/entries/9/bookmark", put.url.encodedPath)
+    }
+
+    @Test
     fun putsStatus() = runTest {
         val s = source { respond("", HttpStatusCode.NoContent) }
         s.setRead(listOf(1, 2), true)

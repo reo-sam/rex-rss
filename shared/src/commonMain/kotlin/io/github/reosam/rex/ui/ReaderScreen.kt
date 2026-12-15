@@ -1,57 +1,86 @@
 package io.github.reosam.rex.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.data.ReaderPost
 import kotlin.time.Instant
 
 /** Everything the platform's post view needs. */
 class PostBodyState(
     val post: ReaderPost,
-    val html: String,
-    val dark: Boolean,
     /** Where the reader left off, 0 to 1; null the first time. */
     val initialFraction: Double?,
     val savePosition: (Double) -> Unit,
     val openLink: (String) -> Unit,
+    /** Called as the reader scrolls: [dy] positive going down; [atEnd] once the end of the post is on screen. */
+    val onScroll: (dy: Int, atEnd: Boolean) -> Unit = { _, _ -> },
 )
 
-/** The post itself: a WebView on Android, an "Open in browser" offer on desktop for M1. */
+/**
+ * The post itself: a WebView on Android, an "Open in browser" offer on desktop. A new [html] (other text
+ * options, light or dark) is loaded into the same view, keeping the reader's place.
+ */
 @Composable
-expect fun PostBody(state: PostBodyState, modifier: Modifier = Modifier)
+expect fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier = Modifier)
 
 fun bylineFor(post: ReaderPost): String {
     val date = if (post.published > 0) Instant.fromEpochMilliseconds(post.published).toString().take(10) else ""
     return listOf(post.feedTitle, post.author, date).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 }
 
+/** Scrolling down this far hides the bar; scrolling up this far brings it back. In pixels. */
+private const val BAR_SCROLL_SLOP = 12
+
 @Composable
 fun ReaderScreen(
     rex: RexApp,
     entryId: Long,
+    origin: ReaderOrigin,
     platform: RexPlatform,
-    onOpenBlog: (Long) -> Unit,
+    onOpenNext: (Long) -> Unit,
+    showTextOptions: Boolean = false,
+    onDismissTextOptions: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
@@ -60,45 +89,214 @@ fun ReaderScreen(
         return
     }
     var read by remember(entryId) { mutableStateOf(true) }
+    var starred by remember(entryId) { mutableStateOf(post.starred) }
+    var barVisible by remember(entryId) { mutableStateOf(true) }
+    val next = remember(entryId, origin) { rex.repo.nextPost(entryId, origin) }
     // Opening a post marks it read; the change goes through the outbox
     LaunchedEffect(entryId) {
         rex.repo.setRead(entryId, true)
         platform.pushStatusSoon()
     }
     val dark = isSystemInDarkTheme()
-    val state = remember(entryId, dark) {
+    var text by remember { mutableStateOf(rex.repo.textOptions) }
+    val scope = rememberCoroutineScope()
+
+    // Full article: the version the post was last read in, or the blog's "Always load full article"
+    var fullContent by remember(entryId) { mutableStateOf(rex.repo.fullArticle(entryId)?.content) }
+    var wantFull by remember(entryId) { mutableStateOf(rex.repo.opensFull(entryId, post.feedId)) }
+    var loading by remember(entryId) { mutableStateOf(false) }
+    var failed by remember(entryId) { mutableStateOf(0) }
+    // After a switch the other version starts at the top; on opening, each version reopens where it was left
+    var switched by remember(entryId) { mutableStateOf(false) }
+    val showingFull = wantFull && fullContent != null
+
+    fun loadFull() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                fullContent = rex.loadFullArticle(entryId)
+                switched = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                wantFull = false
+                failed++
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
+
+    val html = remember(entryId, dark, text, showingFull) {
+        val shown = if (showingFull) post.copy(content = fullContent.orEmpty()) else post
+        readerHtml(shown, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post), text)
+    }
+    val state = remember(entryId, showingFull) {
         PostBodyState(
             post = post,
-            html = readerHtml(post, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post)),
-            dark = dark,
-            initialFraction = rex.repo.position(entryId),
-            savePosition = { rex.repo.savePosition(entryId, it) },
+            initialFraction = if (switched) null else rex.repo.position(entryId, showingFull),
+            savePosition = { rex.repo.savePosition(entryId, it, showingFull) },
             openLink = platform::openUrl,
+            onScroll = { dy, atEnd ->
+                when {
+                    atEnd -> barVisible = true
+                    dy > BAR_SCROLL_SLOP -> barVisible = false
+                    dy < -BAR_SCROLL_SLOP -> barVisible = true
+                }
+            },
         )
     }
-    Column(modifier.fillMaxSize()) {
-        PostBody(state, Modifier.weight(1f).fillMaxWidth())
-        HorizontalDivider()
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Box(modifier.fillMaxSize()) {
+        PostBody(state, html, dark, Modifier.fillMaxSize())
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("fullArticleLoading"))
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TextButton(onClick = { onOpenBlog(post.feedId) }) { Text(post.feedTitle.ifBlank { "Blog" }, maxLines = 1) }
-            Row {
-                TextButton(
-                    onClick = {
+            FullArticleError(failed)
+            AnimatedVisibility(
+                visible = barVisible,
+                enter = slideInVertically { it * 2 },
+                exit = slideOutVertically { it * 2 },
+            ) {
+                ReaderBar(
+                    read = read,
+                    starred = starred,
+                    hasNext = next != null,
+                    fullArticle = showingFull,
+                    fullArticleEnabled = !loading && (fullContent != null || post.url.isNotBlank()),
+                    canShare = post.url.isNotBlank(),
+                    onToggleRead = {
                         read = !read
                         rex.repo.setRead(entryId, read)
                         platform.pushStatusSoon()
                     },
-                    modifier = Modifier.testTag("toggleRead"),
-                ) { Text(if (read) "Mark unread" else "Mark read") }
-                if (post.url.isNotBlank()) {
-                    TextButton(onClick = { platform.openUrl(post.url) }, modifier = Modifier.testTag("openOriginal")) {
-                        Text("Open original")
-                    }
-                }
+                    onToggleStar = {
+                        starred = !starred
+                        rex.repo.setStarred(entryId, starred)
+                        platform.pushStatusSoon()
+                    },
+                    onNext = { next?.let(onOpenNext) },
+                    onFullArticle = {
+                        when {
+                            showingFull -> { wantFull = false; switched = true; rex.repo.setShowingFull(entryId, false) }
+                            fullContent != null -> { wantFull = true; switched = true; rex.repo.setShowingFull(entryId, true) }
+                            else -> { wantFull = true; loadFull() }
+                        }
+                    },
+                    onShare = { platform.share(post.title, post.url) },
+                )
             }
         }
+    }
+    if (showTextOptions) {
+        TextOptionsSheet(
+            options = text,
+            onChange = { text = it; rex.repo.textOptions = it },
+            onDismiss = onDismissTextOptions,
+        )
+    }
+}
+
+/** "Couldn't load the full article", shown for a few seconds after each failure ([failures] counts them). */
+@Composable
+private fun FullArticleError(failures: Int) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(failures) {
+        if (failures == 0) return@LaunchedEffect
+        visible = true
+        delay(FULL_ARTICLE_ERROR_MS)
+        visible = false
+    }
+    if (visible) {
+        Surface(
+            modifier = Modifier.padding(bottom = 8.dp).testTag("fullArticleError"),
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ) {
+            Text("Couldn't load the full article", maxLines = 1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        }
+    }
+}
+
+private const val FULL_ARTICLE_ERROR_MS = 4_000L
+
+/**
+ * The reader's floating bar: one row of five icons, the same on every post whatever the blog's name.
+ * Each icon names itself for screen readers and on long-press.
+ */
+@Composable
+fun ReaderBar(
+    read: Boolean,
+    starred: Boolean,
+    hasNext: Boolean,
+    fullArticle: Boolean,
+    fullArticleEnabled: Boolean,
+    canShare: Boolean,
+    onToggleRead: () -> Unit,
+    onToggleStar: () -> Unit,
+    onNext: () -> Unit,
+    onFullArticle: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.testTag("readerBar"),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            BarIcon(if (read) RexIcons.Read else RexIcons.Unread,
+                if (read) "Mark unread" else "Mark read", "readToggle", onClick = onToggleRead)
+            BarIcon(if (starred) RexIcons.Star else RexIcons.StarOutline,
+                if (starred) "Unstar" else "Star", "starToggle", onClick = onToggleStar)
+            BarIcon(RexIcons.Next, "Next post", "nextPost", enabled = hasNext, onClick = onNext)
+            BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
+                if (fullArticle) "Show feed version" else "Load full article", "fullArticle",
+                enabled = fullArticleEnabled, onClick = onFullArticle)
+            BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)
+        }
+    }
+}
+
+/** An icon button whose name shows on long-press and is read out by screen readers. */
+@Composable
+fun BarIcon(
+    icon: ImageVector,
+    label: String,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) = BarIcon(label, tag, enabled, onClick) { Icon(icon, contentDescription = null) }
+
+/** A button with any small content (like the "Aa" text) that names itself on long-press and to screen readers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BarIcon(
+    label: String,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag).semantics { contentDescription = label },
+        ) { content() }
     }
 }

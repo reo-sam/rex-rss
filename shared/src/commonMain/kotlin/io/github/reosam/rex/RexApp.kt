@@ -7,6 +7,7 @@ import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
@@ -86,6 +87,17 @@ class RexApp(
     suspend fun pushOutbox(): Int {
         val source = source() ?: return 0
         return engine.pushOutbox(source)
+    }
+
+    /**
+     * Fetches [entryId]'s full article through the server and keeps it locally. Throws when not signed
+     * in or when the server couldn't load the page.
+     */
+    suspend fun loadFullArticle(entryId: Long): String {
+        val source = source() ?: throw SourceException.Unreachable(null)
+        val content = source.fullArticle(entryId)
+        repo.saveFullArticle(entryId, content)
+        return content
     }
 
     /** Syncs when signed in and the last sync is over 15 minutes old: called when the app is opened. */

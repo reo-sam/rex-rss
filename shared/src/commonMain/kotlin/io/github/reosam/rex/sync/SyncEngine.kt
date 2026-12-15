@@ -24,7 +24,8 @@ data class SyncReport(
 /**
  * Brings the local database in line with the server, and the server in line with what was read in Rex.
  *
- * 1. Sends queued read status changes (the outbox). A change stays queued until the server accepts it.
+ * 1. Sends queued read status and star changes (the outboxes). A change stays queued until the server
+ *    accepts it.
  * 2. Refreshes categories and feeds.
  * 3. Posts. The first sync, and one sync a day, pages through every post on the server; a post that is
  *    no longer there is marked `serverGone`, never deleted. Other syncs fetch posts newer than the
@@ -32,7 +33,7 @@ data class SyncReport(
  *    `changed_after` (every status change moves an entry's `changed_at`), so changes made in the
  *    Miniflux web interface show up.
  *
- * A post with a change still queued in the outbox keeps its local read status.
+ * A post with a change still queued keeps its local read status and star.
  */
 class SyncEngine(
     private val db: RexDatabase,
@@ -57,7 +58,7 @@ class SyncEngine(
         }
     }
 
-    /** Sends only the outbox; used right after a post is opened. */
+    /** Sends only the outboxes; used right after a post is opened, read or starred. */
     suspend fun pushOutbox(source: FeedSource): Int = lock.withLock { push(source) }
 
     private suspend fun doSync(source: FeedSource, start: Long, forceFull: Boolean): SyncReport {
@@ -120,7 +121,37 @@ class SyncEngine(
         return SyncReport(full, pushed, fetched, gone)
     }
 
-    private suspend fun push(source: FeedSource): Int {
+    private suspend fun push(source: FeedSource): Int = pushRead(source) + pushStars(source)
+
+    /**
+     * Sends queued stars. Miniflux only toggles a star, so each post's server state is read first and
+     * toggled only when it differs from the wanted state; a retry after a lost answer, or a double tap,
+     * therefore never flips it the wrong way. A post the server no longer has is dropped from the queue.
+     */
+    private suspend fun pushStars(source: FeedSource): Int {
+        var sent = 0
+        for (row in q.pendingStars().executeAsList()) {
+            val wanted = row.starred != 0L
+            try {
+                val current = source.isStarred(row.entryId)
+                if (current != null && current != wanted) {
+                    source.toggleStarred(row.entryId)
+                    // Confirm: a toggle racing another client's must not leave the star the wrong way round
+                    if (source.isStarred(row.entryId) != wanted) throw IllegalStateException("star didn't take")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                q.starOutboxFailed(e.message ?: "failed", row.entryId)
+                throw e
+            }
+            q.removeStarFromOutbox(row.entryId, row.queuedAt)
+            sent++
+        }
+        return sent
+    }
+
+    private suspend fun pushRead(source: FeedSource): Int {
         val pending = q.pendingOutbox().executeAsList()
         if (pending.isEmpty()) return 0
         var sent = 0
@@ -146,9 +177,10 @@ class SyncEngine(
             for (e in entries) {
                 val queued = q.outboxFor(e.id).executeAsOneOrNull()
                 val read = queued?.read ?: if (e.read) 1L else 0L
+                val starred = q.starOutboxFor(e.id).executeAsOneOrNull()?.starred ?: if (e.starred) 1L else 0L
                 q.upsertEntry(
                     e.id, e.feedId, e.title, e.url, e.author, e.published, e.changedAt,
-                    wordCount(e.content).toLong(), read, if (e.starred) 1L else 0L,
+                    wordCount(e.content).toLong(), read, starred,
                 )
                 q.upsertContent(e.id, e.content)
             }

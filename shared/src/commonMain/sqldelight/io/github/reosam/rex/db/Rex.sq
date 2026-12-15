@@ -38,16 +38,46 @@ CREATE TABLE EntryContent (
     content TEXT NOT NULL
 );
 
+-- Where the reader left each post. A post's feed version and its full article have positions of their own.
 CREATE TABLE Position (
-    entryId INTEGER NOT NULL PRIMARY KEY,
+    entryId INTEGER NOT NULL,
+    full INTEGER NOT NULL DEFAULT 0,
     scrollFraction REAL NOT NULL,
-    updated INTEGER NOT NULL
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (entryId, full)
+);
+
+-- The full article, fetched through Miniflux when the feed sends only a summary. Kept here only:
+-- Miniflux's own copy of the post is left as the feed sent it. `showing` is which version the post
+-- was last read in.
+CREATE TABLE FullContent (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    content TEXT NOT NULL,
+    fetchedAt INTEGER NOT NULL,
+    showing INTEGER NOT NULL DEFAULT 1
+);
+
+-- Per-blog choices made in Rex (kept apart from Feed, which every sync rewrites)
+CREATE TABLE FeedSetting (
+    feedId INTEGER NOT NULL PRIMARY KEY,
+    alwaysFull INTEGER NOT NULL DEFAULT 0
 );
 
 -- Read status changes made in Rex, waiting to be sent to Miniflux. One row per post: the latest wish wins.
 CREATE TABLE Outbox (
     entryId INTEGER NOT NULL PRIMARY KEY,
     read INTEGER NOT NULL,
+    queuedAt INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    lastError TEXT
+);
+
+-- Stars set in Rex, waiting to be sent. One row per post holding the wanted state: Miniflux's star
+-- endpoint toggles, so the server's current state is read before sending, and a retry or a double tap
+-- can't flip a star the wrong way.
+CREATE TABLE StarOutbox (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    starred INTEGER NOT NULL,
     queuedAt INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     lastError TEXT
@@ -143,13 +173,40 @@ WHERE feedId = :feedId
 ORDER BY published DESC, id DESC
 LIMIT :limit OFFSET :offset;
 
+-- The reader's Next from a blog page: the next older post of the same blog
+nextInBlog:
+SELECT id FROM Entry
+WHERE feedId = :feedId AND (published < :published OR (published = :published AND id < :id))
+ORDER BY published DESC, id DESC
+LIMIT 1;
+
+setStarred:
+UPDATE Entry SET starred = ? WHERE id = ?;
+
 -- Reading position
 
 positionFor:
-SELECT scrollFraction FROM Position WHERE entryId = ?;
+SELECT scrollFraction FROM Position WHERE entryId = ? AND full = ?;
 
 savePosition:
-INSERT OR REPLACE INTO Position(entryId, scrollFraction, updated) VALUES (?, ?, ?);
+INSERT OR REPLACE INTO Position(entryId, full, scrollFraction, updated) VALUES (?, ?, ?, ?);
+
+-- Full article
+
+fullContentFor:
+SELECT content, showing FROM FullContent WHERE entryId = ?;
+
+saveFullContent:
+INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing) VALUES (?, ?, ?, ?);
+
+setShowingFull:
+UPDATE FullContent SET showing = ? WHERE entryId = ?;
+
+alwaysFullFor:
+SELECT alwaysFull FROM FeedSetting WHERE feedId = ?;
+
+setAlwaysFull:
+INSERT OR REPLACE INTO FeedSetting(feedId, alwaysFull) VALUES (?, ?);
 
 -- Outbox
 
@@ -167,6 +224,21 @@ DELETE FROM Outbox WHERE entryId = ? AND queuedAt = ?;
 
 outboxFailed:
 UPDATE Outbox SET attempts = attempts + 1, lastError = ? WHERE entryId = ?;
+
+queueStar:
+INSERT OR REPLACE INTO StarOutbox(entryId, starred, queuedAt, attempts, lastError) VALUES (?, ?, ?, 0, NULL);
+
+pendingStars:
+SELECT * FROM StarOutbox ORDER BY queuedAt;
+
+starOutboxFor:
+SELECT * FROM StarOutbox WHERE entryId = ?;
+
+removeStarFromOutbox:
+DELETE FROM StarOutbox WHERE entryId = ? AND queuedAt = ?;
+
+starOutboxFailed:
+UPDATE StarOutbox SET attempts = attempts + 1, lastError = ? WHERE entryId = ?;
 
 -- Settings and sync bookkeeping
 
@@ -188,7 +260,13 @@ clearContent:
 DELETE FROM EntryContent;
 clearPositions:
 DELETE FROM Position;
+clearFullContent:
+DELETE FROM FullContent;
+clearFeedSettings:
+DELETE FROM FeedSetting;
 clearOutbox:
 DELETE FROM Outbox;
+clearStarOutbox:
+DELETE FROM StarOutbox;
 clearValues:
 DELETE FROM KeyValue;

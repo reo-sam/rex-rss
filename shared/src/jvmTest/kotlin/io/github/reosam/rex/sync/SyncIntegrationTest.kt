@@ -3,6 +3,7 @@ package io.github.reosam.rex.sync
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.source.SourceException
 import kotlinx.coroutines.runBlocking
 import java.net.URI
 import java.net.http.HttpClient
@@ -76,6 +77,48 @@ class SyncIntegrationTest {
             assertEquals("unread", serverStatus(key, unread))
             assertEquals("read", serverStatus(key, read))
             assertEquals(215L, q.countRead().executeAsOne())
+
+            // Stars through Rex's outbox: one post starred and one unstarred, confirmed on the server
+            // (Miniflux's endpoint toggles; the outbox holds the wanted state), then both put back
+            val toStar = ids.first { q.entryById(it).executeAsOne().starred == 0L }
+            val toUnstar = ids.first { q.entryById(it).executeAsOne().starred == 1L }
+            repo.setStarred(toStar, true)
+            repo.setStarred(toUnstar, false)
+            repo.setStarred(toUnstar, true)   // a double tap
+            repo.setStarred(toUnstar, false)
+            val starred = sync.sync(source)
+            assertEquals(2, starred.pushed)
+            assertEquals(0, repo.pendingOutboxCount())
+            assertEquals(true, serverStarred(key, toStar))
+            assertEquals(false, serverStarred(key, toUnstar))
+            // Sending the same wish again changes nothing on the server
+            repo.setStarred(toStar, false); repo.setStarred(toStar, true)
+            sync.pushOutbox(source)
+            assertEquals(true, serverStarred(key, toStar))
+            // A star set in the Miniflux web interface reaches Rex
+            Thread.sleep(1100)
+            toggleOnServer(key, toUnstar)
+            sync.sync(source)
+            assertEquals(1L, q.entryById(toUnstar).executeAsOne().starred, "server-side star picked up")
+            // Back as seeded
+            repo.setStarred(toStar, false)
+            sync.sync(source)
+            assertEquals(false, serverStarred(key, toStar))
+            assertEquals(true, serverStarred(key, toUnstar))
+            assertEquals(37L, q.countStarred().executeAsOne())
+
+            // Full article: Miniflux's fetch-content endpoint answers for a post, and leaves the server's
+            // copy of the post as the feed sent it. Whether the page itself loads depends on the original
+            // site being reachable from the server, so either outcome is accepted here.
+            val sample = ids.first()
+            val before = serverContent(key, sample)
+            val outcome = try {
+                "loaded ${source.fullArticle(sample).length} characters"
+            } catch (e: SourceException.Server) {
+                "Miniflux couldn't load the page (${e.message})"
+            }
+            println("SyncIntegrationTest: full article of post $sample: $outcome")
+            assertEquals(before, serverContent(key, sample), "fetching the full article doesn't change the server's copy")
         } finally {
             deleteApiKey(keyId)
         }
@@ -108,6 +151,25 @@ class SyncIntegrationTest {
         val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id")).header("X-Auth-Token", key).GET())
         assertEquals(200, r.statusCode(), r.body())
         return Regex("\"status\":\"(\\w+)\"").find(r.body())!!.groupValues[1]
+    }
+
+    private fun serverContent(key: String, id: Long): String {
+        val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id")).header("X-Auth-Token", key).GET())
+        assertEquals(200, r.statusCode(), r.body())
+        return Regex("\"content\":\"((?:[^\"\\\\]|\\\\.)*)\"").find(r.body())!!.groupValues[1]
+    }
+
+    private fun serverStarred(key: String, id: Long): Boolean {
+        val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id")).header("X-Auth-Token", key).GET())
+        assertEquals(200, r.statusCode(), r.body())
+        return Regex("\"starred\":(true|false)").find(r.body())!!.groupValues[1] == "true"
+    }
+
+    /** As the web interface's star button does. */
+    private fun toggleOnServer(key: String, id: Long) {
+        val r = send(HttpRequest.newBuilder(URI("$server/v1/entries/$id/bookmark")).header("X-Auth-Token", key)
+            .PUT(HttpRequest.BodyPublishers.noBody()))
+        assertEquals(204, r.statusCode(), r.body())
     }
 
     private fun putStatus(key: String, id: Long, status: String) {

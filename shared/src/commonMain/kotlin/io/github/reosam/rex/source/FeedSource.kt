@@ -17,6 +17,18 @@ interface FeedSource {
 
     /** Marks posts read or unread on the server. */
     suspend fun setRead(entryIds: List<Long>, read: Boolean)
+
+    /** Whether the post is starred on the server now; null when the server no longer has it. */
+    suspend fun isStarred(entryId: Long): Boolean?
+
+    /** Flips the post's star on the server (Miniflux's endpoint toggles; there is no "set"). */
+    suspend fun toggleStarred(entryId: Long)
+
+    /**
+     * The whole article from the post's own web page, for feeds that send only a summary. The server
+     * fetches it; its own copy of the post is left unchanged.
+     */
+    suspend fun fullArticle(entryId: Long): String
 }
 
 data class RemoteAccount(val id: Long, val username: String)

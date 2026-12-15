@@ -2,6 +2,7 @@ package io.github.reosam.rex.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import io.github.reosam.rex.db.Feed
+import io.github.reosam.rex.ui.TextOptions
 import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -35,8 +36,21 @@ data class ReaderPost(
     val author: String,
     val published: Long,
     val read: Boolean,
+    val starred: Boolean,
     val content: String,
 )
+
+/** A post's full article as fetched through Miniflux, and whether it is the version showing. */
+data class FullArticle(val content: String, val showing: Boolean)
+
+/** The list the reader was opened from, which its Next button walks. */
+sealed interface ReaderOrigin {
+    /** Home, in Home's order: blogs by last post, each with its latest titles. */
+    data object Home : ReaderOrigin
+
+    /** One blog's page: newest first, so Next is the next older post. */
+    data class Blog(val feedId: Long) : ReaderOrigin
+}
 
 /**
  * Everything the screens read and write, all from the local database. Nothing here waits on the network.
@@ -78,7 +92,8 @@ class RexRepository(
         val e = q.entryById(id).executeAsOneOrNull() ?: return null
         val feedTitle = q.feedById(e.feedId).executeAsOneOrNull()?.title.orEmpty()
         val content = q.contentById(id).executeAsOneOrNull().orEmpty()
-        return ReaderPost(e.id, e.feedId, feedTitle, e.title, e.url, e.author, e.published, e.read != 0L, content)
+        return ReaderPost(e.id, e.feedId, feedTitle, e.title, e.url, e.author, e.published, e.read != 0L,
+            e.starred != 0L, content)
     }
 
     /** Changes read status here at once and queues it for Miniflux; the next sync sends it. */
@@ -92,13 +107,69 @@ class RexRepository(
         }
     }
 
-    fun pendingOutboxCount(): Int = q.pendingOutbox().executeAsList().size
-
-    fun position(entryId: Long): Double? = q.positionFor(entryId).executeAsOneOrNull()
-
-    fun savePosition(entryId: Long, fraction: Double) {
-        q.savePosition(entryId, fraction.coerceIn(0.0, 1.0), now())
+    /** The post after [entryId] in the list the reader was opened from, or null at the end of it. */
+    fun nextPost(entryId: Long, origin: ReaderOrigin, postsPerBlog: Int = this.postsPerBlog): Long? = when (origin) {
+        ReaderOrigin.Home -> {
+            val order = home(postsPerBlog).flatMap { blog -> blog.posts.map { it.id } }
+            val at = order.indexOf(entryId)
+            if (at < 0) null else order.getOrNull(at + 1)
+        }
+        is ReaderOrigin.Blog -> {
+            val e = q.entryById(entryId).executeAsOneOrNull()
+            if (e == null || e.feedId != origin.feedId) null
+            else q.nextInBlog(origin.feedId, e.published, e.id).executeAsOneOrNull()
+        }
     }
+
+    /** Stars or unstars here at once and queues the wanted state for Miniflux; the next sync sends it. */
+    fun setStarred(entryId: Long, starred: Boolean) {
+        db.transaction {
+            val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
+            val pending = q.starOutboxFor(entryId).executeAsOneOrNull()
+            if ((current.starred != 0L) == starred && pending == null) return@transaction
+            q.setStarred(if (starred) 1 else 0, entryId)
+            q.queueStar(entryId, if (starred) 1 else 0, now())
+        }
+    }
+
+    /** Read and star changes still waiting to be sent. */
+    fun pendingOutboxCount(): Int =
+        q.pendingOutbox().executeAsList().size + q.pendingStars().executeAsList().size
+
+    /** Where the reader left [entryId]'s feed version, or its full article when [full]. */
+    fun position(entryId: Long, full: Boolean = false): Double? =
+        q.positionFor(entryId, if (full) 1 else 0).executeAsOneOrNull()
+
+    fun savePosition(entryId: Long, fraction: Double, full: Boolean = false) {
+        q.savePosition(entryId, if (full) 1 else 0, fraction.coerceIn(0.0, 1.0), now())
+    }
+
+    /** The full article fetched earlier for [entryId], if any. */
+    fun fullArticle(entryId: Long): FullArticle? =
+        q.fullContentFor(entryId) { content, showing -> FullArticle(content, showing != 0L) }.executeAsOneOrNull()
+
+    /** Keeps a fetched full article, shown from now on. */
+    fun saveFullArticle(entryId: Long, content: String) {
+        q.saveFullContent(entryId, content, now(), 1)
+    }
+
+    /** Which version the post was last read in, so it reopens in the same one. */
+    fun setShowingFull(entryId: Long, showing: Boolean) {
+        q.setShowingFull(if (showing) 1 else 0, entryId)
+    }
+
+    /** True when posts of [feedId] open in the full article. */
+    fun alwaysFull(feedId: Long): Boolean = q.alwaysFullFor(feedId).executeAsOneOrNull() == 1L
+
+    fun setAlwaysFull(feedId: Long, on: Boolean) {
+        q.setAlwaysFull(feedId, if (on) 1 else 0)
+    }
+
+    /**
+     * Whether [entryId] opens in its full article: the version it was last read in, or else the blog's
+     * "Always load full article" switch.
+     */
+    fun opensFull(entryId: Long, feedId: Long): Boolean = fullArticle(entryId)?.showing ?: alwaysFull(feedId)
 
     // Settings and bookkeeping kept in the database
 
@@ -112,6 +183,11 @@ class RexRepository(
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
         set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
 
+    /** The reader's text size, typeface and line spacing, for every post. */
+    var textOptions: TextOptions
+        get() = TextOptions.decode(value(KEY_TEXT_OPTIONS))
+        set(v) = putValue(KEY_TEXT_OPTIONS, v.encode())
+
     val lastSyncEnd: Long? get() = value(KEY_LAST_SYNC_END)?.toLongOrNull()
 
     val lastSyncError: String? get() = value(KEY_LAST_SYNC_ERROR)?.takeIf { it.isNotEmpty() }
@@ -120,12 +196,14 @@ class RexRepository(
     fun clearAll() {
         db.transaction {
             q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
-            q.clearPositions(); q.clearOutbox(); q.clearValues()
+            q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
+            q.clearFullContent(); q.clearFeedSettings()
         }
     }
 
     companion object {
         const val KEY_POSTS_PER_BLOG = "postsPerBlog"
+        const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_SERVER_URL = "serverUrl"
         const val KEY_USERNAME = "username"
         const val KEY_LAST_SYNC_START = "lastSyncStart"

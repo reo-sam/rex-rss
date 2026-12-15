@@ -7,6 +7,12 @@ interface RexPlatform {
     /** Opens a link in the system browser. */
     fun openUrl(url: String)
 
+    /**
+     * Shares a post: on Android the system share sheet with its title and link, which also offers the
+     * browser. Elsewhere it opens the link.
+     */
+    fun share(title: String, url: String) = openUrl(url)
+
     /** Called after sign-in succeeds and after sign-out, to start or stop background sync. */
     fun onSignedIn() {}
     fun onSignedOut() {}

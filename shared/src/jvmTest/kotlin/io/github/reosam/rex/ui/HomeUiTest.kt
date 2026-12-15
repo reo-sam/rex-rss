@@ -1,7 +1,9 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +43,9 @@ class HomeUiTest {
         onNodeWithTag("post-20").assertTextContains("3h")
         onNodeWithTag("post-10").assertTextContains("2w")
         onNodeWithText("No posts yet").assertExists()
+        // The blog's name carries no age of its own; the age sits beside each post only
+        onAllNodesWithText("3h").assertCountEquals(1)
+        onAllNodesWithText("2w").assertCountEquals(1)
     }
 
     @Test
