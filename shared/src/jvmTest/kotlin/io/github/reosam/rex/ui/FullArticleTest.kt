@@ -70,6 +70,7 @@ class FullArticleTest {
         assertTrue(rex.repo.fullArticle(5)!!.showing)
         // Reopening the post shows the full article again without fetching
         onNodeWithTag("back").performClick()
+        waitUntil { onAllNodesWithTag("post-5").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-5").performClick()
         waitForIdle()
         assertEquals("Show feed version", label("fullArticle", this))
@@ -97,6 +98,7 @@ class FullArticleTest {
         val (rex, server) = setup()
         setContent { App(rex, RecordingPlatform()) }
         waitUntil { onAllNodesWithTag("blog-2").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { onAllNodesWithTag("post-7").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-7").performClick()
         onNodeWithTag("readerBlogName").performClick()
         onNodeWithTag("alwaysFull").assertIsOff().performClick()

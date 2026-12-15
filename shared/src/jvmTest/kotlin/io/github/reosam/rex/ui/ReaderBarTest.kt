@@ -115,8 +115,9 @@ class ReaderBarTest {
         // Back goes to Home, not to the post before
         onNodeWithTag("back").performClick()
         waitForIdle()
-        onNodeWithTag("homeList").assertExists()
+        waitUntil { onAllNodesWithTag("homeList").fetchSemanticsNodes().isNotEmpty() }
         // The blog name in the top bar opens the blog's page
+        waitUntil { onAllNodesWithTag("post-11").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-11").performClick()
         onNodeWithTag("readerBlogName").performClick()
         waitForIdle()
