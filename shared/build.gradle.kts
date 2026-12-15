@@ -10,7 +10,7 @@ plugins {
 kotlin {
     jvm()
 
-    androidLibrary {
+    android {
         namespace = "io.github.reosam.rex.shared"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
@@ -36,7 +36,6 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.compose.uiTest)
-            implementation(compose.desktop.currentOs)
         }
     }
 }
