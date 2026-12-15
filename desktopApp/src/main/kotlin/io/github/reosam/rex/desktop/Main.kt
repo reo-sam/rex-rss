@@ -21,8 +21,9 @@ import java.net.URI
 fun main() {
     val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore())
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // Hourly sync while the window is open; the first one runs when Home opens
+    // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open
     background.launch {
+        rex.syncIfStale()
         while (true) {
             delay(60 * 60 * 1000L)
             runCatching { rex.sync() }

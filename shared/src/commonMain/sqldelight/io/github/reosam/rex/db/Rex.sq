@@ -125,11 +125,16 @@ SELECT id, title, siteUrl, lastPublished FROM Feed
 WHERE removed = 0
 ORDER BY lastPublished IS NULL, lastPublished DESC, title COLLATE NOCASE;
 
-homeEntries:
-SELECT e.id, e.feedId, e.title, e.published, e.read
-FROM Feed f, Entry e
-WHERE f.removed = 0
-  AND e.id IN (SELECT e2.id FROM Entry e2 WHERE e2.feedId = f.id ORDER BY e2.published DESC, e2.id DESC LIMIT :postsPerBlog);
+-- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
+latestPosts:
+SELECT id, title, published, read FROM Entry
+WHERE feedId = :feedId
+ORDER BY published DESC, id DESC
+LIMIT :postsPerBlog;
+
+-- Any post change; Home listens to it to redraw
+entryChangeMarker:
+SELECT COUNT(*), SUM(read) FROM Entry;
 
 -- Blog page: every post, newest first, a page at a time
 blogEntries:

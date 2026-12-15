@@ -88,6 +88,11 @@ class RexApp(
         return engine.pushOutbox(source)
     }
 
+    /** Syncs when signed in and the last sync is over 15 minutes old: called when the app is opened. */
+    suspend fun syncIfStale() {
+        if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
+    }
+
     /** True when the last successful sync is older than [maxAgeMillis] (or there was none). */
     fun syncIsStale(maxAgeMillis: Long = STALE_AFTER_MS): Boolean {
         val last = repo.lastSyncEnd ?: return true

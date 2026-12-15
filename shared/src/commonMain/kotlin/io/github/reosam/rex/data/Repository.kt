@@ -49,23 +49,23 @@ class RexRepository(
 
     /** Home: blogs by when they last published, each with its latest [postsPerBlog] posts. Blogs with none go last. */
     fun home(postsPerBlog: Int): List<HomeBlog> {
-        val feeds = q.homeFeeds().executeAsList()
-        val byFeed = HashMap<Long, MutableList<HomePost>>(feeds.size * 2)
-        q.homeEntries(postsPerBlog.toLong()) { id, feedId, title, published, read ->
-            byFeed.getOrPut(feedId) { ArrayList(postsPerBlog) }.add(HomePost(id, title, published, read != 0L))
-        }.executeAsList()
-        return feeds.map { f ->
-            val posts = byFeed[f.id].orEmpty().sortedWith(compareByDescending<HomePost> { it.published }.thenByDescending { it.id })
-            HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, posts)
+        val limit = postsPerBlog.toLong()
+        return db.transactionWithResult {
+            q.homeFeeds().executeAsList().map { f ->
+                val posts = q.latestPosts(f.id, limit) { id, title, published, read ->
+                    HomePost(id, title, published, read != 0L)
+                }.executeAsList()
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, posts)
+            }
         }
     }
 
     /** Emits whenever feeds or posts change, so Home redraws after a sync or after reading. */
-    fun homeChanges(postsPerBlog: Int): Flow<Unit> =
-        combine(q.homeFeeds().asFlow(), q.homeEntries(postsPerBlog.toLong()).asFlow()) { _, _ -> }
+    fun homeChanges(): Flow<Unit> =
+        combine(q.homeFeeds().asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
 
     fun blogChanges(feedId: Long): Flow<Unit> =
-        combine(q.feedById(feedId).asFlow(), q.blogEntries(feedId, 1, 0).asFlow()) { _, _ -> }
+        combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
 
     fun feed(id: Long): Feed? = q.feedById(id).executeAsOneOrNull()
 

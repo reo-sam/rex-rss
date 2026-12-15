@@ -11,6 +11,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import io.github.reosam.rex.App
 import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.rexColorScheme
@@ -28,6 +30,13 @@ class MainActivity : ComponentActivity() {
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
         override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Opening the app syncs when the last sync is over 15 minutes old
+        val rex = applicationContext.rex
+        lifecycleScope.launch { rex.syncIfStale() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
