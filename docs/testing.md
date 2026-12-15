@@ -9,6 +9,7 @@ The source data lives in the private repository `rex-rss-testdata`: `rex-fixture
 | `tools/make_feeds.py` | Turns the export into one Atom feed per blog (`feeds/<slug>.xml`), an OPML list and `feeds/manifest.json` |
 | `tools/make_fixtures.py` | Regenerates the 29 test posts and their README from the export |
 | `tools/seed.py` | Subscribes the test Miniflux to every generated feed in its original category and replays read and starred status. Safe to run twice; exits non-zero if anything is missing |
+| `tools/check_server.py` | Read-only check after seeding: feed and post counts, read and starred status of every post against the export, and that each test post in `fixtures/` is on the server with the same body |
 | `server/docker-compose.yml` | Postgres, Miniflux and an nginx feed server on one private network |
 
 ## Run it
@@ -18,6 +19,8 @@ git clone git@github.com:reo-sam/rex-rss-testdata.git testdata   # needs access
 python3 tools/make_feeds.py testdata/rex-fixtures.json.gz feeds
 cd server && docker compose up -d && cd ..
 python3 tools/seed.py --manifest feeds/manifest.json
+python3 tools/check_server.py --manifest feeds/manifest.json --fixtures testdata/fixtures \
+    --expect-feeds 41 --expect-entries 443 --expect-read 215 --expect-starred 37
 ```
 
 The test Miniflux is then at http://localhost:8080 (user `admin`, password `test123`) with 41 feeds and 443 posts, 215 read and 37 starred. Python 3.8+ only; no packages needed.
@@ -25,5 +28,7 @@ The test Miniflux is then at http://localhost:8080 (user `admin`, password `test
 ## Test status
 
 - Generated feeds: all 41 parse cleanly with a standard feed parser; 443 posts.
-- `seed.py`: tested end to end against a stand-in server implementing the same Miniflux API calls, including a second run. Not yet run against real Miniflux in Docker; that is part of task M0.
+- `seed.py`: run against real Miniflux 2.3.6 in Docker (M0): 41/41 feeds, 443/443 posts, 215 read, 37 starred; a second run changes nothing. Miniflux caps one page of entries at 1,000, so the script pages through them.
+- `check_server.py`: all 29 test posts load. Miniflux trims whitespace at the end of a post body, so the check ignores whitespace at the ends.
+- CI (`.github/workflows/ci.yml`) runs all of this on every push, after building the apps.
 - `docker-compose.yml` sets `FETCHER_ALLOW_PRIVATE_NETWORKS=1`, because Miniflux refuses feeds on private addresses by default, and turns off automatic clean-up so old fixture posts are kept.
