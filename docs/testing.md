@@ -40,3 +40,7 @@ The test Miniflux is then at http://localhost:8080 (user `admin`, password `test
 - CI (`.github/workflows/ci.yml`) runs all of this on every push, after building the apps, and then `SyncIntegrationTest` (M1).
 - The test server is pinned to `miniflux/miniflux:2.3.6` (M1), so a new release can't break CI unannounced.
 - `docker-compose.yml` sets `FETCHER_ALLOW_PRIVATE_NETWORKS=1`, because Miniflux refuses feeds on private addresses by default, and turns off automatic clean-up so old fixture posts are kept.
+
+## APK signing
+
+Every APK built by CI is signed with one fixed key, so a newer APK installs as an update over an older one, and its version code is the CI run number, so it always counts as newer. The key and its password live in `rex-rss-testdata/signing/` (see the README there); CI checks out only that folder for the build job, and a step confirms the APK's certificate matches. Pull requests from other people's copies of the repository don't get the key and are signed with a throwaway one. Never replace the key: every installed copy would have to be uninstalled once.
