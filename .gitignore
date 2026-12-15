@@ -1,0 +1,5 @@
+rex-fixtures.json.gz
+feeds/
+fixtures/
+__pycache__/
+testdata/

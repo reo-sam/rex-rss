@@ -1,0 +1,185 @@
+# Rex RSS: specification
+
+Copied from the living proposal on 15 Dec 2026 (https://claude.ai/artifact/9BKDfaS33sikUiU2V59f56). Where the two differ, the owner decides which is current.
+
+## Summary
+
+We will build an open-source Android client for Miniflux that has no unread counts. Its home screen lists blogs, not posts. Miniflux stays the fetcher and the source of truth for feeds and read state. The app adds what no current reader combines: a home view of blogs sorted by when they last published, each showing its latest two posts; four subscription levels on one screen; per-blog filters that stay visible, with the reason each post was hidden; rule suggestions drawn from a dislike button; and a reader that remembers its place and renders footnotes, tables and maths properly.
+
+The design follows dynomight's essay "Feed readers have colossal screaming design issues" (December 2026) where its argument holds, and departs from it where it doesn't (next section). Name: Rex RSS. Licence: GPL-3.0.
+
+## Problem and what we take from the essay
+
+The essay argues that feed readers lose to social media because using one feels like clearing a backlog, not browsing a menu. It sets out six laws: no unread counts; no flat list of all recent posts; no hard or annoying choices forced on the user; as engaging as the user wants; good tradeoffs; and several views with different tradeoffs. Its central tension: no single view shows what is new, avoids dread, hides what you won't like and keeps things in a predictable place.
+
+| Premise | Verdict | Consequence for us |
+| --- | --- | --- |
+| Unread counts make reading feel like a chore | Holds for many users, not all; readers of Current and Reeder split on it | No counts by default; an optional "Everything" view for completionists |
+| A flat list of all posts lets prolific blogs crowd out the rest | Holds once you follow more than a few dozen blogs | Home is grouped by blog, capped at N posts each |
+| Feed readers lose mainly because of poor design | Overstated. Blogs reach readers through email and social media too; podcasts had no other channel and a preinstalled app. The podcast comparison flatters design | Design is necessary, not sufficient. We build for a committed user first, not for mass adoption |
+| Filtering from ratings is an easy problem, like spam | Overstated. Spam filters learn from pooled data across millions of users; one user gives a few dozen labels. His own examples (Open Threads, word count) are rules, not models | Ship explainable rule suggestions first; learned scoring is optional and late |
+| Filtered posts should stay visible on the blog's page, with the reason | Sound, and rare in existing readers | Core feature |
+| Multi-device sync can wait | Sound for a new app; and Miniflux already syncs feeds and read state | Only the app's own state (levels, rules, positions) stays local in v1 |
+| Taste, not code, is the bottleneck | Sound | The owner reviews each milestone on the device before the next starts |
+
+## Prior art
+
+No existing reader meets the essay's criteria; each one solves a single piece. None of those pieces is available on Android.
+
+| Reader | Platform, status | Gets right | Falls short | What we take |
+| --- | --- | --- | --- | --- |
+| [Fraidycat](https://fraidyc.at/) | Browser extension and Linux app; last release May 2021 | No unread counts or inbox; a page of follows sorted by recent activity, each with recent titles; per-follow importance from real-time to yearly | Reading happens on the original site; desktop only; dormant | The home view and the idea of levels |
+| [Current](https://apps.apple.com/us/app/current-reader/id6758530974) (Terry Godier, 2026) | iPhone, iPad, Mac; paid; syncs with Miniflux | No counts; items age out; offers to rate-limit a source that floods the feed | Still one river of posts; Apple only; some find its rate-limit prompts intrusive | Ageing posts out; suggestions must stay quiet |
+| [Reeder](https://apps.apple.com/us/app/reeder/id6475002485) (2024 onward) | Apple only; subscription | Timeline position instead of counts, synced across devices; keyword filters | Flat timeline; users miss seeing what they've already read | Dim read items rather than hide them |
+| [NewsBlur](https://newsblur.com/features/intelligence-training) | Web, iOS, Android; hosted | Thumbs up or down on author, tag, title, text or URL sorts stories into Focus, Unread, Hidden; hidden stories can be shown; 2026 adds plain-English classifiers and folder or global scope | Keeps unread counts and the inbox model; training has existed since 2011 without making feed readers popular | The classifier model and its explanations |
+| [Miniflux](https://miniflux.app/docs/rules.html) | Self-hosted server (our backend) | Block and keep rules on title, URL, tag, author | Rules are regular expressions; blocked entries are never stored, so nothing shows what was filtered | Do filtering in the client, not with server block rules |
+| Capy, FeedFlow, Read You | Android, open source | Solid conventional readers; FeedFlow can hide counts and block words | Inbox model; no levels or grouped home | Baseline to beat on speed |
+| [Castro 2](https://castro.fm/blog/castro-2-is-now-available) (podcasts, 2016) | iOS | New episodes go to an inbox; favourite shows can be set to queue automatically | Triage is still a chore | Two or more subscription levels lower the cost of subscribing |
+
+## Scope and platform
+
+Version 1 is a native Android app that reads from an existing Miniflux server. That narrows the audience to self-hosters. We accept this because the first user already runs Miniflux, which removes server work and sync from the first release.
+
+- **Platform:** Android 10 or later first. Written in Kotlin Multiplatform with Compose Multiplatform from day one, so that iOS and Windows, macOS and Linux builds later reuse the same code; a multiplatform database (Room or SQLDelight); WorkManager for background sync on Android. Only the reader's web view and background sync are written separately for each platform.
+- **Backend:** the Miniflux REST API with an API key. All server access goes through one `FeedSource` interface, so that FreshRSS (Google Reader API) and on-device fetching can be added later without touching the UI.
+- **Source of truth:** Miniflux owns feeds, entries and read status; the app writes read status back so the Miniflux web UI stays consistent. The app owns levels, rules, ratings and reading positions.
+- **Licence:** GPL-3.0, so anyone who distributes a modified version must publish its source.
+- **Distribution:** GitHub releases and F-Droid; Play Store later.
+
+**Not in version 1:** desktop (planned after Android, built from the same code); iOS and Mac (set aside: no Mac, and Current already serves Miniflux users there); syncing the app's own state across devices; discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.
+
+## Core design
+
+The app has four screens: Home, Blog, Reader and Levels, plus a Digest tab. No screen shows a count of unread items.
+
+### Home
+
+Home lists blogs, sorted by when each last published. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
+
+### Subscription levels
+
+Every blog sits at one of four levels. All four appear on one Levels screen as bands, and blogs are dragged between them.
+
+| Level | On Home | New posts |
+| --- | --- | --- |
+| Front | Pinned above the recency list | Stay at the top of the card until opened |
+| Shelf (default for new subscriptions) | In the recency list | Dim after 7 days; leave Home after 30, still on the blog's page |
+| Digest | No | Collected into a weekly Digest tab |
+| Quiet | No | Only on the blog's page; the blog acts as a bookmark |
+
+The app may suggest moving a blog between Shelf and Digest, based on how often its posts are opened, at most once a month. Accepted moves are logged on the Levels screen with an undo. A blog the user placed by hand is never moved automatically.
+
+### Blog page
+
+Shows every post from that blog, newest first. Filtered posts sit in a collapsed Filtered section; each carries a chip naming the rule that hid it ("title contains Open Thread", "over 3,000 words"). Tapping a chip edits or deletes the rule, and the list updates at once.
+
+### Reader
+
+Opens at the place the user left off. Renders the full content from Miniflux, with a one-tap fetch of the original page for truncated feeds. Ends with a quiet thumbs-down and a link to the blog's page.
+
+### Everything view
+
+A flat, newest-first list of all posts, kept for completionists (law 6). It is reached from a menu, never shown as Home.
+
+## Curation
+
+Curation has three layers, and the app works sensibly with none of them used. Every layer is explainable: anything hidden is hidden by a rule the user can see.
+
+1. **Levels** (above): coarse, per blog, one drag.
+2. **Rules:** per blog or global, created from the blog page in three taps. Three kinds only: title contains a phrase; word count above or below a number; category or tag. Rules hide posts in the app and never delete them on the server.
+3. **Suggested rules:** the thumbs-down on a post is logged. When three disliked posts from one blog share a title phrase, a tag or a length band, the app proposes the rule once, in place: "You've disliked 3 posts titled Open Thread from Alice's blog. Hide these?" A suggestion that is declined is not offered again for that blog.
+
+**Learned scoring (optional, late):** a small per-user model, such as logistic regression on blog, title words, length and how much of each post was read. It feeds a separate Chef's Choice tab of at most ten posts, with an engagement slider that weighs explicit dislikes against reading behaviour. It ships off by default, and only after rules have proved insufficient in daily use. A few dozen ratings will not train anything better than the rules themselves.
+
+## The small things
+
+Each of these has a test the milestone must pass.
+
+| Requirement | Approach | Acceptance test |
+| --- | --- | --- |
+| Subscribe by sharing | Android share target; feed discovery through Miniflux, then create the feed. The add-feed screen says sharing is the easier way | Sharing a blog post's page from Chrome subscribes in two taps |
+| Instant search | Local search of blog titles and URLs, prefix first, then fuzzy | Typing "dyn" lists matching blogs within 100 ms |
+| Reading position | Scroll fraction saved per post as you read | Leave a post half-read, reopen it a day later: it opens at the same paragraph |
+| Footnotes | Detect common footnote markup in the reader; show the note in a bottom sheet; fall back to an in-page jump with a back button | Every footnote in the test set opens in place; none launches the browser |
+| Tables | Wide tables scroll sideways inside their own box; text is never shrunk to fit | A 12-column table stays readable at body size |
+| Maths, lists, quotes, expandable boxes | Bundled KaTeX; native details and summary elements; WebP, AVIF and SVG images | All match the rendered originals in the test set |
+| Speed | Home and blog pages read from the local database; syncing runs in the background | Home appears in under 300 ms on a mid-range phone with 300 blogs |
+
+The reader is a WebView with the app's own stylesheet and a small script, because native views cannot render tables, maths and footnotes faithfully. Everything else is Compose.
+
+## What real feeds show
+
+An export of 443 posts from the owner's 41 feeds (15 December 2026; full details in the private test-data repository) changed the design in six ways:
+
+- **Dormant blogs:** about a quarter of feeds had no posts left on the server; Miniflux had cleaned them out. The app keeps its own copy of each blog's last few post titles, and blogs silent for a year are suggested for Quiet.
+- **Frequency is not noise:** one daily blog had nearly every post opened, another almost none. Level suggestions use the share of posts opened, never posting frequency.
+- **Recurring series:** several blogs repeat a fixed title start (weekly link posts, podcast transcripts, daily digests). Suggested rules key on a shared title prefix within one blog.
+- **Two footnote markups:** Jekyll style (`#fn:1`, `fnref:1`) and Substack style (`#footnote-1`, `footnote-anchor-1`). The reader supports both from M3.
+- **Short is not truncated:** some feeds send only a subtitle or summary, some are paywalled, and some authors write genuinely short posts. Truncation is judged per feed by comparing with the fetched page; paywalled feeds are marked, not "fixed".
+- **Long posts:** median lengths of 4,000 to 8,000 words on several blogs. Reading position and performance on long posts are tested from M1.
+
+## Architecture and data model
+
+Miniflux fetches; the app curates on the phone:
+
+```
+Miniflux server --fetch--> FeedSource (Miniflux REST API) --sync--> Sync worker (background; pushes read status back)
+                                                                         |
+Room database on the phone:  [App state: levels, rules, dislikes, positions]   [Entry cache: feeds, entries, read status]
+                                          \                                        /
+                                           +------> Curation engine <-------------+
+                                                    (applies levels and rules, proposes rules from dislikes)
+                                                              |
+Screens (Compose; Reader in a WebView):  Home · Blog page · Reader · Levels · Digest
+```
+
+Every screen reads from the phone's database, so nothing waits on the network. The curation engine is the only new logic; everything above it is a conventional Miniflux client. Screens write levels, rules and positions to app state; read status goes back to Miniflux through the sync worker.
+
+| Table | Key fields | Owned by |
+| --- | --- | --- |
+| Feed | Miniflux id, title, site URL, last published, level, level set by hand | Miniflux; level by the app |
+| Entry | Miniflux id, feed, title, URL, published, word count, content, read status | Miniflux |
+| Position | entry, scroll fraction, updated | App |
+| Rule | feed or global, kind (title phrase, word count, tag), value, came from a suggestion | App |
+| Dislike | entry, time | App |
+| ReadEvent | entry, opened, furthest point read, time spent | App |
+| LevelChange | feed, from, to, time, automatic or by hand | App |
+
+## Milestones and build plan
+
+Agents write the code; the owner judges each milestone on his own phone before the next one starts. Each milestone is one bounded task, with this document as the spec and the gate as its acceptance test.
+
+1. **M0 Spec and fixtures.** Repository, this proposal saved as the spec, a Miniflux test server in Docker, and a fixture set of about 30 saved posts. The set includes dynomight posts (footnotes, tables, expandable boxes) and posts from the owner's own subscriptions. *Gate:* fixtures load into the test server; continuous integration runs.
+2. **M1 Usable reader.** Miniflux sign-in, background sync, local database, Home, Blog page, Reader with saved position, read status written back. *Gate:* the owner uses it for a week instead of Capy.
+3. **M2 Levels.** The four levels, the Levels screen, the Digest tab, posts dimming and ageing out. *Gate:* with the owner's subscriptions, Home's first two screens hold what he wants to read.
+4. **M3 Rendering.** Footnote sheets, tables, maths, expandable boxes, image formats. *Gate:* every fixture passes a screenshot comparison and a review on the phone.
+5. **M4 Rules.** Filtered section with reasons, the three rule kinds, thumbs-down, suggested rules. *Gate:* after a week of normal use, recurring noise (open threads, paywall teasers) no longer reaches Home.
+6. **M5 Release.** Share-to-subscribe, search, settings, setup guide, F-Droid submission.
+7. **M6 Optional.** Chef's Choice scoring, backup and restore of the app's state, a FreshRSS backend.
+
+For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
+
+## Risks and open questions
+
+| Risk | Mitigation |
+| --- | --- |
+| A Miniflux-only client has a small audience | Accepted for v1; the `FeedSource` interface keeps FreshRSS and local fetching open |
+| Readers who rely on counts feel lost (reported of Current) | The Everything view and an optional per-level count, off by default |
+| Users abandon a reader that sends them to the browser (Fraidycat's problem) | Full in-app reading plus original-page fetch |
+| WebView rendering is slow or heavy on long posts | One reused WebView, a template loaded once, performance budget enforced in M3 |
+| Agent-written code becomes hard to maintain | Small milestones, task files, tests at each gate, human review of every merge |
+| App state lives only on one phone | Export and import in M6; Miniflux has no field for it |
+
+- [ ] Check that no app on Play, F-Droid or GitHub already uses the name Rex RSS
+- [ ] How to fund it: free on F-Droid, paid or donation-supported on Play
+- [ ] Should Digest be weekly or follow its own schedule per blog
+
+## Sources
+
+- [Feed readers have colossal screaming design issues](https://dynomight.net/feed-readers/), dynomight, December 2026
+- [Fraidycat](https://fraidyc.at/) and its [Firefox listing](https://addons.mozilla.org/en-US/firefox/addon/fraidycat/)
+- [Current Reader](https://apps.apple.com/us/app/current-reader/id6758530974); [TechCrunch on Current](https://www.techcrunch.com/2026/02/19/current-is-a-new-rss-reader-thats-more-like-a-river-than-an-inbox/); [Alan Jacobs on its prompts](https://social.ayjay.org/2026/03/01/terry-godier-on-his-new.html)
+- [Reeder](https://apps.apple.com/us/app/reeder/id6475002485)
+- [NewsBlur intelligence training](https://newsblur.com/features/intelligence-training); [natural-language classifiers](https://blog.newsblur.com/2026/04/02/natural-language-text-and-image-classifiers/)
+- [Miniflux filter rules](https://miniflux.app/docs/rules.html); [Miniflux third-party apps](https://miniflux.app/docs/apps.html)
+- [Castro 2 announcement](https://castro.fm/blog/castro-2-is-now-available)
