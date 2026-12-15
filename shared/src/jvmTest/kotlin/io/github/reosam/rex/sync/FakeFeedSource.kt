@@ -1,0 +1,56 @@
+package io.github.reosam.rex.sync
+
+import io.github.reosam.rex.source.EntryPage
+import io.github.reosam.rex.source.EntryQuery
+import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.RemoteAccount
+import io.github.reosam.rex.source.RemoteCategory
+import io.github.reosam.rex.source.RemoteEntry
+import io.github.reosam.rex.source.RemoteFeed
+import io.github.reosam.rex.source.SourceException
+
+/** An in-memory Miniflux that behaves like the real API for what Rex uses. */
+class FakeFeedSource : FeedSource {
+    val feeds = mutableListOf<RemoteFeed>()
+    val entries = sortedMapOf<Long, RemoteEntry>()
+    val queries = mutableListOf<EntryQuery>()
+    val statusCalls = mutableListOf<Pair<List<Long>, Boolean>>()
+    var offline = false
+    var clockSeconds = 1_000_000L
+
+    fun addFeed(id: Long, title: String = "Blog $id") {
+        feeds += RemoteFeed(id, title, "https://blog$id.example", "https://blog$id.example/feed", 1)
+    }
+
+    fun addEntry(id: Long, feedId: Long, published: Long, read: Boolean = false, starred: Boolean = false) {
+        entries[id] = RemoteEntry(id, feedId, "Post $id", "https://blog$feedId.example/$id", "", published,
+            clockSeconds * 1000, "<p>Words in post $id</p>", read, starred)
+    }
+
+    private fun check() { if (offline) throw SourceException.Unreachable(null) }
+
+    override suspend fun me() = check().let { RemoteAccount(1, "admin") }
+    override suspend fun feeds(): List<RemoteFeed> = check().let { feeds.toList() }
+    override suspend fun categories() = check().let { listOf(RemoteCategory(1, "All")) }
+
+    override suspend fun entries(query: EntryQuery): EntryPage {
+        check()
+        queries += query
+        val matching = entries.values.filter { e ->
+            (query.afterEntryId == null || e.id > query.afterEntryId) &&
+                (query.changedAfterEpochSeconds == null || e.changedAt / 1000 > query.changedAfterEpochSeconds)
+        }
+        return EntryPage(matching.size.toLong(), matching.drop(query.offset).take(query.limit))
+    }
+
+    override suspend fun setRead(entryIds: List<Long>, read: Boolean) {
+        check()
+        statusCalls += entryIds to read
+        entryIds.forEach { id -> entries[id]?.let { entries[id] = it.copy(read = read, changedAt = clockSeconds * 1000) } }
+    }
+
+    /** A change made in the Miniflux web interface. */
+    fun changeOnServer(id: Long, read: Boolean) {
+        entries[id] = entries.getValue(id).copy(read = read, changedAt = clockSeconds * 1000)
+    }
+}

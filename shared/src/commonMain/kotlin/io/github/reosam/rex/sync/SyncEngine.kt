@@ -1,0 +1,163 @@
+package io.github.reosam.rex.sync
+
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_FULL_SYNC
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_END
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_ERROR
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_START
+import io.github.reosam.rex.data.wordCount
+import io.github.reosam.rex.db.RexDatabase
+import io.github.reosam.rex.source.EntryQuery
+import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.RemoteEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
+
+data class SyncReport(
+    val full: Boolean,
+    val pushed: Int,
+    val fetched: Int,
+    val markedGone: Int,
+)
+
+/**
+ * Brings the local database in line with the server, and the server in line with what was read in Rex.
+ *
+ * 1. Sends queued read status changes (the outbox). A change stays queued until the server accepts it.
+ * 2. Refreshes categories and feeds.
+ * 3. Posts. The first sync, and one sync a day, pages through every post on the server; a post that is
+ *    no longer there is marked `serverGone`, never deleted. Other syncs fetch posts newer than the
+ *    newest one here, then posts whose status or content changed since the last sync, using Miniflux's
+ *    `changed_after` (every status change moves an entry's `changed_at`), so changes made in the
+ *    Miniflux web interface show up.
+ *
+ * A post with a change still queued in the outbox keeps its local read status.
+ */
+class SyncEngine(
+    private val db: RexDatabase,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) {
+    private val q get() = db.rexQueries
+    private val lock = Mutex()
+
+    suspend fun sync(source: FeedSource, forceFull: Boolean = false): SyncReport = lock.withLock {
+        val start = now()
+        try {
+            val report = doSync(source, start, forceFull)
+            q.putValue(KEY_LAST_SYNC_START, start.toString())
+            q.putValue(KEY_LAST_SYNC_END, now().toString())
+            q.putValue(KEY_LAST_SYNC_ERROR, "")
+            report
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            q.putValue(KEY_LAST_SYNC_ERROR, e.message ?: e::class.simpleName.orEmpty())
+            throw e
+        }
+    }
+
+    /** Sends only the outbox; used right after a post is opened. */
+    suspend fun pushOutbox(source: FeedSource): Int = lock.withLock { push(source) }
+
+    private suspend fun doSync(source: FeedSource, start: Long, forceFull: Boolean): SyncReport {
+        val pushed = push(source)
+
+        val categories = source.categories()
+        val feeds = source.feeds()
+        db.transaction {
+            categories.forEach { q.upsertCategory(it.id, it.title) }
+            feeds.forEach { q.upsertFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.categoryId, it.id) }
+            q.markFeedsRemovedExcept(feeds.map { it.id })
+        }
+
+        val lastFull = q.getValue(KEY_LAST_FULL_SYNC).executeAsOneOrNull()?.toLongOrNull()
+        val lastStart = q.getValue(KEY_LAST_SYNC_START).executeAsOneOrNull()?.toLongOrNull()
+        val empty = q.entryCount().executeAsOne() == 0L
+        val full = forceFull || empty || lastFull == null || lastStart == null || start - lastFull > FULL_SYNC_EVERY_MS
+
+        var fetched = 0
+        var gone = 0
+        if (full) {
+            val seen = HashSet<Long>()
+            var after = 0L
+            while (true) {
+                val page = source.entries(EntryQuery(afterEntryId = after))
+                store(page.entries)
+                page.entries.forEach { seen += it.id }
+                fetched += page.entries.size
+                if (page.entries.size < EntryQuery.MAX_PAGE) break
+                after = page.entries.last().id
+            }
+            db.transaction {
+                q.allEntryIds().executeAsList().forEach { id ->
+                    if (id !in seen) { q.markServerGone(id); gone++ }
+                }
+            }
+            q.putValue(KEY_LAST_FULL_SYNC, start.toString())
+        } else {
+            // New posts
+            var after = q.maxEntryId().executeAsOne().maxId ?: 0L
+            while (true) {
+                val page = source.entries(EntryQuery(afterEntryId = after))
+                store(page.entries)
+                fetched += page.entries.size
+                if (page.entries.size < EntryQuery.MAX_PAGE) break
+                after = page.entries.last().id
+            }
+            // Status and content changed since the last sync began, with a margin for clock skew
+            val since = (lastStart!! - CHANGED_MARGIN_MS) / 1000
+            after = 0L
+            while (true) {
+                val page = source.entries(EntryQuery(afterEntryId = after, changedAfterEpochSeconds = since))
+                store(page.entries)
+                fetched += page.entries.size
+                if (page.entries.size < EntryQuery.MAX_PAGE) break
+                after = page.entries.last().id
+            }
+        }
+        q.refreshLastPublished()
+        return SyncReport(full, pushed, fetched, gone)
+    }
+
+    private suspend fun push(source: FeedSource): Int {
+        val pending = q.pendingOutbox().executeAsList()
+        if (pending.isEmpty()) return 0
+        var sent = 0
+        for ((read, rows) in pending.groupBy { it.read != 0L }) {
+            try {
+                source.setRead(rows.map { it.entryId }, read)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                db.transaction { rows.forEach { q.outboxFailed(e.message ?: "failed", it.entryId) } }
+                throw e
+            }
+            // A row queued again while sending has a newer queuedAt and stays for the next sync
+            db.transaction { rows.forEach { q.removeFromOutbox(it.entryId, it.queuedAt) } }
+            sent += rows.size
+        }
+        return sent
+    }
+
+    private fun store(entries: List<RemoteEntry>) {
+        if (entries.isEmpty()) return
+        db.transaction {
+            for (e in entries) {
+                val queued = q.outboxFor(e.id).executeAsOneOrNull()
+                val read = queued?.read ?: if (e.read) 1L else 0L
+                q.upsertEntry(
+                    e.id, e.feedId, e.title, e.url, e.author, e.published, e.changedAt,
+                    wordCount(e.content).toLong(), read, if (e.starred) 1L else 0L,
+                )
+                q.upsertContent(e.id, e.content)
+            }
+        }
+    }
+
+    companion object {
+        /** How often a sync walks every post to find the ones Miniflux deleted. */
+        const val FULL_SYNC_EVERY_MS = 24L * 60 * 60 * 1000
+        const val CHANGED_MARGIN_MS = 5L * 60 * 1000
+    }
+}

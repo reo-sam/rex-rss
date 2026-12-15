@@ -1,0 +1,80 @@
+package io.github.reosam.rex.source
+
+/**
+ * Everything Rex needs from a feed server. Miniflux is the only one in M1; FreshRSS or
+ * on-device fetching can implement this later without touching the screens.
+ */
+interface FeedSource {
+    /** The signed-in account. Also how a server address and key are checked. */
+    suspend fun me(): RemoteAccount
+
+    suspend fun feeds(): List<RemoteFeed>
+
+    suspend fun categories(): List<RemoteCategory>
+
+    /** One page of posts, ordered by id, oldest first. */
+    suspend fun entries(query: EntryQuery): EntryPage
+
+    /** Marks posts read or unread on the server. */
+    suspend fun setRead(entryIds: List<Long>, read: Boolean)
+}
+
+data class RemoteAccount(val id: Long, val username: String)
+
+data class RemoteCategory(val id: Long, val title: String)
+
+data class RemoteFeed(
+    val id: Long,
+    val title: String,
+    val siteUrl: String,
+    val feedUrl: String,
+    val categoryId: Long?,
+)
+
+data class RemoteEntry(
+    val id: Long,
+    val feedId: Long,
+    val title: String,
+    val url: String,
+    val author: String,
+    /** Epoch milliseconds. */
+    val published: Long,
+    /** Epoch milliseconds; Miniflux moves it on every status or content change. */
+    val changedAt: Long,
+    val content: String,
+    val read: Boolean,
+    val starred: Boolean,
+)
+
+/**
+ * @param afterEntryId only posts with a larger id
+ * @param changedAfterEpochSeconds only posts changed after this time (Miniflux `changed_after`)
+ */
+data class EntryQuery(
+    val afterEntryId: Long? = null,
+    val changedAfterEpochSeconds: Long? = null,
+    val limit: Int = MAX_PAGE,
+    val offset: Int = 0,
+) {
+    companion object {
+        /** Miniflux refuses more than 1,000 posts in one request. */
+        const val MAX_PAGE = 1000
+    }
+}
+
+data class EntryPage(val total: Long, val entries: List<RemoteEntry>)
+
+/** Why a request to the server failed, in terms the sign-in screen can explain. */
+sealed class SourceException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** The server answered 401 or 403: wrong or revoked API key. */
+    class Unauthorized : SourceException("The server refused the API key.")
+
+    /** No answer: wrong address, no network, Tailscale off, or the server is down. */
+    class Unreachable(cause: Throwable?) : SourceException("Couldn't reach the server.", cause)
+
+    /** Something answered, but not like Miniflux does. */
+    class NotMiniflux(detail: String) : SourceException("That address doesn't look like a Miniflux server ($detail).")
+
+    /** Miniflux answered with an error. */
+    class Server(val status: Int, detail: String) : SourceException("The server answered $status: $detail")
+}

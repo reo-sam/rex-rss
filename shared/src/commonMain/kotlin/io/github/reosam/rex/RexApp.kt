@@ -1,0 +1,101 @@
+package io.github.reosam.rex
+
+import io.github.reosam.rex.data.RexRepository
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
+import io.github.reosam.rex.data.SecretStore
+import io.github.reosam.rex.db.RexDatabase
+import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.source.normalizeServerUrl
+import io.github.reosam.rex.sync.SyncEngine
+import io.github.reosam.rex.sync.SyncReport
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.Clock
+
+/** What the sync is doing, for the pull-to-refresh spinner and Settings. */
+data class SyncStatus(val running: Boolean = false, val lastError: String? = null)
+
+/**
+ * The app's parts wired together: database, key store, server and sync. One per process.
+ *
+ * @param sourceFactory builds the server client; tests swap in a fake
+ */
+class RexApp(
+    val db: RexDatabase,
+    private val secrets: SecretStore,
+    val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
+) {
+    val repo = RexRepository(db, now)
+    private val engine = SyncEngine(db, now)
+    private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
+    val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    private val _signedIn = MutableStateFlow(isSignedInNow())
+    val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    private fun isSignedInNow() = repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null
+
+    val serverUrl: String? get() = repo.value(KEY_SERVER_URL)
+    val username: String? get() = repo.value(KEY_USERNAME)
+
+    fun source(): FeedSource? {
+        val url = repo.value(KEY_SERVER_URL) ?: return null
+        val key = secrets.readApiKey() ?: return null
+        return sourceFactory(url, key)
+    }
+
+    /**
+     * Checks the address and key with `/v1/me` and saves them only if the server accepts them.
+     * Throws [io.github.reosam.rex.source.SourceException] with the reason otherwise.
+     */
+    suspend fun signIn(url: String, key: String) {
+        val normalized = normalizeServerUrl(url)
+        val account = sourceFactory(normalized, key.trim()).me()
+        if (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized) repo.clearAll()
+        secrets.writeApiKey(key.trim())
+        repo.putValue(KEY_SERVER_URL, normalized)
+        repo.putValue(KEY_USERNAME, account.username)
+        _signedIn.value = true
+    }
+
+    /** Forgets the server and key and empties the local database. */
+    fun signOut() {
+        secrets.clear()
+        repo.clearAll()
+        _status.value = SyncStatus()
+        _signedIn.value = false
+    }
+
+    /** Full sync. Returns null when not signed in. Errors are kept for Settings and rethrown. */
+    suspend fun sync(forceFull: Boolean = false): SyncReport? {
+        val source = source() ?: return null
+        _status.value = _status.value.copy(running = true)
+        return try {
+            engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
+        } catch (e: Exception) {
+            _status.value = SyncStatus(running = false, lastError = e.message)
+            throw e
+        }
+    }
+
+    /** Sends queued read status only. */
+    suspend fun pushOutbox(): Int {
+        val source = source() ?: return 0
+        return engine.pushOutbox(source)
+    }
+
+    /** True when the last successful sync is older than [maxAgeMillis] (or there was none). */
+    fun syncIsStale(maxAgeMillis: Long = STALE_AFTER_MS): Boolean {
+        val last = repo.lastSyncEnd ?: return true
+        return now() - last > maxAgeMillis
+    }
+
+    companion object {
+        /** Opening the app syncs when the last sync is older than this. */
+        const val STALE_AFTER_MS = 15L * 60 * 1000
+    }
+}
