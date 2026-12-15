@@ -42,6 +42,7 @@ const val READ_ALPHA = 0.45f
 
 /**
  * Home: one card per blog, newest-publishing blog first, each with its latest posts and their ages.
+ * The blog's name has no age of its own: it would always equal its first post's.
  * Reads only the local database. No counts anywhere.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,13 +107,8 @@ private fun BlogCard(blog: HomeBlog, now: Long, onOpenPost: (Long) -> Unit, onOp
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("blogName-${blog.feedId}"),
             )
-            blog.lastPublished?.let {
-                Spacer(Modifier.width(12.dp))
-                Text(ageLabel(now, it), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
         if (blog.posts.isEmpty()) {
             Text(
