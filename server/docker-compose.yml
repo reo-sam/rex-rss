@@ -19,7 +19,7 @@ services:
       - ../feeds:/usr/share/nginx/html:ro
 
   miniflux:
-    image: miniflux/miniflux:latest
+    image: miniflux/miniflux:2.3.6
     depends_on:
       db:
         condition: service_healthy

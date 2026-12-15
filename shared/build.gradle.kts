@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.sqldelight)
 }
 
 kotlin {
@@ -24,18 +26,54 @@ kotlin {
         withHostTest {}
     }
 
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
+
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.material3)
-            implementation(libs.compose.ui)
+            api(libs.compose.runtime)
+            api(libs.compose.foundation)
+            api(libs.compose.material3)
+            api(libs.compose.ui)
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
+            implementation(libs.sqldelight.coroutines)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            api(libs.sqldelight.androidDriver)
+            implementation(libs.androidx.activity.compose)
+        }
+        jvmMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            api(libs.sqldelight.sqliteDriver)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
         jvmTest.dependencies {
             implementation(libs.compose.uiTest)
         }
+    }
+}
+
+sqldelight {
+    databases {
+        create("RexDatabase") {
+            packageName.set("io.github.reosam.rex.db")
+            // Android 10 ships SQLite 3.22: no window functions, no NULLS LAST
+            dialect("app.cash.sqldelight:sqlite-3-18-dialect:${libs.versions.sqldelight.get()}")
+        }
+    }
+}
+
+// The sync integration test runs only when the test server is up (CI's test-server job)
+tasks.withType<Test>().configureEach {
+    listOf("REX_TEST_SERVER", "REX_TEST_USER", "REX_TEST_PASSWORD").forEach { name ->
+        System.getenv(name)?.let { environment(name, it) }
     }
 }

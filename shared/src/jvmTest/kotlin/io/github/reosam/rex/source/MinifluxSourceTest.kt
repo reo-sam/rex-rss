@@ -1,0 +1,83 @@
+package io.github.reosam.rex.source
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.client.request.HttpRequestData
+import kotlinx.coroutines.test.runTest
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class MinifluxSourceTest {
+    private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+    private val requests = mutableListOf<HttpRequestData>()
+
+    private fun source(handler: suspend io.ktor.client.engine.mock.MockRequestHandleScope.(HttpRequestData) -> io.ktor.client.request.HttpResponseData) =
+        MinifluxSource("http://100.64.1.2:8080/", "secret", HttpClient(MockEngine { req -> requests += req; handler(req) }))
+
+    @Test
+    fun sendsKeyAndReadsEntries() = runTest {
+        val s = source {
+            respond(
+                """{"total":1,"entries":[{"id":7,"feed_id":3,"status":"read","title":"T","url":"https://x/7",
+                   "published_at":"2026-12-01T10:00:00-05:00","changed_at":"2026-12-04T05:15:48.769785Z",
+                   "content":"<p>a b c</p>","starred":true,"extra":1}]}""",
+                HttpStatusCode.OK, jsonHeaders,
+            )
+        }
+        val page = s.entries(EntryQuery(afterEntryId = 5, changedAfterEpochSeconds = 1700000000))
+        val e = page.entries.single()
+        assertEquals(7, e.id); assertTrue(e.read); assertTrue(e.starred)
+        assertEquals(1796137200000, e.published) // 2026-12-01T15:00Z
+        val url = requests.single().url
+        assertEquals("secret", requests.single().headers["X-Auth-Token"])
+        assertEquals("/v1/entries", url.encodedPath)
+        assertEquals("5", url.parameters["after_entry_id"])
+        assertEquals("1700000000", url.parameters["changed_after"])
+        assertEquals("1000", url.parameters["limit"])
+        assertEquals("id", url.parameters["order"])
+    }
+
+    @Test
+    fun putsStatus() = runTest {
+        val s = source { respond("", HttpStatusCode.NoContent) }
+        s.setRead(listOf(1, 2), true)
+        val req = requests.single()
+        assertEquals(HttpMethod.Put, req.method)
+        assertEquals("""{"entry_ids":[1,2],"status":"read"}""", String(req.body.toByteArray()))
+    }
+
+    @Test
+    fun wrongKeyIsUnauthorized() = runTest {
+        val s = source { respond("""{"error_message":"Access Unauthorized"}""", HttpStatusCode.Unauthorized, jsonHeaders) }
+        assertFailsWith<SourceException.Unauthorized> { s.me() }
+    }
+
+    @Test
+    fun aWebPageIsNotMiniflux() = runTest {
+        val s = source { respond("<html>hello</html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html")) }
+        assertFailsWith<SourceException.NotMiniflux> { s.me() }
+        val s404 = source { respond("not found", HttpStatusCode.NotFound) }
+        assertFailsWith<SourceException.NotMiniflux> { s404.me() }
+    }
+
+    @Test
+    fun noAnswerIsUnreachable() = runTest {
+        val s = source { throw IOException("connect timed out") }
+        assertFailsWith<SourceException.Unreachable> { s.me() }
+    }
+
+    @Test
+    fun addressesAreNormalized() {
+        assertEquals("http://100.64.1.2:8080", normalizeServerUrl(" 100.64.1.2:8080/ "))
+        assertEquals("https://rss.example.org", normalizeServerUrl("https://rss.example.org/"))
+    }
+}

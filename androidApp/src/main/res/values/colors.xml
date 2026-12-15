@@ -1,0 +1,4 @@
+<resources>
+    <!-- Same as RexLightColors.background in shared/ui/Theme.kt -->
+    <color name="rex_background">#FFFBFAF7</color>
+</resources>

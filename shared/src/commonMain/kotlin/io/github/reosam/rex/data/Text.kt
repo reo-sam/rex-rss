@@ -1,0 +1,30 @@
+package io.github.reosam.rex.data
+
+private val tag = Regex("<[^>]*>")
+private val entity = Regex("&[#a-zA-Z0-9]+;")
+private val space = Regex("\\s+")
+
+/** Rough word count of an HTML body: tags and entities removed, words split on whitespace. */
+fun wordCount(html: String): Int {
+    if (html.isEmpty()) return 0
+    val text = html.replace(tag, " ").replace(entity, " ").trim()
+    if (text.isEmpty()) return 0
+    return text.split(space).count { it.any(Char::isLetterOrDigit) }
+}
+
+private const val MINUTE = 60_000L
+private const val HOUR = 60 * MINUTE
+private const val DAY = 24 * HOUR
+
+/** A post's age the way Home shows it: 5m, 3h, 4d, 2w, 5mo, 2y. */
+fun ageLabel(nowMillis: Long, thenMillis: Long): String {
+    val age = (nowMillis - thenMillis).coerceAtLeast(0)
+    return when {
+        age < HOUR -> "${(age / MINUTE).coerceAtLeast(1)}m"
+        age < DAY -> "${age / HOUR}h"
+        age < 7 * DAY -> "${age / DAY}d"
+        age < 60 * DAY -> "${age / (7 * DAY)}w"
+        age < 365 * DAY -> "${age / (30 * DAY)}mo"
+        else -> "${age / (365 * DAY)}y"
+    }
+}

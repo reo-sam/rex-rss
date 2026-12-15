@@ -1,28 +1,161 @@
 package io.github.reosam.rex
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import io.github.reosam.rex.ui.BlogScreen
+import io.github.reosam.rex.ui.HomeScreen
+import io.github.reosam.rex.ui.PlatformBackHandler
+import io.github.reosam.rex.ui.ReaderScreen
+import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.RexTheme
+import io.github.reosam.rex.ui.SettingsScreen
+import io.github.reosam.rex.ui.SignInScreen
+import kotlinx.coroutines.launch
 
 /** The app's name, shown as the title of Home and of the desktop window. */
 const val APP_NAME = "Rex"
 
-/** Home screen. Empty in M0; M1 fills it with blogs. */
+sealed interface Screen {
+    data object Home : Screen
+    data object Settings : Screen
+    data object ChangeServer : Screen
+    data class Blog(val feedId: Long) : Screen
+    data class Reader(val entryId: Long) : Screen
+}
+
+/** The whole app: sign-in until a server is set, then Home and the screens it opens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App() {
-    MaterialTheme {
+fun App(rex: RexApp, platform: RexPlatform) {
+    RexTheme {
+        val signedIn by rex.signedIn.collectAsState()
+        val status by rex.syncStatus.collectAsState()
+        val scope = rememberCoroutineScope()
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
+        val screen = stack.last()
+
+        fun go(s: Screen) { stack.add(s) }
+        fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        fun syncNow() = scope.launch { runCatching { rex.sync() } }
+
+        if (!signedIn) {
+            Scaffold { padding ->
+                SignInScreen(
+                    initialUrl = rex.serverUrl.orEmpty(),
+                    onSignIn = { url, key ->
+                        rex.signIn(url, key)
+                        stack.clear(); stack.add(Screen.Home)
+                        platform.onSignedIn()
+                        syncNow()
+                    },
+                    modifier = Modifier.padding(padding),
+                )
+            }
+            return@RexTheme
+        }
+
+        PlatformBackHandler(enabled = stack.size > 1) { back() }
+
         Scaffold(
-            topBar = { TopAppBar(title = { Text(APP_NAME) }) },
+            topBar = {
+                TopAppBar(
+                    title = { Text(titleFor(screen, rex), maxLines = 1) },
+                    navigationIcon = {
+                        if (stack.size > 1) {
+                            IconButton(onClick = { back() }, modifier = Modifier.testTag("back")) {
+                                Text("←", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    },
+                    actions = {
+                        if (screen == Screen.Home) {
+                            TextButton(onClick = { go(Screen.Settings) }, modifier = Modifier.testTag("settings")) {
+                                Text("Settings")
+                            }
+                        }
+                    },
+                )
+            },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding))
+            val inner = Modifier.padding(padding)
+            when (screen) {
+                Screen.Home -> HomeScreen(
+                    rex = rex,
+                    postsPerBlog = postsPerBlog,
+                    refreshing = status.running,
+                    onRefresh = { syncNow() },
+                    onOpenPost = { go(Screen.Reader(it)) },
+                    onOpenBlog = { go(Screen.Blog(it)) },
+                    modifier = inner,
+                )
+                Screen.Settings -> SettingsScreen(
+                    serverUrl = rex.serverUrl.orEmpty(),
+                    username = rex.username.orEmpty(),
+                    postsPerBlog = postsPerBlog,
+                    onPostsPerBlog = { rex.repo.postsPerBlog = it; postsPerBlog = it },
+                    lastSync = rex.repo.lastSyncEnd,
+                    now = rex.now(),
+                    status = status,
+                    onSyncNow = { syncNow() },
+                    onChangeServer = { go(Screen.ChangeServer) },
+                    onSignOut = {
+                        platform.onSignedOut()
+                        rex.signOut()
+                        stack.clear(); stack.add(Screen.Home)
+                    },
+                    modifier = inner,
+                )
+                Screen.ChangeServer -> SignInScreen(
+                    initialUrl = rex.serverUrl.orEmpty(),
+                    onSignIn = { url, key ->
+                        rex.signIn(url, key)
+                        back()
+                        platform.onSignedIn()
+                        syncNow()
+                    },
+                    modifier = inner,
+                )
+                is Screen.Reader -> ReaderScreen(
+                    rex = rex,
+                    entryId = screen.entryId,
+                    platform = platform,
+                    onOpenBlog = { go(Screen.Blog(it)) },
+                    modifier = inner,
+                )
+                is Screen.Blog -> BlogScreen(
+                    rex = rex,
+                    feedId = screen.feedId,
+                    onOpenPost = { go(Screen.Reader(it)) },
+                    onOpenSite = platform::openUrl,
+                    modifier = inner,
+                )
+            }
         }
     }
+}
+
+private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
+    Screen.Home -> APP_NAME
+    Screen.Settings -> "Settings"
+    Screen.ChangeServer -> "Server"
+    is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
+    is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Many Miniflux servers are reached over Tailscale or a home network by plain http:// to a private
+  address. Android blocks unencrypted HTTP by default, and its config can't name IP ranges, so it is
+  allowed here; the sign-in screen and Settings warn when an http:// address is not private.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

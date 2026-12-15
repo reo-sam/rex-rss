@@ -1,0 +1,194 @@
+-- Local copy of Miniflux plus the app's own state. Times are epoch milliseconds.
+-- Android 10 ships SQLite 3.22, so no window functions and no NULLS LAST.
+
+CREATE TABLE Category (
+    id INTEGER NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL
+);
+
+CREATE TABLE Feed (
+    id INTEGER NOT NULL PRIMARY KEY,          -- Miniflux feed id
+    title TEXT NOT NULL,
+    siteUrl TEXT NOT NULL,
+    feedUrl TEXT NOT NULL,
+    categoryId INTEGER,
+    lastPublished INTEGER,                    -- newest post, serverGone posts included
+    removed INTEGER NOT NULL DEFAULT 0        -- no longer on the server (unsubscribed)
+);
+
+CREATE TABLE Entry (
+    id INTEGER NOT NULL PRIMARY KEY,          -- Miniflux entry id
+    feedId INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    published INTEGER NOT NULL,
+    changedAt INTEGER NOT NULL,
+    wordCount INTEGER NOT NULL DEFAULT 0,
+    read INTEGER NOT NULL DEFAULT 0,
+    starred INTEGER NOT NULL DEFAULT 0,
+    serverGone INTEGER NOT NULL DEFAULT 0     -- Miniflux deleted it; kept here on purpose
+);
+
+CREATE INDEX Entry_feed_published ON Entry(feedId, published DESC, id DESC);
+
+-- Post bodies live apart so lists never read them
+CREATE TABLE EntryContent (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    content TEXT NOT NULL
+);
+
+CREATE TABLE Position (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    scrollFraction REAL NOT NULL,
+    updated INTEGER NOT NULL
+);
+
+-- Read status changes made in Rex, waiting to be sent to Miniflux. One row per post: the latest wish wins.
+CREATE TABLE Outbox (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    read INTEGER NOT NULL,
+    queuedAt INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    lastError TEXT
+);
+
+CREATE TABLE KeyValue (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- Categories and feeds
+
+upsertCategory:
+INSERT OR REPLACE INTO Category(id, title) VALUES (?, ?);
+
+-- No upsert syntax before SQLite 3.24; lastPublished is recomputed after every sync
+upsertFeed:
+INSERT OR REPLACE INTO Feed(id, title, siteUrl, feedUrl, categoryId, lastPublished, removed)
+VALUES (?, ?, ?, ?, ?, (SELECT MAX(published) FROM Entry WHERE feedId = ?), 0);
+
+markFeedsRemovedExcept:
+UPDATE Feed SET removed = 1 WHERE id NOT IN ?;
+
+allFeeds:
+SELECT * FROM Feed ORDER BY id;
+
+feedById:
+SELECT * FROM Feed WHERE id = ?;
+
+refreshLastPublished:
+UPDATE Feed SET lastPublished = (SELECT MAX(published) FROM Entry WHERE Entry.feedId = Feed.id);
+
+-- Entries
+
+upsertEntry:
+INSERT OR REPLACE INTO Entry(id, feedId, title, url, author, published, changedAt, wordCount, read, starred, serverGone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0);
+
+upsertContent:
+INSERT OR REPLACE INTO EntryContent(entryId, content) VALUES (?, ?);
+
+entryById:
+SELECT * FROM Entry WHERE id = ?;
+
+contentById:
+SELECT content FROM EntryContent WHERE entryId = ?;
+
+maxEntryId:
+SELECT MAX(id) AS maxId FROM Entry;
+
+entryCount:
+SELECT COUNT(*) FROM Entry;
+
+allEntryIds:
+SELECT id FROM Entry;
+
+markServerGone:
+UPDATE Entry SET serverGone = 1 WHERE id = ?;
+
+setRead:
+UPDATE Entry SET read = ? WHERE id = ?;
+
+countRead:
+SELECT COUNT(*) FROM Entry WHERE read = 1;
+
+countStarred:
+SELECT COUNT(*) FROM Entry WHERE starred = 1;
+
+countServerGone:
+SELECT COUNT(*) FROM Entry WHERE serverGone = 1;
+
+-- Home: blogs newest first, then the latest :postsPerBlog posts of each, read straight from the index.
+homeFeeds:
+SELECT id, title, siteUrl, lastPublished FROM Feed
+WHERE removed = 0
+ORDER BY lastPublished IS NULL, lastPublished DESC, title COLLATE NOCASE;
+
+-- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
+latestPosts:
+SELECT id, title, published, read FROM Entry
+WHERE feedId = :feedId
+ORDER BY published DESC, id DESC
+LIMIT :postsPerBlog;
+
+-- Any post change; Home listens to it to redraw
+entryChangeMarker:
+SELECT COUNT(*), SUM(read) FROM Entry;
+
+-- Blog page: every post, newest first, a page at a time
+blogEntries:
+SELECT id, feedId, title, published, read, serverGone FROM Entry
+WHERE feedId = :feedId
+ORDER BY published DESC, id DESC
+LIMIT :limit OFFSET :offset;
+
+-- Reading position
+
+positionFor:
+SELECT scrollFraction FROM Position WHERE entryId = ?;
+
+savePosition:
+INSERT OR REPLACE INTO Position(entryId, scrollFraction, updated) VALUES (?, ?, ?);
+
+-- Outbox
+
+queueStatus:
+INSERT OR REPLACE INTO Outbox(entryId, read, queuedAt, attempts, lastError) VALUES (?, ?, ?, 0, NULL);
+
+pendingOutbox:
+SELECT * FROM Outbox ORDER BY queuedAt;
+
+outboxFor:
+SELECT * FROM Outbox WHERE entryId = ?;
+
+removeFromOutbox:
+DELETE FROM Outbox WHERE entryId = ? AND queuedAt = ?;
+
+outboxFailed:
+UPDATE Outbox SET attempts = attempts + 1, lastError = ? WHERE entryId = ?;
+
+-- Settings and sync bookkeeping
+
+getValue:
+SELECT value FROM KeyValue WHERE key = ?;
+
+putValue:
+INSERT OR REPLACE INTO KeyValue(key, value) VALUES (?, ?);
+
+-- Sign out
+
+clearCategories:
+DELETE FROM Category;
+clearFeeds:
+DELETE FROM Feed;
+clearEntries:
+DELETE FROM Entry;
+clearContent:
+DELETE FROM EntryContent;
+clearPositions:
+DELETE FROM Position;
+clearOutbox:
+DELETE FROM Outbox;
+clearValues:
+DELETE FROM KeyValue;

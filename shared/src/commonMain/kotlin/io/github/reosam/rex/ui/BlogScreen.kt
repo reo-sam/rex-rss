@@ -1,0 +1,91 @@
+package io.github.reosam.rex.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.BlogPost
+import io.github.reosam.rex.data.ageLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+
+/** Posts loaded per page on the blog page. */
+const val BLOG_PAGE_SIZE = 50
+
+/** Every post of one blog, newest first, read ones dimmed, loading more while scrolling. */
+@Composable
+fun BlogScreen(
+    rex: RexApp,
+    feedId: Long,
+    onOpenPost: (Long) -> Unit,
+    onOpenSite: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val feed = remember(feedId) { rex.repo.feed(feedId) }
+    var posts by remember(feedId) { mutableStateOf<List<BlogPost>>(emptyList()) }
+    var wanted by remember(feedId) { mutableIntStateOf(BLOG_PAGE_SIZE) }
+    var exhausted by remember(feedId) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val now = remember { rex.now() }
+
+    // Reload the loaded range when posts change (read status, sync) or more are wanted
+    LaunchedEffect(feedId, wanted) {
+        rex.repo.blogChanges(feedId).collect {
+            val loaded = withContext(Dispatchers.IO) { rex.repo.blogPage(feedId, wanted, 0) }
+            exhausted = loaded.size < wanted
+            posts = loaded
+        }
+    }
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 10
+        }
+    }
+    LaunchedEffect(nearEnd, exhausted, posts.size) {
+        if (nearEnd && !exhausted && posts.size >= wanted) wanted += BLOG_PAGE_SIZE
+    }
+
+    LazyColumn(modifier.fillMaxSize().testTag("blogList"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val site = feed?.siteUrl.orEmpty()
+                if (site.isNotBlank()) {
+                    TextButton(onClick = { onOpenSite(site) }, modifier = Modifier.testTag("openSite")) {
+                        Text(site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (posts.isEmpty() && exhausted) {
+                    Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        items(posts, key = { it.id }) { post ->
+            PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}")) {
+                onOpenPost(post.id)
+            }
+        }
+    }
+}
