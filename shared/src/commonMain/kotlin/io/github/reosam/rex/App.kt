@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import io.github.reosam.rex.ui.HomeScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
+import io.github.reosam.rex.ui.ReaderScreen
 import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.RexTheme
 import io.github.reosam.rex.ui.SettingsScreen
@@ -132,7 +133,14 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     },
                     modifier = inner,
                 )
-                is Screen.Blog, is Screen.Reader -> Box(inner.fillMaxSize())
+                is Screen.Reader -> ReaderScreen(
+                    rex = rex,
+                    entryId = screen.entryId,
+                    platform = platform,
+                    onOpenBlog = { go(Screen.Blog(it)) },
+                    modifier = inner,
+                )
+                is Screen.Blog -> Box(inner.fillMaxSize())
             }
         }
     }

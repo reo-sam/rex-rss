@@ -1,0 +1,80 @@
+package io.github.reosam.rex.ui
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import io.github.reosam.rex.App
+import io.github.reosam.rex.GOOD_KEY
+import io.github.reosam.rex.RecordingPlatform
+import io.github.reosam.rex.data.ReaderPost
+import io.github.reosam.rex.sync.FakeFeedSource
+import io.github.reosam.rex.testApp
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class ReaderTest {
+    private val post = ReaderPost(1, 2, "Blog", "A <b>bold</b> & title", "https://blog.example/p", "Ann", 0,
+        false, "<table><tr><td>a</td></tr></table><script>alert(1)</script>")
+
+    @Test
+    fun pageEscapesTheTitleAndKeepsWideTablesInTheirOwnBox() {
+        val html = readerHtml(post, LightReaderColors, bylineFor(post))
+        assertTrue(html.contains("A &lt;b&gt;bold&lt;/b&gt; &amp; title"))
+        assertTrue(html.contains("table { display: block; overflow-x: auto;"))
+        assertTrue(html.contains("max-width: 100% !important"))
+        assertTrue(html.contains("""name="viewport" content="width=device-width"""))
+        assertTrue(readerHtml(post, DarkReaderColors, "").contains("#151514"))
+        assertEquals("Blog · Ann", bylineFor(post))
+    }
+
+    @Test
+    fun positionIsAFractionOfTheScrollableHeight() {
+        assertEquals(0.5, ReadingPosition.fraction(4500, 10_000, 1000))
+        assertEquals(4500, ReadingPosition.scrollYFor(0.5, 10_000, 1000))
+        // When images load and the page grows, the same fraction lands at the same paragraph
+        assertEquals(9500, ReadingPosition.scrollYFor(0.5, 20_000, 1000))
+        assertEquals(0.0, ReadingPosition.fraction(10, 500, 1000))
+        assertEquals(1.0, ReadingPosition.fraction(99_999, 10_000, 1000))
+    }
+
+    @Test
+    fun positionIsSavedEveryTwoSecondsWhileScrollingAndOnLeaving() {
+        var clock = 0L
+        val saved = mutableListOf<Double>()
+        val saver = PositionSaver({ saved += it }) { clock }
+        saver.onScroll(0.1)                 // first scroll saves
+        clock = 500; saver.onScroll(0.2)    // too soon
+        clock = 1_900; saver.onScroll(0.3)  // too soon
+        clock = 2_000; saver.onScroll(0.4)  // 2 s after the last save
+        clock = 2_100; saver.onScroll(0.45)
+        saver.flush()                       // leaving the post
+        assertEquals(listOf(0.1, 0.4, 0.45), saved)
+    }
+
+    @Test
+    fun openingAPostMarksItReadThroughTheOutbox() = runComposeUiTest {
+        val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_700_000_000_000L) }
+        val rex = testApp(server)
+        runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
+        val platform = RecordingPlatform()
+        setContent { App(rex, platform) }
+        waitUntil { runCatching { onNodeWithTag("post-5").assertExists() }.isSuccess }
+        onNodeWithTag("post-5").performClick()
+        waitForIdle()
+        assertEquals(1L, rex.db.rexQueries.entryById(5).executeAsOne().read)
+        assertEquals(1, rex.repo.pendingOutboxCount())
+        assertTrue(platform.pushes >= 1)
+        onNodeWithTag("openInBrowser").performClick()
+        assertEquals(listOf("https://blog1.example/5"), platform.opened)
+        onNodeWithTag("toggleRead").performClick()
+        assertEquals(0L, rex.db.rexQueries.entryById(5).executeAsOne().read)
+        runBlocking { rex.sync() }
+        assertFalse(server.entries.getValue(5).read)
+        assertEquals(0, rex.repo.pendingOutboxCount())
+    }
+}
