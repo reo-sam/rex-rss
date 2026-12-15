@@ -1,5 +1,8 @@
 package io.github.reosam.rex.android
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,13 +12,28 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import io.github.reosam.rex.App
+import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.rexColorScheme
 import io.github.reosam.rex.ui.useDarkSystemBarIcons
 
 class MainActivity : ComponentActivity() {
+    private val platform = object : RexPlatform {
+        override fun openUrl(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+
+        override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
+        override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
+        override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val rex = applicationContext.rex
         setContent {
             val dark = isSystemInDarkTheme()
             val view = LocalView.current
@@ -27,7 +45,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = darkIcons
                 }
             }
-            App()
+            App(rex, platform)
         }
     }
 }

@@ -1,0 +1,116 @@
+package io.github.reosam.rex.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import io.github.reosam.rex.SyncStatus
+import io.github.reosam.rex.data.ageLabel
+
+@Composable
+fun SettingsScreen(
+    serverUrl: String,
+    username: String,
+    postsPerBlog: Int,
+    onPostsPerBlog: (Int) -> Unit,
+    lastSync: Long?,
+    now: Long,
+    status: SyncStatus,
+    onSyncNow: () -> Unit,
+    onChangeServer: () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmSignOut by remember { mutableStateOf(false) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Section("Server") {
+            Text(serverUrl, style = MaterialTheme.typography.bodyLarge)
+            if (username.isNotEmpty()) Text("Signed in as $username", style = MaterialTheme.typography.bodySmall)
+            if (needsUnencryptedWarning(serverUrl)) {
+                Text("This address isn't encrypted.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedButton(onClick = onChangeServer) { Text("Change server or key") }
+        }
+        HorizontalDivider()
+        Section("Posts per blog on Home") {
+            SingleChoiceSegmentedButtonRow(Modifier.testTag("postsPerBlog")) {
+                listOf(2, 3).forEachIndexed { i, n ->
+                    SegmentedButton(
+                        selected = postsPerBlog == n,
+                        onClick = { onPostsPerBlog(n) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text("$n") }
+                }
+            }
+        }
+        HorizontalDivider()
+        Section("Sync") {
+            val last = when {
+                status.running -> "Syncing now"
+                lastSync == null -> "Not synced yet"
+                else -> "Last synced ${ageLabel(now, lastSync)} ago"
+            }
+            Text(last, modifier = Modifier.testTag("lastSync"))
+            status.lastError?.let {
+                Text("Last attempt failed: $it", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedButton(onClick = onSyncNow, enabled = !status.running) { Text("Sync now") }
+        }
+        HorizontalDivider()
+        Section("Sign out") {
+            Text("Removes the server, the key and every post stored on this device.",
+                style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.testTag("signOut")) {
+                Text("Sign out")
+            }
+        }
+    }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out?") },
+            text = { Text("Rex forgets the server and key and deletes its copy of your posts and reading positions. Nothing changes on the server.") },
+            confirmButton = {
+                TextButton(onClick = { confirmSignOut = false; onSignOut() }, modifier = Modifier.testTag("confirmSignOut")) {
+                    Text("Sign out")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
