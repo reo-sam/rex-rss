@@ -2,6 +2,7 @@ package io.github.reosam.rex.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import io.github.reosam.rex.db.Feed
+import io.github.reosam.rex.ui.TextOptions
 import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -142,6 +143,11 @@ class RexRepository(
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
         set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
 
+    /** The reader's text size, typeface and line spacing, for every post. */
+    var textOptions: TextOptions
+        get() = TextOptions.decode(value(KEY_TEXT_OPTIONS))
+        set(v) = putValue(KEY_TEXT_OPTIONS, v.encode())
+
     val lastSyncEnd: Long? get() = value(KEY_LAST_SYNC_END)?.toLongOrNull()
 
     val lastSyncError: String? get() = value(KEY_LAST_SYNC_ERROR)?.takeIf { it.isNotEmpty() }
@@ -156,6 +162,7 @@ class RexRepository(
 
     companion object {
         const val KEY_POSTS_PER_BLOG = "postsPerBlog"
+        const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_SERVER_URL = "serverUrl"
         const val KEY_USERNAME = "username"
         const val KEY_LAST_SYNC_START = "lastSyncStart"

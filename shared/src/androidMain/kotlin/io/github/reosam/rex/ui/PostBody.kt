@@ -9,7 +9,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -25,12 +29,12 @@ import kotlin.math.abs
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-actual fun PostBody(state: PostBodyState, modifier: Modifier) {
+actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val saver = remember(state) { PositionSaver(state.savePosition) { SystemClock.elapsedRealtime() } }
     val restorer = remember(state) { Restorer(state.initialFraction) }
-    val background = rexColorScheme(state.dark).background.toArgb()
+    val background = rexColorScheme(dark).background.toArgb()
     val baseUrl = state.post.url.ifBlank { "about:blank" }
 
     val webView = remember(state) {
@@ -72,8 +76,21 @@ actual fun PostBody(state: PostBodyState, modifier: Modifier) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) restorer.cancel()
                 false
             }
-            loadDataWithBaseURL(baseUrl, state.html, "text/html", "utf-8", null)
         }
+    }
+
+    // The page is loaded here, and loaded again when the text options or light/dark mode change: the
+    // reader stays at the same place in the post while the new text lays out.
+    var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
+    SideEffect {
+        if (loadedHtml == html) return@SideEffect
+        if (loadedHtml != null) {
+            val here = if (restorer.active) restorer.aim() else webView.currentFraction()
+            restorer.rearm(here)
+        }
+        loadedHtml = html
+        webView.setBackgroundColor(background)
+        webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
     DisposableEffect(webView, lifecycle) {
@@ -108,9 +125,20 @@ private fun WebView.currentFraction(): Double = ReadingPosition.fraction(scrollY
  * so it keeps re-aiming until the page height has held still for a moment, or until the reader touches
  * the screen.
  */
-private class Restorer(private val fraction: Double?) {
-    var active = fraction != null && fraction > 0.0
+private class Restorer(private var fraction: Double?) {
+    var active = (fraction ?: 0.0) > 0.0
         private set
+
+    /** Where it is aiming. */
+    fun aim(): Double = fraction ?: 0.0
+
+    /** Aims again at [to] for a page that is about to be reloaded. */
+    fun rearm(to: Double) {
+        target?.removeCallbacks(tick)
+        fraction = to
+        active = to > 0.0
+        lastHeight = -1; stableChecks = 0; elapsed = 0L
+    }
     private var lastHeight = -1
     private var stableChecks = 0
     private var elapsed = 0L

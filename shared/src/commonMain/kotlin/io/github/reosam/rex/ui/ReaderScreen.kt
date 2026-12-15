@@ -42,8 +42,6 @@ import kotlin.time.Instant
 /** Everything the platform's post view needs. */
 class PostBodyState(
     val post: ReaderPost,
-    val html: String,
-    val dark: Boolean,
     /** Where the reader left off, 0 to 1; null the first time. */
     val initialFraction: Double?,
     val savePosition: (Double) -> Unit,
@@ -52,9 +50,12 @@ class PostBodyState(
     val onScroll: (dy: Int, atEnd: Boolean) -> Unit = { _, _ -> },
 )
 
-/** The post itself: a WebView on Android, an "Open in browser" offer on desktop. */
+/**
+ * The post itself: a WebView on Android, an "Open in browser" offer on desktop. A new [html] (other text
+ * options, light or dark) is loaded into the same view, keeping the reader's place.
+ */
 @Composable
-expect fun PostBody(state: PostBodyState, modifier: Modifier = Modifier)
+expect fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier = Modifier)
 
 fun bylineFor(post: ReaderPost): String {
     val date = if (post.published > 0) Instant.fromEpochMilliseconds(post.published).toString().take(10) else ""
@@ -71,6 +72,8 @@ fun ReaderScreen(
     origin: ReaderOrigin,
     platform: RexPlatform,
     onOpenNext: (Long) -> Unit,
+    showTextOptions: Boolean = false,
+    onDismissTextOptions: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
@@ -88,11 +91,13 @@ fun ReaderScreen(
         platform.pushStatusSoon()
     }
     val dark = isSystemInDarkTheme()
-    val state = remember(entryId, dark) {
+    var text by remember { mutableStateOf(rex.repo.textOptions) }
+    val html = remember(entryId, dark, text) {
+        readerHtml(post, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post), text)
+    }
+    val state = remember(entryId) {
         PostBodyState(
             post = post,
-            html = readerHtml(post, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post)),
-            dark = dark,
             initialFraction = rex.repo.position(entryId),
             savePosition = { rex.repo.savePosition(entryId, it) },
             openLink = platform::openUrl,
@@ -106,7 +111,7 @@ fun ReaderScreen(
         )
     }
     Box(modifier.fillMaxSize()) {
-        PostBody(state, Modifier.fillMaxSize())
+        PostBody(state, html, dark, Modifier.fillMaxSize())
         AnimatedVisibility(
             visible = barVisible,
             enter = slideInVertically { it * 2 },
@@ -135,6 +140,13 @@ fun ReaderScreen(
                 onShare = { platform.share(post.title, post.url) },
             )
         }
+    }
+    if (showTextOptions) {
+        TextOptionsSheet(
+            options = text,
+            onChange = { text = it; rex.repo.textOptions = it },
+            onDismiss = onDismissTextOptions,
+        )
     }
 }
 
@@ -180,7 +192,6 @@ fun ReaderBar(
 }
 
 /** An icon button whose name shows on long-press and is read out by screen readers. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BarIcon(
     icon: ImageVector,
@@ -188,17 +199,27 @@ fun BarIcon(
     tag: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
+) = BarIcon(label, tag, enabled, onClick) { Icon(icon, contentDescription = null) }
+
+/** A button with any small content (like the "Aa" text) that names itself on long-press and to screen readers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BarIcon(
+    label: String,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
-            Icon(icon, contentDescription = label)
-        }
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag).semantics { contentDescription = label },
+        ) { content() }
     }
 }
-
-/** Names a control for screen readers when its visible text alone (like "Aa") doesn't say what it does. */
-internal fun Modifier.describedAs(text: String): Modifier = semantics { contentDescription = text }

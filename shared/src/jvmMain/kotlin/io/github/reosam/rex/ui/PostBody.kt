@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 /** Desktop in M1: title and byline, and the post opens in the browser. */
 @Composable
-actual fun PostBody(state: PostBodyState, modifier: Modifier) {
+actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier) {
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.post.title, style = MaterialTheme.typography.headlineSmall)
         Text(bylineFor(state.post), style = MaterialTheme.typography.bodyMedium,

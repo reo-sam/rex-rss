@@ -76,6 +76,9 @@ class ReaderBarTest {
             assertTrue(720.dp - bar.bottom <= 24.dp, "bar at the bottom: $bar")
             // The blog's name moved to the top bar; the bottom bar has none
             onNodeWithTag("readerBlogName").assertIsDisplayed()
+            // The long name is cut short, never pushing the Aa button off the top bar
+            val aa = onNodeWithTag("textOptionsButton").assertIsDisplayed().getBoundsInRoot()
+            assertTrue(aa.right <= 360.dp, "Aa on screen: $aa")
             // Every icon has a name for screen readers
             for (tag in icons) {
                 val node = onNodeWithTag(tag).fetchSemanticsNode()

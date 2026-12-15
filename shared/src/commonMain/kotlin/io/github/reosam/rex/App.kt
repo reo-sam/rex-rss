@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import io.github.reosam.rex.data.ReaderOrigin
+import androidx.compose.material3.MaterialTheme
+import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
@@ -54,10 +56,14 @@ fun App(rex: RexApp, platform: RexPlatform) {
         val scope = rememberCoroutineScope()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
+        var textOptionsOpen by remember { mutableStateOf(false) }
         val screen = stack.last()
 
         fun go(s: Screen) { stack.add(s) }
-        fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        fun back() {
+            if (stack.size > 1) stack.removeAt(stack.lastIndex)
+            textOptionsOpen = false
+        }
         fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
         fun syncNow() = scope.launch { runCatching { rex.sync() } }
 
@@ -104,6 +110,11 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         }
                     },
                     actions = {
+                        if (screen is Screen.Reader) {
+                            BarIcon(label = "Text options", tag = "textOptionsButton", onClick = { textOptionsOpen = true }) {
+                                Text("Aa", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
                         if (screen == Screen.Home) {
                             TextButton(onClick = { go(Screen.Settings) }, modifier = Modifier.testTag("settings")) {
                                 Text("Settings")
@@ -158,6 +169,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     platform = platform,
                     // Next replaces the post, so back still returns to the list
                     onOpenNext = { replaceTop(Screen.Reader(it, screen.origin)) },
+                    showTextOptions = textOptionsOpen,
+                    onDismissTextOptions = { textOptionsOpen = false },
                     modifier = inner,
                 )
                 is Screen.Blog -> BlogScreen(
