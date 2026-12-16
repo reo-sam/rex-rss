@@ -40,6 +40,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        override fun shareText(subject: String, text: String) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TITLE, subject)
+            }
+            try {
+                startActivity(Intent.createChooser(send, null))
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+
+        override val isDebugBuild: Boolean get() = (application as RexApplication).isDebuggable
+
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
         override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)

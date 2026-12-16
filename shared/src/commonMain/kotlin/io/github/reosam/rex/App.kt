@@ -25,6 +25,7 @@ import io.github.reosam.rex.data.ReaderOrigin
 import androidx.compose.material3.MaterialTheme
 import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
+import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.PrimaryTabRow
@@ -48,6 +49,7 @@ sealed interface Screen {
     data object Digest : Screen
     data object Settings : Screen
     data object Levels : Screen
+    data object CrashReports : Screen
     data object ChangeServer : Screen
     data class Blog(val feedId: Long) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
@@ -174,11 +176,18 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     status = status,
                     onSyncNow = { syncNow() },
                     onChangeServer = { go(Screen.ChangeServer) },
+                    onCrashReports = { go(Screen.CrashReports) },
                     onSignOut = {
                         platform.onSignedOut()
                         rex.signOut()
                         stack.clear(); stack.add(Screen.Home)
                     },
+                    modifier = inner,
+                )
+                Screen.CrashReports -> CrashReportsScreen(
+                    reports = rex.crashReports,
+                    onShare = platform::shareText,
+                    debugBuild = platform.isDebugBuild,
                     modifier = inner,
                 )
                 Screen.Levels -> LevelsScreen(
@@ -223,6 +232,7 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.Home, Screen.Digest -> APP_NAME
     Screen.Settings -> "Settings"
     Screen.Levels -> "Levels"
+    Screen.CrashReports -> "Crash reports"
     Screen.ChangeServer -> "Server"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()

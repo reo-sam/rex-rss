@@ -1,6 +1,8 @@
 package io.github.reosam.rex
 
 import io.github.reosam.rex.article.loadFullArticle
+import io.github.reosam.rex.data.CrashReports
+import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
@@ -26,6 +28,7 @@ data class SyncStatus(val running: Boolean = false, val lastError: String? = nul
  * The app's parts wired together: database, key store, server and sync. One per process.
  *
  * @param pageFetcher downloads a post's own page for the full-article fallback; tests use saved pages
+ * @param crashReports the crash log the platform's crash handler writes to
  * @param sourceFactory builds the server client; tests swap in a fake
  */
 class RexApp(
@@ -33,6 +36,8 @@ class RexApp(
     private val secrets: SecretStore,
     val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val pageFetcher: PageFetcher = HttpPageFetcher(),
+    /** Crashes saved on this device, for Settings → Crash reports. */
+    val crashReports: CrashReports = NoCrashReports,
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)

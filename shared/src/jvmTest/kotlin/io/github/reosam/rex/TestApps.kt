@@ -1,6 +1,8 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.MemorySecretStore
+import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.PageException
@@ -19,8 +21,9 @@ fun testApp(
     server: FakeFeedSource = FakeFeedSource(),
     now: () -> Long = { 1_800_000_000_000L },
     pages: PageFetcher = NO_PAGES,
+    crashes: CrashReports = NoCrashReports,
 ): RexApp =
-    RexApp(jvmDatabase(null), MemorySecretStore(), now, pageFetcher = pages, sourceFactory = { url, key ->
+    RexApp(jvmDatabase(null), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)
@@ -38,6 +41,10 @@ class RecordingPlatform : RexPlatform {
     var signedOut = 0
     var pushes = 0
     val shared = mutableListOf<Pair<String, String>>()
+    val sharedText = mutableListOf<Pair<String, String>>()
+    var debug = false
+    override val isDebugBuild: Boolean get() = debug
+    override fun shareText(subject: String, text: String) { sharedText += subject to text }
     override fun openUrl(url: String) { opened += url }
     override fun share(title: String, url: String) { shared += title to url }
     override fun onSignedIn() { signedIn++ }
