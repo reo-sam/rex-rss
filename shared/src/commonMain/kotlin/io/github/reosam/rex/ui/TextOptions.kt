@@ -1,13 +1,13 @@
 package io.github.reosam.rex.ui
 
 /** The reader's body fonts: three bundled with the app, so they look the same on every phone, and the phone's own two. */
-enum class ReaderFont(val key: String, val label: String, val css: String, val serif: Boolean) {
+enum class ReaderFont(val key: String, val label: String, val css: String, val serif: Boolean, val description: String = label) {
     Literata("literata", "Literata", "Literata, Georgia, \"Noto Serif\", serif", true),
-    SourceSans("source-sans", "Source Sans 3", "\"Source Sans 3\", system-ui, Roboto, sans-serif", false),
+    SourceSans("source-sans", "Source Sans", "\"Source Sans 3\", system-ui, Roboto, sans-serif", false),
     /** For low vision and tired eyes: every easily confused letter (I l 1, O 0) is drawn distinct. */
-    Atkinson("atkinson", "Atkinson Hyperlegible", "\"Atkinson Hyperlegible Next\", system-ui, Roboto, sans-serif", false),
-    PhoneSerif("phone-serif", "Phone serif", "Georgia, \"Noto Serif\", serif", true),
-    PhoneSans("phone-sans", "Phone sans", "system-ui, Roboto, \"Noto Sans\", sans-serif", false);
+    Atkinson("atkinson", "Atkinson", "\"Atkinson Hyperlegible Next\", system-ui, Roboto, sans-serif", false, "Atkinson Hyperlegible Next"),
+    PhoneSerif("phone-serif", "Serif", "Georgia, \"Noto Serif\", serif", true, "The phone's serif"),
+    PhoneSans("phone-sans", "Sans", "system-ui, Roboto, \"Noto Sans\", sans-serif", false, "The phone's sans");
 
     companion object {
         /** M1 stored only serif or sans; each carries over to the bundled font of the same kind. */

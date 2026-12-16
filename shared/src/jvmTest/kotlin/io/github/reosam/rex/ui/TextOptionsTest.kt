@@ -1,5 +1,14 @@
 package io.github.reosam.rex.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -104,5 +113,44 @@ class TextOptionsTest {
         val again = RexApp(jvmDatabase(file.path), secrets, { 1_800_000_000_000L }) { _, _ -> server }
         assertEquals(chosen, again.repo.textOptions)
         assertEquals(ThemeChoice.Sepia, again.theme.value)
+    }
+
+    /**
+     * The owner found the full-height sheet hid the post he was judging. The panel stays short, keeps the
+     * top of the post in view, and gives each choice one line, at normal and at large text.
+     */
+    @Test
+    fun thePanelLeavesThePostInViewWithOneLinePerChoice() {
+        for (fontScale in listOf(1.0f, 1.3f)) runComposeUiTest {
+            val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_800_000_000_000L - 3_600_000L) }
+            val rex = testApp(server, now = { 1_800_000_000_000L })
+            runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = fontScale)) {
+                    Box(Modifier.requiredWidth(360.dp).height(780.dp)) { App(rex, RecordingPlatform()) }
+                }
+            }
+            waitUntil { onAllNodesWithTag("post-5").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("post-5").performClick()
+            onNodeWithTag("textOptionsButton").performClick()
+            waitForIdle()
+            val panel = onNodeWithTag("textOptions").getBoundsInRoot()
+            val limit = if (fontScale > 1f) 0.55f else 0.45f
+            assertTrue(panel.top.value > 780 * (1 - limit), "panel top at ${panel.top} with font scale $fontScale")
+            // Seven themes on one line, five fonts on one line
+            // Measured unclipped: a chip scrolled out of its row reads as an empty box if clipped
+            val themeTops = ThemeChoice.entries.map { onNodeWithTag("theme-${it.key}").fetchSemanticsNode().positionInRoot.y }.toSet()
+            assertEquals(1, themeTops.size, "themes on one line")
+            val fontTops = ReaderFont.entries.map { onNodeWithTag("font-${it.key}").fetchSemanticsNode().positionInRoot.y }.toSet()
+            assertEquals(1, fontTops.size, "fonts on one line")
+            // Short names on the chips; Done and Aa both close it
+            assertEquals(listOf("Literata", "Source Sans", "Atkinson", "Serif", "Sans"), ReaderFont.entries.map { it.label })
+            onNodeWithTag("closeTextOptions").performClick()
+            onNodeWithTag("textOptions").assertDoesNotExist()
+            onNodeWithTag("textOptionsButton").performClick()
+            onNodeWithTag("textOptions").assertExists()
+            onNodeWithTag("textOptionsButton").performClick()
+            onNodeWithTag("textOptions").assertDoesNotExist()
+        }
     }
 }
