@@ -138,9 +138,10 @@ class TextOptionsTest {
             val limit = if (fontScale > 1f) 0.55f else 0.45f
             assertTrue(panel.top.value > 780 * (1 - limit), "panel top at ${panel.top} with font scale $fontScale")
             // Seven themes on one line, five fonts on one line
-            val themeTops = ThemeChoice.entries.map { onNodeWithTag("theme-${it.key}").getBoundsInRoot().top }.toSet()
+            // Measured unclipped: a chip scrolled out of its row reads as an empty box if clipped
+            val themeTops = ThemeChoice.entries.map { onNodeWithTag("theme-${it.key}").fetchSemanticsNode().positionInRoot.y }.toSet()
             assertEquals(1, themeTops.size, "themes on one line")
-            val fontTops = ReaderFont.entries.map { onNodeWithTag("font-${it.key}").getBoundsInRoot().top }.toSet()
+            val fontTops = ReaderFont.entries.map { onNodeWithTag("font-${it.key}").fetchSemanticsNode().positionInRoot.y }.toSet()
             assertEquals(1, fontTops.size, "fonts on one line")
             // Short names on the chips; Done and Aa both close it
             assertEquals(listOf("Literata", "Source Sans", "Atkinson", "Serif", "Sans"), ReaderFont.entries.map { it.label })
