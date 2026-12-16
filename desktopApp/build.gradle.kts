@@ -30,11 +30,12 @@ compose.desktop {
         mainClass = "io.github.reosam.rex.desktop.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
+            // No .dmg: Rex isn't built for macOS
+            targetFormats(TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Rex"
-            // CI's run number as the third part, so each installer upgrades the one before it.
-            // Windows Installer allows at most 65535 there.
-            packageVersion = "1.0.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
+            // 0.1 and CI's run number, so each installer upgrades the one before it. Windows Installer allows
+            // at most 65535 in the third part. (Test builds before 0.1 were numbered 1.0.<run>.)
+            packageVersion = "0.1.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
             description = "A calm feed reader for Miniflux"
             vendor = "Rex RSS"
             // From suggestRuntimeModules, plus elliptic-curve TLS for https servers
