@@ -321,6 +321,15 @@ WHERE feedId = :feedId AND read = 0 AND published >= :since
 ORDER BY published DESC, id DESC
 LIMIT :max;
 
+-- Digest: posts of Digest blogs published in [:from, :to), newest first
+digestEntries:
+SELECT Entry.id, Entry.feedId, Feed.title AS feedTitle, Entry.title, Entry.published, Entry.read
+FROM FeedLevel
+JOIN Feed ON Feed.id = FeedLevel.feedId
+JOIN Entry ON Entry.feedId = FeedLevel.feedId
+WHERE FeedLevel.level = 2 AND Feed.removed = 0 AND Entry.published >= :from AND Entry.published < :to
+ORDER BY Entry.published DESC, Entry.id DESC;
+
 -- Posts Rex opened
 
 recordOpen:

@@ -53,6 +53,18 @@ sealed interface ReaderOrigin {
 
     /** One blog's page: newest first, so Next is the next older post. */
     data class Blog(val feedId: Long) : ReaderOrigin
+
+    /** The Digest issue of the week starting at [weekStart], in the issue's order. */
+    data class Digest(val weekStart: Long) : ReaderOrigin
+}
+
+data class DigestPost(val id: Long, val title: String, val published: Long, val read: Boolean)
+
+data class DigestBlog(val feedId: Long, val title: String, val posts: List<DigestPost>)
+
+/** One week's Digest: Monday 00:00 to the next Monday 00:00, posts grouped by blog, newest blog first. */
+data class DigestIssue(val weekStart: Long, val weekEnd: Long, val blogs: List<DigestBlog>) {
+    val postIds: List<Long> get() = blogs.flatMap { b -> b.posts.map { it.id } }
 }
 
 /**
@@ -60,6 +72,8 @@ sealed interface ReaderOrigin {
  */
 class RexRepository(
     private val db: RexDatabase,
+    /** The time zone Digest weeks are counted in; null is the phone's own. */
+    private val zoneId: String? = null,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val q get() = db.rexQueries
@@ -143,6 +157,11 @@ class RexRepository(
         ReaderOrigin.Home -> {
             val order = home(postsPerBlog).filter { it.section != HomeSection.Older }
                 .flatMap { blog -> blog.posts.map { it.id } }
+            val at = order.indexOf(entryId)
+            if (at < 0) null else order.getOrNull(at + 1)
+        }
+        is ReaderOrigin.Digest -> {
+            val order = digestIssue(origin.weekStart).postIds
             val at = order.indexOf(entryId)
             if (at < 0) null else order.getOrNull(at + 1)
         }
@@ -249,6 +268,43 @@ class RexRepository(
             front.forEachIndexed { i, id -> q.setFrontOrder(i.toLong(), id) }
         }
     }
+
+    // Digest
+
+    /** The Monday 00:00 that starts this week, in the phone's time zone. */
+    fun currentWeekStart(): Long = weekStartOf(now(), zoneId)
+
+    /** "8 to 14 Dec" for the week starting at [weekStart]. */
+    fun weekLabel(weekStart: Long): String = weekLabel(weekStart, zoneId)
+
+    /** This week's issue first, then the [pastWeeks] before it, newest first; past weeks may be empty. */
+    fun digest(pastWeeks: Int = DIGEST_PAST_WEEKS): List<DigestIssue> {
+        val current = currentWeekStart()
+        val starts = (0..pastWeeks).map { addWeeks(current, -it, zoneId) }
+        val end = addWeeks(current, 1, zoneId)
+        val rows = q.digestEntries(starts.last(), end).executeAsList()
+        return starts.mapIndexed { i, start ->
+            val weekEnd = if (i == 0) end else starts[i - 1]
+            issue(start, weekEnd, rows.filter { it.published in start until weekEnd })
+        }
+    }
+
+    /** One week's issue, for the reader's Next. */
+    fun digestIssue(weekStart: Long): DigestIssue {
+        val end = addWeeks(weekStart, 1, zoneId)
+        return issue(weekStart, end, q.digestEntries(weekStart, end).executeAsList())
+    }
+
+    private fun issue(start: Long, end: Long, rows: List<io.github.reosam.rex.db.DigestEntries>): DigestIssue {
+        // Rows come newest first, so blogs come in the order of their newest post that week
+        val blogs = rows.groupBy { it.feedId }.map { (feedId, posts) ->
+            DigestBlog(feedId, posts.first().feedTitle, posts.map { DigestPost(it.id, it.title, it.published, it.read != 0L) })
+        }
+        return DigestIssue(start, end, blogs)
+    }
+
+    /** Emits whenever posts or levels change, so Digest redraws. */
+    fun digestChanges(): Flow<Unit> = homeChanges()
 
     // What Rex opened, for suggestions
 
@@ -395,5 +451,8 @@ class RexRepository(
         const val KEY_LAST_FULL_SYNC = "lastFullSync"
         const val KEY_LAST_SYNC_ERROR = "lastSyncError"
         const val KEY_IN_USE_SINCE = "inUseSince"
+
+        /** Past Digest issues kept on the Digest tab. */
+        const val DIGEST_PAST_WEEKS = 12
     }
 }
