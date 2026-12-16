@@ -144,3 +144,10 @@ fun RexTheme(palette: RexPalette, content: @Composable () -> Unit) {
 /** Light or dark system bar icons to suit [background]; the bars themselves are see-through. */
 @Composable
 expect fun SystemBarsEffect(background: Color)
+
+/** The crown's colour in the wordmark: the icon's orange, or Gruvbox's own orange in its themes. */
+fun crownColor(theme: ThemeChoice): Color = when (theme) {
+    ThemeChoice.GruvboxLight -> Color(0xFFAF3A03)
+    ThemeChoice.GruvboxDark -> Color(0xFFFE8019)
+    else -> Color(0xFFC86B3C)
+}

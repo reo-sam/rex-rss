@@ -27,6 +27,8 @@ import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.AboutScreen
 import io.github.reosam.rex.ui.HelpScreen
+import io.github.reosam.rex.ui.RexWordmark
+import io.github.reosam.rex.ui.crownColor
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -112,6 +114,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
                                 modifier = Modifier.testTag("readerBlogName")
                                     .clickable(enabled = feedId != null) { feedId?.let { go(Screen.Blog(it)) } },
                             )
+                        } else if (screen == Screen.Home || screen == Screen.Digest) {
+                            RexWordmark(crownColor(theme), Modifier.testTag("wordmark"))
                         } else {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
