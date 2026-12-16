@@ -124,6 +124,63 @@ class PostRewriteTest {
     }
 
     @Test
+    fun youTubeEmbedsInEachForm() {
+        val id = "dQw4w9WgXcQ"
+        for (src in listOf("https://www.youtube.com/embed/$id", "https://www.youtube-nocookie.com/embed/$id?rel=0",
+            "//www.youtube.com/embed/$id", "https://youtu.be/$id", "https://m.youtube.com/watch?v=$id&feature=x")) {
+            val card = embedCard(src)!!
+            assertEquals("https://www.youtube.com/watch?v=$id", card.link, src)
+            assertEquals("https://i.ytimg.com/vi/$id/hqdefault.jpg", card.thumbnail, src)
+            assertEquals("Video on YouTube", card.label)
+        }
+        // Start times are kept
+        assertEquals("https://www.youtube.com/watch?v=$id&t=90s", embedCard("https://www.youtube-nocookie.com/embed/$id?start=90")!!.link)
+        assertEquals("https://www.youtube.com/watch?v=$id&t=65s", embedCard("https://youtu.be/$id?t=1m5s")!!.link)
+        assertEquals(3725, startSeconds("1h2m5s"))
+        assertEquals(null, startSeconds("soon"))
+        // A playlist has no single thumbnail
+        val list = embedCard("https://www.youtube.com/embed/videoseries?list=PLabc12345")!!
+        assertEquals("https://www.youtube.com/playlist?list=PLabc12345", list.link)
+        assertEquals(null, list.thumbnail)
+    }
+
+    @Test
+    fun vimeoSoundCloudAndOtherEmbeds() {
+        assertEquals("https://vimeo.com/76979871", embedCard("https://player.vimeo.com/video/76979871?dnt=1")!!.link)
+        assertEquals("Video on Vimeo", embedCard("https://player.vimeo.com/video/1")!!.label)
+        assertEquals("https://vimeo.com/5/abc123", embedCard("https://player.vimeo.com/video/5?h=abc123")!!.link)
+        val sc = embedCard("https://w.soundcloud.com/player/?url=https%3A//soundcloud.com/artist/a-track&color=%23ff5500")!!
+        assertEquals("https://soundcloud.com/artist/a-track", sc.link)
+        assertEquals("Audio on SoundCloud", sc.label)
+        // An API address doesn't open in a browser: the player's own page does
+        val api = "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/123456&auto_play=false"
+        assertEquals(api, embedCard(api)!!.link)
+        val other = embedCard("http://www.example.org/widget?id=3")!!
+        assertEquals("https://www.example.org/widget?id=3", other.link)
+        assertEquals("Embedded content from example.org", other.label)
+        for (bad in listOf("", "about:blank", "javascript:alert(1)", "data:text/html,hi", "not a url")) {
+            assertEquals(null, embedCard(bad), bad)
+        }
+    }
+
+    @Test
+    fun iframesBecomeCardsAndMediaNeverAutoplays() {
+        val html = """<p>Watch:</p><iframe src="https://www.youtube-nocookie.com/embed/abcdefghijk" width="560" height="315" allowfullscreen></iframe>""" +
+            """<iframe src=""></iframe><audio src="https://cdn.example/a.mp3" autoplay></audio><video src="https://cdn.example/v.mp4" autoplay controls></video>"""
+        val doc = Jsoup.parseBodyFragment(rewritePost(html, base).body)
+        assertTrue(doc.select("iframe").isEmpty())
+        val card = doc.selectFirst("a.rex-embed")!!
+        assertEquals("https://www.youtube.com/watch?v=abcdefghijk", card.attr("href"))
+        assertEquals("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg", card.selectFirst("img")!!.attr("src"))
+        assertEquals("Video on YouTube", card.text())
+        assertEquals(1, doc.select("a.rex-embed").size, "an iframe with no address is dropped")
+        for (m in doc.select("audio, video")) {
+            assertFalse(m.hasAttr("autoplay"))
+            assertTrue(m.hasAttr("controls"))
+        }
+    }
+
+    @Test
     fun rexAddressesRoundTrip() {
         for (s in listOf("fn:1", "footnote-1", "a b/c?d#e", "naïve-ü", "emoji-😀")) {
             assertEquals(s, decodeRexPart(encodeRexPart(s)))

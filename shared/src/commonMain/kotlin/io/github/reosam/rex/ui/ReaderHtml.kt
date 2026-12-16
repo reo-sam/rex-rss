@@ -78,6 +78,17 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     a { color: ${c.link}; }
     img, video, svg, picture, iframe, embed, object { max-width: 100% !important; height: auto; }
     iframe { aspect-ratio: 16 / 9; width: 100%; border: 0; }
+    video, audio { display: block; width: 100%; margin: 1.2em 0; }
+    a.rex-embed { display: block; margin: 1.2em 0; border: 1px solid ${c.rule}; border-radius: 10px; overflow: hidden;
+                  color: ${c.text}; text-decoration: none; }
+    .rex-embed-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: ${c.rule}; }
+    .rex-embed-thumb img { display: block; width: 100%; height: 100% !important; object-fit: cover; margin: 0; }
+    .rex-play { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+                border-radius: 50%; background: rgba(0,0,0,.65); }
+    .rex-play::after { content: ""; position: absolute; left: 26px; top: 20px; border-style: solid;
+                       border-width: 12px 0 12px 20px; border-color: transparent transparent transparent #fff; }
+    .rex-embed-label { display: block; padding: .7em .9em; font: 500 .85em/1.3 system-ui, sans-serif; }
+    .rex-embed-label::before { content: "\2197\00a0"; color: ${c.muted}; }
     figure { margin: 1.2em 0; }
     figcaption { font-size: .85em; color: ${c.muted}; }
     blockquote { margin: 1.2em 0; padding: 0 0 0 1em; border-left: 3px solid ${c.rule}; color: ${c.muted}; }

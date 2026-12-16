@@ -23,6 +23,7 @@ internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPos
     val page = SamePage(baseUrl)
     val notes = Footnotes(doc, page).find()
     rewriteLinks(doc.body(), doc, page, notes.keys)
+    embedsToCards(doc.body())
     return RewrittenPost(doc.body().html(), notes)
 }
 
@@ -188,4 +189,117 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
     private companion object {
         val NOTE_LIKE_ID = Regex("(?i)(fn|note)")
     }
+}
+
+// --- Embeds ---------------------------------------------------------------------------------------
+
+/**
+ * Players need a script, so each iframe becomes a card: a link styled as a box, with the video's
+ * thumbnail where one is known, that opens the YouTube app, SoundCloud or the browser. Native audio and
+ * video keep their controls, which need no script, and never start by themselves.
+ */
+private fun embedsToCards(body: Element) {
+    for (frame in body.select("iframe")) {
+        val card = embedCard(frame.attr("src"))
+        if (card == null) frame.remove() else frame.replaceWith(card.toElement())
+    }
+    for (media in body.select("audio, video")) {
+        media.removeAttr("autoplay")
+        media.attr("controls", "")
+        if (!media.hasAttr("preload")) media.attr("preload", "metadata")
+    }
+}
+
+/** What an embed becomes: [link] to open, a [label] and, for videos with a known id, a [thumbnail]. */
+internal data class EmbedCard(val link: String, val label: String, val thumbnail: String? = null, val kind: String) {
+    fun toElement(): Element {
+        val a = Element("a").attr("href", link).addClass("rex-embed").addClass("rex-embed-$kind")
+        if (thumbnail != null) {
+            val thumb = a.appendElement("span").addClass("rex-embed-thumb")
+            thumb.appendElement("img").attr("src", thumbnail).attr("alt", "").attr("loading", "lazy")
+            thumb.appendElement("span").addClass("rex-play")
+        }
+        a.appendElement("span").addClass("rex-embed-label").text(label)
+        return a
+    }
+}
+
+/** The card for an iframe's [src], or null when it has no address worth linking to. */
+internal fun embedCard(src: String): EmbedCard? {
+    val raw = src.trim().let { if (it.startsWith("//")) "https:$it" else it }
+    val uri = try { java.net.URI(raw) } catch (e: Exception) { return null }
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "https" && scheme != "http") return null
+    val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
+    val query = queryOf(uri.rawQuery)
+    val path = uri.path.orEmpty()
+    when (host) {
+        "youtube.com", "youtube-nocookie.com", "youtu.be" -> {
+            val id = when {
+                host == "youtu.be" -> path.removePrefix("/").substringBefore('/')
+                path.startsWith("/embed/") -> path.removePrefix("/embed/").substringBefore('/')
+                path.startsWith("/v/") -> path.removePrefix("/v/").substringBefore('/')
+                path.startsWith("/shorts/") -> path.removePrefix("/shorts/").substringBefore('/')
+                else -> query["v"].orEmpty()
+            }
+            val list = query["list"]
+            if (id != "videoseries" && YOUTUBE_ID.matches(id)) {
+                val start = startSeconds(query["start"] ?: query["t"])
+                val link = "https://www.youtube.com/watch?v=$id" + (start?.let { "&t=${it}s" } ?: "")
+                return EmbedCard(link, "Video on YouTube", "https://i.ytimg.com/vi/$id/hqdefault.jpg", "video")
+            }
+            if (list != null && YOUTUBE_LIST.matches(list)) {
+                return EmbedCard("https://www.youtube.com/playlist?list=$list", "Videos on YouTube", kind = "video")
+            }
+            return EmbedCard("https://www.youtube.com/", "Video on YouTube", kind = "video")
+        }
+        "player.vimeo.com", "vimeo.com" -> {
+            val id = Regex("/(?:video/)?(\\d+)").find(path)?.groupValues?.get(1)
+            val hash = query["h"]?.takeIf { Regex("[0-9a-f]+").matches(it) }
+            val link = if (id != null) "https://vimeo.com/$id" + (hash?.let { "/$it" } ?: "") else "https://vimeo.com/"
+            return EmbedCard(link, "Video on Vimeo", kind = "video")
+        }
+        "w.soundcloud.com", "soundcloud.com" -> {
+            // The player's url parameter names the track or playlist. A soundcloud.com address opens the
+            // app; an api.soundcloud.com one doesn't open in a browser, so the player's own page is used.
+            val target = query["url"]?.let { if (it.startsWith("//")) "https:$it" else it }
+            val targetHost = target?.let { runCatching { java.net.URI(it).host?.lowercase() }.getOrNull() }
+            val permalink = target != null &&
+                targetHost in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")
+            return EmbedCard(httpsOf(if (permalink) target!! else raw), "Audio on SoundCloud", kind = "audio")
+        }
+    }
+    val shownHost = uri.host!!.removePrefix("www.")
+    return EmbedCard(httpsOf(raw), "Embedded content from $shownHost", kind = "other")
+}
+
+/** Cards always link over https: a page that offered an http player serves https too. */
+private fun httpsOf(url: String): String = url.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+
+private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{6,20}")
+private val YOUTUBE_LIST = Regex("[A-Za-z0-9_-]{6,64}")
+
+/** A query string's parameters, decoded; the first value of each. */
+private fun queryOf(raw: String?): Map<String, String> {
+    if (raw.isNullOrEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, String>()
+    for (part in raw.split('&')) {
+        if (part.isEmpty()) continue
+        val k = part.substringBefore('=')
+        val v = part.substringAfter('=', "")
+        val key = runCatching { java.net.URLDecoder.decode(k, Charsets.UTF_8) }.getOrDefault(k)
+        if (key !in out) out[key] = runCatching { java.net.URLDecoder.decode(v, Charsets.UTF_8) }.getOrDefault(v)
+    }
+    return out
+}
+
+/** A YouTube start time, "90", "90s" or "1m30s", in seconds; null when there is none. */
+internal fun startSeconds(value: String?): Int? {
+    val v = value?.trim()?.lowercase() ?: return null
+    v.toIntOrNull()?.let { return it.takeIf { s -> s > 0 } }
+    val m = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$").find(v) ?: return null
+    if (m.value.isEmpty()) return null
+    val (h, min, sec) = m.destructured
+    val total = (h.toIntOrNull() ?: 0) * 3600 + (min.toIntOrNull() ?: 0) * 60 + (sec.toIntOrNull() ?: 0)
+    return total.takeIf { it > 0 }
 }

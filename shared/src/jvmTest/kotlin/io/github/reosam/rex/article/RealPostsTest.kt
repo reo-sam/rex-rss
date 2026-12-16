@@ -51,6 +51,7 @@ class RealPostsTest {
             val before = Jsoup.parseBodyFragment(p.content, p.url)
             val after = Jsoup.parseBodyFragment(out.body, p.url)
             checkFootnotes(p, before, after, out, problems, ::count)
+            checkEmbeds(p, before, after, problems, ::count)
         }
         println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
@@ -139,6 +140,20 @@ class RealPostsTest {
             "target ${t.tagName()} (ids ${byId.size}, names ${byName.size}) in ${t.parents().take(3).joinToString(">") { it.tagName() }}; " +
                 "target holds [${tags(t)}]; after it [${tags(t.parent())}]"
         return "ref ${idShape(f)} own id ${idShape(refId)} in $refParents, back-links $backs; $tInfo"
+    }
+
+    /** Step 2: no iframe left, every card links over https, and no audio or video starts by itself. */
+    private fun checkEmbeds(p: Post, before: Document, after: Document, problems: MutableList<String>, count: (String, Int) -> Unit) {
+        count("iframes in the posts", before.select("iframe").size)
+        val left = after.select("iframe").size
+        if (left > 0) problems += "post ${p.id}: $left iframes left"
+        for (card in after.select("a.rex-embed")) {
+            count("cards: " + card.selectFirst(".rex-embed-label")?.text()?.substringBefore(" from ").orEmpty(), 1)
+            if (!card.attr("href").startsWith("https://")) problems += "post ${p.id}: a card without an https link"
+        }
+        val media = after.select("audio, video")
+        count("audio and video elements", media.size)
+        if (media.any { it.hasAttr("autoplay") || !it.hasAttr("controls") }) problems += "post ${p.id}: media that autoplays or has no controls"
     }
 
     private fun fragmentOf(href: String, page: String): String? {

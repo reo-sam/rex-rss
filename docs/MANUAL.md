@@ -100,6 +100,10 @@ Tapping a footnote number opens the note in a sheet over the post, in the same t
 
 Other links to a place in the same post, such as a list of contents, take you there and show a **Back** chip at the top for a few seconds. Tapping it returns you to where you were.
 
+### Videos, audio and other embeds
+
+Rex runs no scripts from posts, so embedded players can't start inside the reader. Each one becomes a card instead: a YouTube video shows its picture with a play mark and opens in the YouTube app or your browser, at the same start time; Vimeo and SoundCloud cards open those sites or apps; anything else says where it comes from and opens in your browser. Audio and video files that a post includes directly play in the reader with their own controls, and never start by themselves.
+
 ### Full article and paywalls
 
 Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
