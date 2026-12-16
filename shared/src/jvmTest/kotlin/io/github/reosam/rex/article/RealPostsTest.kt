@@ -53,6 +53,9 @@ class RealPostsTest {
             checkFootnotes(p, before, after, out, problems, ::count)
             checkEmbeds(p, before, after, problems, ::count)
             checkImages(p, after, problems, ::count)
+            val tables = after.select("table").filter { t -> t.parents().none { it.tagName() == "table" } }
+            count("tables", tables.size)
+            if (tables.any { it.parent()?.hasClass("rex-scroll") != true }) problems += "post ${p.id}: a table outside a scrolling box"
         }
         println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")

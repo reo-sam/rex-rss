@@ -25,7 +25,8 @@ class ReaderTest {
     fun pageEscapesTheTitleAndKeepsWideTablesInTheirOwnBox() {
         val html = readerHtml(post, LightReaderColors, bylineFor(post))
         assertTrue(html.contains("A &lt;b&gt;bold&lt;/b&gt; &amp; title"))
-        assertTrue(html.contains("table { display: block; overflow-x: auto;"))
+        assertTrue(html.contains(".rex-scroll { overflow-x: auto;"))
+        assertFalse(html.contains("table { display: block"), "the table keeps its own layout")
         assertTrue(html.contains("max-width: 100% !important"))
         assertTrue(html.contains("""name="viewport" content="width=device-width"""))
         assertTrue(readerHtml(post, DarkReaderColors, "").contains("#151514"))
@@ -35,6 +36,26 @@ class ReaderTest {
         // Room below the post so the floating bar never covers its last lines
         assertTrue(html.contains("padding: 20px 18px ${READER_BOTTOM_PADDING_PX}px"))
         assertFalse(readerHtml(post.copy(url = "javascript:alert(1)"), LightReaderColors, "").contains("rex-title-link"))
+    }
+
+    @Test
+    fun aTwelveColumnTableKeepsItsColumnsAndBodySizeText() {
+        val row = (1..12).joinToString("") { "<td>Cell number $it</td>" }
+        val head = (1..12).joinToString("") { "<th>Column $it</th>" }
+        val body = io.github.reosam.rex.article.rewritePost("<table><thead><tr>$head</tr></thead><tbody><tr>$row</tr><tr>$row</tr></tbody></table>", post.url).body
+        val doc = org.jsoup.Jsoup.parseBodyFragment(body)
+        val table = doc.selectFirst("div.rex-scroll > table")!!
+        assertEquals(listOf(12, 12, 12), table.select("tr").map { it.select("th, td").size })
+        assertTrue(table.attr("style").isEmpty())
+        // No rule for tables or their cells sets a text size, so they stay at the body's
+        val css = readerCss(LightReaderColors, TextOptions(size = 4))
+        val tableRules = Regex("""(?m)^\s*([^{}]*\b(table|th|td|tr|thead|tbody|\.rex-scroll)\b[^{}]*)\{([^}]*)}""").findAll(css).toList()
+        assertTrue(tableRules.isNotEmpty())
+        for (r in tableRules) assertFalse(r.groupValues[3].contains("font-size") || r.groupValues[3].contains("font:"), r.value)
+        // Cells wrap but don't collapse into one-word lines, and headers stand out by weight and a rule
+        assertTrue(css.contains("min-width: 6em"))
+        assertTrue(css.contains("th { font-weight: 650; }"))
+        assertTrue(css.contains("border-bottom: 2px solid"))
     }
 
     @Test

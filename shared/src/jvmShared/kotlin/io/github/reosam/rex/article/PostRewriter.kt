@@ -25,6 +25,7 @@ internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPos
     rewriteLinks(doc.body(), doc, page, notes.keys)
     imagesToViewer(doc.body())
     embedsToCards(doc.body())
+    tablesToScrollBoxes(doc.body())
     return RewrittenPost(doc.body().html(), notes)
 }
 
@@ -93,6 +94,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
             val (label, box) = v
             rewriteLinks(box, doc, page, boxes.keys)
             imagesToViewer(box)
+            tablesToScrollBoxes(box)
             PostNote(label, box.html().trim())
         }
     }
@@ -433,4 +435,16 @@ internal fun srcsetCandidates(srcset: String): List<SrcsetCandidate> {
         if (!bad) out += SrcsetCandidate(url, width, density)
     }
     return out
+}
+
+// --- Tables -----------------------------------------------------------------------------------------
+
+/** Each outermost table goes in a box that scrolls sideways, so a wide table keeps its own layout. */
+private fun tablesToScrollBoxes(root: Element) {
+    for (table in root.select("table")) {
+        if (table.parents().any { it.tagName() == "table" || it.hasClass("rex-scroll") }) continue
+        val box = Element("div").addClass("rex-scroll")
+        table.before(box)
+        box.appendChild(table)
+    }
 }

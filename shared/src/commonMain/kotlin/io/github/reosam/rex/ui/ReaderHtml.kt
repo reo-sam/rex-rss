@@ -62,7 +62,8 @@ val BUNDLED_FONT_FILES: List<String> get() = FONT_FACES.map { it.file }
 
 /**
  * The reader's stylesheet: readable body size, images at most the screen's width, and wide tables
- * and code scrolling sideways in their own box rather than squeezing the text. No script: the
+ * (in the `rex-scroll` box the rewriting puts round each) and code scrolling sideways in their own box
+ * rather than squeezing the text; tables and their cells never set a smaller text size. No script: the
  * WebView runs with JavaScript off, because post bodies are untrusted HTML.
  */
 fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = fontFaces + "\n" + """
@@ -91,14 +92,27 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     .rex-embed-label { display: block; padding: .7em .9em; font: 500 .85em/1.3 system-ui, sans-serif; }
     .rex-embed-label::before { content: "\2197\00a0"; color: ${c.muted}; }
     figure { margin: 1.2em 0; }
-    figcaption { font-size: .85em; color: ${c.muted}; }
+    figure img, figure picture { display: block; margin: 0 auto; }
+    figcaption { margin-top: .45em; font-size: .85em; line-height: 1.4; color: ${c.muted}; }
     blockquote { margin: 1.2em 0; padding: 0 0 0 1em; border-left: 3px solid ${c.rule}; color: ${c.muted}; }
-    pre { overflow-x: auto; padding: .8em; background: ${c.rule}; font-size: .85em; line-height: 1.45; }
+    figure blockquote { margin: 0; padding: 0; border-left: 0; color: inherit; }
+    pre { overflow-x: auto; padding: .8em; background: ${c.rule}; border: 1px solid ${c.rule}; border-radius: 6px;
+          font-size: .85em; line-height: 1.45; white-space: pre; }
+    pre code { font-size: inherit; }
     code { font-size: .9em; }
     pre, code, kbd, samp, tt { font-family: ${TextOptions.CODE}; }
-    table { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; margin: 1.2em 0;
-            font-size: .95em; }
-    th, td { border: 1px solid ${c.rule}; padding: .35em .6em; vertical-align: top; min-width: 4em; }
+    .rex-scroll { overflow-x: auto; max-width: 100%; margin: 1.2em 0; }
+    table { border-collapse: collapse; margin: 0; }
+    th, td { border: 1px solid ${c.rule}; padding: .35em .6em; vertical-align: top; text-align: left;
+             min-width: 6em; overflow-wrap: break-word; }
+    th { font-weight: 650; }
+    thead th, tr:first-child > th { border-bottom: 2px solid ${c.muted}; }
+    details { margin: 1.2em 0; padding: .55em .9em; border: 1px solid ${c.rule}; border-radius: 8px; }
+    summary { font-weight: 600; list-style: none; cursor: pointer; }
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: "\25B8\00a0"; color: ${c.muted}; }
+    details[open] > summary { margin-bottom: .5em; }
+    details[open] > summary::before { content: "\25BE\00a0"; }
     hr { border: 0; border-top: 1px solid ${c.rule}; margin: 2em 0; }
     p.rex-continues { margin-top: 2em; }
 """.trimIndent()

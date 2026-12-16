@@ -108,6 +108,10 @@ Rex runs no scripts from posts, so embedded players can't start inside the reade
 
 Tap an image to see it full screen on black. Pinch to zoom in and drag to look around; tap the image or press Back to close it. Rex shows the largest version the post offers. An image that links to a larger picture opens that picture; an image that links to a page opens the page in your browser, as other links do.
 
+### Tables, code and expandable boxes
+
+A table wider than the screen keeps its columns and its text size; swipe it sideways to see the rest, while the post stays where it is. Code blocks scroll sideways the same way, inside their own box. Boxes that a post marks as expandable show a small arrow; tap the heading to open or close one.
+
 ### Full article and paywalls
 
 Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
