@@ -1,5 +1,7 @@
 package io.github.reosam.rex.desktop
 
+import java.awt.Frame
+import java.awt.FileDialog
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
@@ -47,6 +49,24 @@ fun main() {
 
         override fun pushStatusSoon() {
             background.launch { runCatching { rex.pushOutbox() } }
+        }
+
+        override val showsPostsInApp: Boolean get() = false
+
+        override val canUseFiles: Boolean get() = true
+
+        override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Export Rex settings", FileDialog.SAVE).apply { file = fileName }
+            dialog.isVisible = true
+            val name = dialog.file ?: return done(false)
+            done(runCatching { File(dialog.directory, name).writeText(text) }.isSuccess)
+        }
+
+        override fun openFile(done: (String?) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Import Rex settings", FileDialog.LOAD).apply { file = "*.json" }
+            dialog.isVisible = true
+            val name = dialog.file ?: return done(null)
+            done(runCatching { File(dialog.directory, name).readText() }.getOrNull())
         }
     }
     application {

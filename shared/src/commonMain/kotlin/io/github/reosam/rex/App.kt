@@ -29,6 +29,7 @@ import io.github.reosam.rex.ui.AboutScreen
 import io.github.reosam.rex.ui.HelpScreen
 import io.github.reosam.rex.ui.RexWordmark
 import io.github.reosam.rex.ui.crownColor
+import io.github.reosam.rex.ui.SettingsTransferSection
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -190,6 +191,9 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
                     onHelp = { go(Screen.Help) },
+                    transfer = if (platform.canUseFiles) {
+                        { SettingsTransferSection(rex, platform, onImported = { postsPerBlog = rex.repo.postsPerBlog }) }
+                    } else null,
                     onSignOut = {
                         platform.onSignedOut()
                         rex.signOut()

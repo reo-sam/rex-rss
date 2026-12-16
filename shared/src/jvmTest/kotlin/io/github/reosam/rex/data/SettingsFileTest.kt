@@ -1,0 +1,112 @@
+package io.github.reosam.rex.data
+
+import io.github.reosam.rex.ui.ReaderFont
+import io.github.reosam.rex.ui.TextOptions
+import io.github.reosam.rex.ui.ThemeChoice
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SettingsFileTest {
+    private val now = 1_800_000_000_000L
+    private val day = 86_400_000L
+
+    /** The phone: three blogs with levels, a per-blog choice, text settings, opens and a dismissed suggestion. */
+    private fun phone(): LevelTestData {
+        val t = LevelTestData(now - 60 * day)
+        t.repo.inUseSince()
+        t.now = now
+        t.blog(1, "Alpha"); t.blog(2, "Beta"); t.blog(3, "Gamma"); t.blog(4, "Delta")
+        val a = t.post(1, 2 * day)
+        t.post(2, 3 * day)
+        t.post(4, 400 * day)
+        t.repo.setLevel(1, Level.Front)
+        t.repo.setLevel(2, Level.Digest)
+        t.repo.setLevel(3, Level.Quiet)
+        t.repo.setAlwaysFull(2, true)
+        t.open(a)
+        val s = t.repo.refreshSuggestions().single { it.feedId == 4L }
+        t.repo.dismissSuggestion(s.id)
+        t.repo.textOptions = TextOptions(size = 4, font = ReaderFont.Atkinson, spacing = 2)
+        t.repo.theme = ThemeChoice.Sepia
+        t.repo.postsPerBlog = 3
+        return t
+    }
+
+    /** The PC, on a rebuilt server: the same blogs and posts under other numbers, one blog missing. */
+    private fun pc(): LevelTestData {
+        val t = LevelTestData(now - 2 * day)
+        t.repo.inUseSince()
+        t.now = now
+        val q = t.db.rexQueries
+        q.upsertFeed(101, "Alpha", "https://blog1.example", "http://blog1.example/feed/", 1, 101)
+        q.upsertFeed(102, "Beta", "https://blog2.example", "https://blog2.example/feed", 1, 102)
+        q.upsertFeed(104, "Delta", "https://blog4.example", "https://blog4.example/feed", 1, 104)
+        q.upsertEntry(501, 101, "Post", "https://blog1.example/1", "", now - 2 * day, now, 100, 0, 0)
+        q.upsertEntry(502, 104, "Old post", "https://blog4.example/3", "", now - 400 * day, now, 100, 0, 0)
+        q.refreshLastPublished()
+        return t
+    }
+
+    private fun transfer(t: LevelTestData) = SettingsTransfer(t.db, t.repo) { t.now }
+
+    @Test
+    fun aFileFromThePhoneSetsUpThePcMatchingBlogsByAddress() {
+        val json = transfer(phone()).export("https://rss.example.org")
+        assertTrue("\"server\": \"https://rss.example.org\"" in json)
+
+        val pc = pc()
+        val preview = transfer(pc).preview(json)
+        assertEquals(2, preview.blogsFound)   // Alpha and Beta
+        assertEquals(1, preview.blogsMissing) // Gamma isn't subscribed on the PC
+        val result = transfer(pc).apply(preview)
+
+        assertEquals(Level.Front, pc.repo.level(101))
+        assertEquals(Level.Digest, pc.repo.level(102))
+        assertTrue(pc.repo.alwaysFull(102))
+        assertEquals(TextOptions(size = 4, font = ReaderFont.Atkinson, spacing = 2), pc.repo.textOptions)
+        assertEquals(ThemeChoice.Sepia, pc.repo.theme)
+        assertEquals(3, pc.repo.postsPerBlog)
+        assertEquals(1, result.opensAdded)
+        assertEquals(1, pc.repo.readEvents(501).size)
+        // The phone started recording earlier, and that date is kept so suggestions needn't wait again
+        assertEquals(now - 60 * day, pc.repo.inUseSince())
+        assertEquals(1, result.blogsMissing)
+        // The dismissed Quiet suggestion stays silenced on the PC, though Delta is a year silent there too
+        assertTrue(pc.repo.refreshSuggestions().none { it.feedId == 104L })
+    }
+
+    @Test
+    fun theFileHoldsNoKeyAndImportingTwiceAddsNothingTwice() {
+        val phone = phone()
+        phone.repo.putValue("apiKey", "secret-key-123")
+        val json = transfer(phone).export("https://rss.example.org")
+        assertFalse("secret-key-123" in json)
+        val pc = pc()
+        transfer(pc).apply(transfer(pc).preview(json))
+        val again = transfer(pc).apply(transfer(pc).preview(json))
+        assertEquals(0, again.opensAdded)
+        assertEquals(1, pc.repo.readEvents(501).size)
+    }
+
+    @Test
+    fun otherFilesAreRefusedWithAPlainReason() {
+        val t = pc()
+        assertEquals("This isn't a Rex settings file.",
+            assertFailsWith<SettingsFileException> { transfer(t).preview("{\"name\": \"something else\"}") }.message)
+        assertEquals("This isn't a Rex settings file.",
+            assertFailsWith<SettingsFileException> { transfer(t).preview("not json at all") }.message)
+        assertEquals("This file is from a newer Rex. Update Rex, then import it.",
+            assertFailsWith<SettingsFileException> {
+                transfer(t).preview("{\"format\": \"rex-settings\", \"version\": 99, \"exportedAt\": 0}")
+            }.message)
+    }
+
+    @Test
+    fun feedAddressesMatchAcrossSchemeCaseAndTrailingSlash() {
+        assertEquals(feedKey("https://Blog.example/feed/"), feedKey("http://blog.example/feed"))
+        assertEquals(feedKey("https://www.blog.example/feed"), feedKey("https://blog.example/feed"))
+    }
+}

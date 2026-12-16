@@ -28,6 +28,18 @@ interface RexPlatform {
 
     /** Asks for queued read status to be sent soon, retrying until online. */
     fun pushStatusSoon() {}
+
+    /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
+    val showsPostsInApp: Boolean get() = true
+
+    /** Whether [saveFile] and [openFile] work here; Settings hides export and import where they don't. */
+    val canUseFiles: Boolean get() = false
+
+    /** Asks where to save [text], offering [fileName]; [done] gets true once it is written. */
+    fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) = done(false)
+
+    /** Asks for a file to open; [done] gets its text, or null if none was chosen or it couldn't be read. */
+    fun openFile(done: (String?) -> Unit) = done(null)
 }
 
 /** Back gesture or button. No-op where the platform has none. */
