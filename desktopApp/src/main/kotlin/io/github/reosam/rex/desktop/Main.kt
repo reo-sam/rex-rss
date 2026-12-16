@@ -1,5 +1,7 @@
 package io.github.reosam.rex.desktop
 
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import io.github.reosam.rex.APP_NAME
@@ -48,8 +50,12 @@ fun main() {
         }
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = APP_NAME) {
+        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon()) {
             App(rex, platform)
         }
     }
 }
+
+/** Rex's icon for the window and taskbar, drawn by tools/icon/make_icons.py. */
+private fun windowIcon(): BitmapPainter? = Thread.currentThread().contextClassLoader.getResourceAsStream("rex.png")
+    ?.use { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readAllBytes()).toComposeImageBitmap()) }
