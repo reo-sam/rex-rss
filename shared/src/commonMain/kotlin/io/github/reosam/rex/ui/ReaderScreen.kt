@@ -177,7 +177,7 @@ fun ReaderScreen(
         ) {
             FullArticleError(failed)
             AnimatedVisibility(
-                visible = barVisible,
+                visible = barVisible && !showTextOptions,
                 enter = slideInVertically { it * 2 },
                 exit = slideOutVertically { it * 2 },
             ) {
@@ -210,16 +210,17 @@ fun ReaderScreen(
                 )
             }
         }
-    }
-    if (showTextOptions) {
-        val theme by rex.theme.collectAsState()
-        TextOptionsSheet(
-            options = text,
-            onChange = { text = it; rex.repo.textOptions = it },
-            theme = theme,
-            onTheme = rex::setTheme,
-            onDismiss = onDismissTextOptions,
-        )
+        if (showTextOptions) {
+            val theme by rex.theme.collectAsState()
+            TextOptionsPanel(
+                options = text,
+                onChange = { text = it; rex.repo.textOptions = it },
+                theme = theme,
+                onTheme = rex::setTheme,
+                onClose = onDismissTextOptions,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 

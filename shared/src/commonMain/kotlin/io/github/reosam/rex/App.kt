@@ -123,7 +123,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     },
                     actions = {
                         if (screen is Screen.Reader) {
-                            BarIcon(label = "Text options", tag = "textOptionsButton", onClick = { textOptionsOpen = true }) {
+                            BarIcon(label = "Text options", tag = "textOptionsButton", onClick = { textOptionsOpen = !textOptionsOpen }) {
                                 Text("Aa", style = MaterialTheme.typography.titleMedium)
                             }
                         }

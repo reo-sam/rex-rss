@@ -68,19 +68,3 @@ fun ThemePicker(selected: ThemeChoice, onSelect: (ThemeChoice) -> Unit, modifier
         }
     }
 }
-
-/** The four reader fonts. The bundled two show as their kind here; the reader page uses the real fonts. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun FontPicker(selected: ReaderFont, onSelect: (ReaderFont) -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReaderFont.entries.forEach { font ->
-            FilterChip(
-                selected = font == selected,
-                onClick = { onSelect(font) },
-                label = { Text(font.label, fontFamily = if (font.serif) FontFamily.Serif else FontFamily.SansSerif) },
-                modifier = Modifier.testTag("font-${font.key}"),
-            )
-        }
-    }
-}
