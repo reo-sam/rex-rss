@@ -41,7 +41,7 @@ jobs:
       - name: Unit tests, Android debug APK, desktop app
         env:
           REX_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew --console=plain :shared:allTests :androidApp:assembleDebug :desktopApp:build
+        run: ./gradlew --console=plain :shared:allTests :androidApp:assembleDebug :desktopApp:build :desktopApp:packageDeb
 
       - name: Check the APK is signed with Rex's key
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -55,6 +55,58 @@ jobs:
         with:
           name: rex-android-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v5
+        with:
+          name: rex-linux-deb
+          path: desktopApp/build/compose/binaries/main/deb/*.deb
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build the .msi
+        shell: bash
+        env:
+          REX_VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew --console=plain :desktopApp:packageMsi
+
+      # The packaged app, with its trimmed Java runtime, must start and stay up. A missing
+      # runtime module or native library ends the process at once or leaves a crash report.
+      - name: Start the packaged app for 30 seconds
+        shell: pwsh
+        run: |
+          $crashes = Join-Path $env:APPDATA "Rex\crashes"
+          if (Test-Path $crashes) { Remove-Item -Recurse -Force $crashes }
+          $p = Start-Process -FilePath "desktopApp\build\compose\binaries\main\app\Rex\Rex.exe" -PassThru
+          Start-Sleep -Seconds 30
+          if ($p.HasExited) { throw "Rex exited after starting, with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          if ((Test-Path $crashes) -and (Get-ChildItem $crashes)) {
+            Get-ChildItem $crashes | Get-Content
+            throw "Rex wrote a crash report"
+          }
+          if (-not (Test-Path (Join-Path $env:APPDATA "Rex\rex.db"))) { throw "Rex did not create its database" }
+          Write-Host "Rex started, created its database and stayed up for 30 seconds"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v5
+        with:
+          name: rex-windows-msi
+          path: desktopApp/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
 
   test-server:
