@@ -2,16 +2,11 @@
 
 A calm feed reader for Android: an open-source client for [Miniflux](https://miniflux.app) with no unread counts. Home lists blogs, not posts, sorted by when each last published. Blogs sit at subscription levels, filters stay visible with their reasons, and the reader remembers its place and renders footnotes, tables and maths properly.
 
-Status: early development (milestone M1: sign in to Miniflux, Home, blog pages and a reader that remembers its place). CI builds a debug APK on every push; download it from the run's artifacts as `rex-android-debug-apk`.
+**Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows and a `.deb` for Debian and Ubuntu. It needs your own Miniflux server. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
 
-## Desktop
+On Windows and Linux, Rex signs in and shows Home, levels and the Digest like the phone app, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
-CI also builds the desktop app on every push. It signs in and shows Home like the phone app, but its reader only offers "Open in browser" for now.
-
-- **Windows:** the run's artifact `rex-windows-msi` holds `Rex-1.0.<run>.msi`. It installs for your user only, with no administrator prompt, and adds Rex to the Start menu and the desktop. A newer `.msi` replaces the installed one; your sign-in and data stay in `%APPDATA%\Rex`.
-- **Linux:** the artifact `rex-linux-deb` holds a `.deb` (`sudo apt install ./rex_1.0.<run>_amd64.deb`).
-
-The installers are not signed. On first run Windows SmartScreen says "Windows protected your PC": choose **More info**, then **Run anyway**. Windows may also mark the downloaded file as blocked; if the installer won't open, right-click it, choose **Properties** and tick **Unblock**.
+CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, versioned 0.1.<run>.
 
 ## Build
 

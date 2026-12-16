@@ -36,7 +36,8 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // Each CI run gets a higher number, so a newer APK always installs over an older one
         versionCode = System.getenv("REX_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.0.1"
+        // The release tag without its "v" (0.1.0) on a release, otherwise 0.1.0-dev.<run>
+        versionName = System.getenv("REX_VERSION_NAME") ?: "0.1.0-dev"
     }
     packaging {
         resources {
@@ -59,6 +60,7 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = false
+            if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
         }
     }
     compileOptions {
