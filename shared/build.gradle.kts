@@ -31,6 +31,10 @@ kotlin {
     }
 
     sourceSets {
+        // Code both JVM platforms share and the common code can't hold (Java libraries): one directory
+        // compiled into each, rather than the same file twice
+        androidMain { kotlin.srcDir("src/jvmShared/kotlin") }
+        jvmMain { kotlin.srcDir("src/jvmShared/kotlin") }
         commonMain.dependencies {
             api(libs.compose.runtime)
             api(libs.compose.foundation)
@@ -45,10 +49,14 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             api(libs.sqldelight.androidDriver)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.readability4j)
+            implementation(libs.jsoup)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             api(libs.sqldelight.sqliteDriver)
+            implementation(libs.readability4j)
+            implementation(libs.jsoup)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

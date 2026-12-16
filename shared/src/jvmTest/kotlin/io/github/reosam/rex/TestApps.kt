@@ -3,15 +3,24 @@ package io.github.reosam.rex
 import io.github.reosam.rex.data.MemorySecretStore
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.PageException
+import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.sync.FakeFeedSource
 import io.github.reosam.rex.ui.RexPlatform
 
 const val GOOD_KEY = "good-key"
 
+/** Pages for the full-article fallback; tests never reach live sites, so by default none loads. */
+val NO_PAGES = PageFetcher { throw PageException("No pages in tests.") }
+
 /** A RexApp on an in-memory database whose server is [server]; only [GOOD_KEY] is accepted. */
-fun testApp(server: FakeFeedSource = FakeFeedSource(), now: () -> Long = { 1_800_000_000_000L }): RexApp =
-    RexApp(jvmDatabase(null), MemorySecretStore(), now) { url, key ->
+fun testApp(
+    server: FakeFeedSource = FakeFeedSource(),
+    now: () -> Long = { 1_800_000_000_000L },
+    pages: PageFetcher = NO_PAGES,
+): RexApp =
+    RexApp(jvmDatabase(null), MemorySecretStore(), now, pageFetcher = pages, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)
@@ -21,7 +30,7 @@ fun testApp(server: FakeFeedSource = FakeFeedSource(), now: () -> Long = { 1_800
             }
             else -> server
         }
-    }
+    })
 
 class RecordingPlatform : RexPlatform {
     val opened = mutableListOf<String>()

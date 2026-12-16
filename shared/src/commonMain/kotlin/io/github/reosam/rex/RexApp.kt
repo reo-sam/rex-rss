@@ -1,12 +1,15 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.article.loadFullArticle
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.HttpPageFetcher
 import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
@@ -22,12 +25,14 @@ data class SyncStatus(val running: Boolean = false, val lastError: String? = nul
 /**
  * The app's parts wired together: database, key store, server and sync. One per process.
  *
+ * @param pageFetcher downloads a post's own page for the full-article fallback; tests use saved pages
  * @param sourceFactory builds the server client; tests swap in a fake
  */
 class RexApp(
     val db: RexDatabase,
     private val secrets: SecretStore,
     val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val pageFetcher: PageFetcher = HttpPageFetcher(),
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)
@@ -90,14 +95,21 @@ class RexApp(
     }
 
     /**
-     * Fetches [entryId]'s full article through the server and keeps it locally. Throws when not signed
-     * in or when the server couldn't load the page.
+     * Fetches [entryId]'s full article and keeps it locally: through the server, or on the phone when the
+     * server can't load the page or gets less than the feed sent (see [loadFullArticle] in the article
+     * package). Throws when not signed in or when neither could load an article.
      */
     suspend fun loadFullArticle(entryId: Long): String {
         val source = source() ?: throw SourceException.Unreachable(null)
-        val content = source.fullArticle(entryId)
-        repo.saveFullArticle(entryId, content)
-        return content
+        val post = repo.post(entryId)
+        val result = loadFullArticle(
+            feedContent = post?.content.orEmpty(),
+            postUrl = post?.url.orEmpty(),
+            server = { source.fullArticle(entryId) },
+            fetchPage = pageFetcher::fetch,
+        )
+        repo.saveFullArticle(entryId, result.content)
+        return result.content
     }
 
     /** Syncs when signed in and the last sync is over 15 minutes old: called when the app is opened. */

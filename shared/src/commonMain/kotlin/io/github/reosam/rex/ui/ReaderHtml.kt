@@ -41,6 +41,7 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = """
             font-size: .95em; }
     th, td { border: 1px solid ${c.rule}; padding: .35em .6em; vertical-align: top; min-width: 4em; }
     hr { border: 0; border-top: 1px solid ${c.rule}; margin: 2em 0; }
+    p.rex-continues { margin-top: 2em; }
 """.trimIndent()
 
 fun escapeHtml(s: String): String = buildString(s.length) {

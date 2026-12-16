@@ -36,7 +36,7 @@ class FullArticleTest {
             addEntry(5, 1, published = now - 1_000)
             addEntry(6, 1, published = now - 2_000)
             addEntry(7, 2, published = now - 3_000)
-            fullArticles[5] = "<p>The whole column</p>"
+            fullArticles[5] = "<p>The whole column, every word of it</p>"
             fullArticles[7] = "<p>All of post 7</p>"
             // 6 fails, as a page that can't be reached would
         }
@@ -59,7 +59,7 @@ class FullArticleTest {
         waitUntil { rex.repo.fullArticle(5) != null }
         waitForIdle()
         assertEquals("Show feed version", label("fullArticle", this))
-        assertEquals("<p>The whole column</p>", rex.repo.fullArticle(5)!!.content)
+        assertEquals("<p>The whole column, every word of it</p>", rex.repo.fullArticle(5)!!.content)
         // Back to the feed's version, then the full one again: no second fetch
         onNodeWithTag("fullArticle").performClick()
         waitForIdle()
