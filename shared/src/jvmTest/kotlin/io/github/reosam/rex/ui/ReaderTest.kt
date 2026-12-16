@@ -38,6 +38,29 @@ class ReaderTest {
     }
 
     @Test
+    fun footnoteReferencesOpenTheSheetAndOtherLinksGoWhereTheyPoint() {
+        val opened = mutableListOf<String>()
+        val notes = mutableListOf<String>()
+        val jumps = mutableListOf<String>()
+        val state = PostBodyState(post, null, {}, { opened += it }, openNote = { notes += it })
+        routeReaderLink("rex-note:fn%3A1", state) { jumps += it }
+        routeReaderLink("rex-jump:part-2", state) { jumps += it }
+        routeReaderLink("https://elsewhere.example/", state) { jumps += it }
+        assertEquals(listOf("fn:1"), notes)
+        assertEquals(listOf("part-2"), jumps)
+        assertEquals(listOf("https://elsewhere.example/"), opened)
+    }
+
+    @Test
+    fun theNoteSheetUsesTheReadersStylesheetAndShowsTheNumber() {
+        val html = noteHtml(io.github.reosam.rex.article.PostNote("3", "<p>The note.</p>"), DarkReaderColors,
+            TextOptions(size = 4))
+        assertTrue(html.contains("Note 3"))
+        assertTrue(html.contains("<p>The note.</p>"))
+        assertTrue(html.contains(readerCss(DarkReaderColors, TextOptions(size = 4))))
+    }
+
+    @Test
     fun positionIsAFractionOfTheScrollableHeight() {
         assertEquals(0.5, ReadingPosition.fraction(4500, 10_000, 1000))
         assertEquals(4500, ReadingPosition.scrollYFor(0.5, 10_000, 1000))

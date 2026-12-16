@@ -8,7 +8,23 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import io.github.reosam.rex.article.encodeRexPart
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +56,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val backgroundArgb = background.toArgb()
     val fonts = remember(context) { fontLoader(context) }
     val baseUrl = state.post.url.ifBlank { "about:blank" }
+    val jumps = remember(state) { InPageJumps(baseUrl) }
 
     val webView = remember(state) {
         WebView(context).apply {
@@ -62,9 +79,10 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
-                    // In-page anchors (footnotes, contents) stay in the reader; everything else opens the browser
+                    // A same-page anchor that the rewriting left alone (its target is missing) stays put
                     if (url.substringBefore('#') == baseUrl.substringBefore('#') && url.contains('#')) return false
-                    state.openLink(url)
+                    // Footnotes open a sheet, links within the post jump there; everything else opens the browser
+                    routeReaderLink(url, state) { id -> jumps.jump(view, id); restorer.cancel() }
                     return true
                 }
 
@@ -118,19 +136,77 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         }
     }
 
-    AndroidView(factory = { webView }, modifier = modifier)
+    // A link in a note sheet that goes to a place in the post
+    LaunchedEffect(state.pendingJump) {
+        val id = state.pendingJump ?: return@LaunchedEffect
+        state.pendingJump = null
+        restorer.cancel()
+        jumps.jump(webView, id)
+    }
+    // The Back chip stays a few seconds after each jump
+    LaunchedEffect(jumps.count) {
+        if (jumps.count == 0) return@LaunchedEffect
+        delay(BACK_CHIP_MS)
+        jumps.backTo = null
+    }
+
+    Box(modifier) {
+        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        AnimatedVisibility(
+            visible = jumps.backTo != null,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+        ) {
+            Surface(
+                onClick = { jumps.goBack(webView) },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 4.dp,
+                modifier = Modifier.testTag("jumpBack"),
+            ) {
+                Text("Back", modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+            }
+        }
+    }
+}
+
+private const val BACK_CHIP_MS = 6_000L
+
+/**
+ * Jumps within the post. The page was loaded with the post's own address as its base, so loading that
+ * address with a fragment is a same-document navigation: the page scrolls, nothing is fetched. The place
+ * before the jump is kept for the Back chip.
+ */
+private class InPageJumps(baseUrl: String) {
+    private val page = baseUrl.substringBefore('#')
+    var backTo by mutableStateOf<Int?>(null)
+    var count by mutableStateOf(0)
+        private set
+
+    fun jump(view: WebView, id: String) {
+        // Back goes to where the reader was before the first of a run of jumps
+        if (backTo == null) backTo = view.scrollY
+        count++
+        view.loadUrl(page + "#" + encodeRexPart(id))
+    }
+
+    fun goBack(view: WebView) {
+        backTo?.let { view.scrollTo(0, it) }
+        backTo = null
+    }
 }
 
 /**
  * Answers https://appassets.androidplatform.net/assets/fonts/ from the app's assets/fonts folder and
  * nothing else: requests outside that folder get no answer here and go to the network as before.
  */
-private fun fontLoader(context: android.content.Context): WebViewAssetLoader =
+internal fun fontLoader(context: android.content.Context): WebViewAssetLoader =
     WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
 
-private fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
+internal fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
     if (!request.url.toString().startsWith(FONT_BASE_URL)) return null
     val response = loader.shouldInterceptRequest(request.url) ?: return null
     // The page's origin is the post's site, so the font is a cross-origin load and needs this header

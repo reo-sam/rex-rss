@@ -199,6 +199,21 @@ jobs:
         if: always()
         run: cat shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.sync.SyncIntegrationTest.xml || true
 
+      # The reader's rewriting (footnotes, embeds, images, tables) over all 443 posts. It prints only
+      # counts and post ids: this log is public and the posts are not.
+      - name: Reader rewriting over every real post
+        env:
+          REX_TEST_SERVER: http://localhost:8080
+          REX_TEST_USER: admin
+          REX_TEST_PASSWORD: test123
+        run: >
+          ./gradlew --console=plain :shared:jvmTest
+          --tests io.github.reosam.rex.article.RealPostsTest
+
+      - name: Real posts report
+        if: always()
+        run: grep -h '^RealPostsTest' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.article.RealPostsTest.xml || true
+
       - name: Miniflux logs on failure
         if: failure()
         working-directory: server

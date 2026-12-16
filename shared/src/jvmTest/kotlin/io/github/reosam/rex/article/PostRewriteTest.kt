@@ -1,0 +1,134 @@
+package io.github.reosam.rex.article
+
+import org.jsoup.Jsoup
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The reader's HTML rewriting, on short samples written for these tests that follow each site's markup.
+ * Nothing here comes from the owner's posts: the checks over those run in CI's test-server job.
+ */
+class PostRewriteTest {
+    private val base = "https://blog.example/2026/a-post"
+
+    private fun hrefs(html: String): List<String> = Jsoup.parseBodyFragment(html).select("a[href]").map { it.attr("href") }
+
+    @Test
+    fun jekyllFootnotesAsTheSiteSendsThem() {
+        val html = """
+            <p>Cats sleep a lot.<sup id="fnref:1" role="doc-noteref"><a href="#fn:1" class="footnote" rel="footnote">1</a></sup>
+            Dogs less so.<sup id="fnref:2"><a href="#fn:2" class="footnote" rel="footnote">2</a></sup></p>
+            <div class="footnotes" role="doc-endnotes"><ol>
+            <li id="fn:1"><p>About sixteen hours. <a href="https://cats.example/">Source</a>.&nbsp;<a href="#fnref:1" class="reversefootnote" role="doc-backlink">&#8617;</a></p></li>
+            <li id="fn:2"><p>Twelve, give or take.&nbsp;<a href="#fnref:2" class="reversefootnote">&#8617;</a></p></li>
+            </ol></div>
+        """.trimIndent()
+        val r = rewritePost(html, base)
+        assertEquals(setOf("fn:1", "fn:2"), r.notes.keys)
+        assertEquals("1", r.notes.getValue("fn:1").label)
+        val note = r.notes.getValue("fn:1").html
+        assertTrue(note.contains("About sixteen hours."))
+        assertTrue(note.contains("""href="https://cats.example/""""), "other links in the note still work")
+        assertFalse(note.contains("fnref"), "back-link taken out of the sheet's copy")
+        assertFalse(note.contains("↩"))
+        val links = hrefs(r.body)
+        assertTrue("rex-note:fn%3A1" in links && "rex-note:fn%3A2" in links)
+        // The notes stay at the foot of the post; their back-links jump up to the reference
+        assertTrue(r.body.contains("""<li id="fn:1">"""))
+        assertTrue("rex-jump:fnref%3A1" in links)
+        assertFalse(links.any { it.startsWith("#") })
+    }
+
+    @Test
+    fun jekyllFootnotesAfterMinifluxDroppedTheClassesAndDivs() {
+        val html = """<p>Text<sup id="fnref:a"><a href="#fn:a">1</a></sup></p><ol><li id="fn:a"><p>The note. <a href="#fnref:a">↩</a></p></li></ol>"""
+        val r = rewritePost(html, base)
+        assertEquals("<p>The note. </p>", r.notes.getValue("fn:a").html)
+        assertTrue("rex-note:fn%3Aa" in hrefs(r.body))
+    }
+
+    @Test
+    fun substackFootnotesAsTheSiteSendsThem() {
+        val html = """
+            <p>A claim.<a class="footnote-anchor" data-component-name="FootnoteAnchorToDOM" id="footnote-anchor-1" href="#footnote-1" target="_self">1</a></p>
+            <div class="footnote" data-component-name="FootnoteToDOM"><a id="footnote-1" href="#footnote-anchor-1" class="footnote-number" contenteditable="false" target="_self">1</a>
+            <div class="footnote-content"><p>The evidence, in two paragraphs.</p><p>Second one.</p></div></div>
+        """.trimIndent()
+        val r = rewritePost(html, base)
+        val note = r.notes.getValue("footnote-1")
+        assertEquals("1", note.label)
+        assertEquals("<p>The evidence, in two paragraphs.</p><p>Second one.</p>", note.html)
+        val anchor = Jsoup.parseBodyFragment(r.body).getElementById("footnote-anchor-1")!!
+        assertEquals("rex-note:footnote-1", anchor.attr("href"))
+        assertFalse(anchor.hasAttr("target"))
+    }
+
+    @Test
+    fun substackFootnotesAfterMinifluxDroppedTheDivs() {
+        val html = """<p>One.<a href="#footnote-1" id="footnote-anchor-1">1</a> Two.<a href="#footnote-2" id="footnote-anchor-2">2</a></p>""" +
+            """<a id="footnote-1" href="#footnote-anchor-1">1</a><p>First note.</p>""" +
+            """<a id="footnote-2" href="#footnote-anchor-2">2</a><p>Second note,</p><p>in two parts.</p>"""
+        val r = rewritePost(html, base)
+        assertEquals("<p>First note.</p>", r.notes.getValue("footnote-1").html)
+        assertEquals("<p>Second note,</p><p>in two parts.</p>", r.notes.getValue("footnote-2").html)
+        assertEquals("2", r.notes.getValue("footnote-2").label)
+        // The numbers at the foot jump back up
+        assertTrue("rex-jump:footnote-anchor-1" in hrefs(r.body))
+    }
+
+    @Test
+    fun theGenericShapeASuperscriptLinkIntoAFootnotesBlock() {
+        val html = """<p>Said so<sup><a href="#note-7">[7]</a></sup>.</p>""" +
+            """<section class="endnotes footnotes"><ol><li id="note-7">Plainly. <a href="#ref-7" class="footnote-back">back</a></li></ol></section>"""
+        val r = rewritePost(html, base)
+        assertEquals("7", r.notes.getValue("note-7").label, "brackets trimmed")
+        assertEquals("Plainly.", r.notes.getValue("note-7").html)
+        // Pandoc puts the sup inside the link
+        val pandoc = """<p>X<a href="#fn1" class="footnote-ref" id="fnref1"><sup>1</sup></a></p><ol><li id="fn1"><p>Y<a href="#fnref1" class="footnote-back">↩︎</a></p></li></ol>"""
+        assertEquals("<p>Y</p>", rewritePost(pandoc, base).notes.getValue("fn1").html)
+    }
+
+    @Test
+    fun aReferenceWhoseNoteIsMissingStaysAnOrdinaryLink() {
+        val r = rewritePost("""<p>Text<sup><a href="#fn:9">9</a></sup></p>""", base)
+        assertTrue(r.notes.isEmpty())
+        assertEquals(listOf("#fn:9"), hrefs(r.body))
+        // A note with nothing in it but its back-link is no note either
+        val empty = rewritePost("""<p>T<sup id="fnref:1"><a href="#fn:1">1</a></sup></p><ol><li id="fn:1"><a href="#fnref:1">↩</a></li></ol>""", base)
+        assertTrue(empty.notes.isEmpty())
+    }
+
+    @Test
+    fun otherLinksWithinThePostJumpAndLinksElsewhereAreLeftAlone() {
+        val html = """<ul><li><a href="#part-2">Part 2</a></li><li><a href="$base#part-3">Part 3</a></li></ul>""" +
+            """<h2 id="part-2">Two</h2><h2 id="part-3">Three</h2>""" +
+            """<a href="https://other.example/#part-2">elsewhere</a> <a href="/about">about</a> <a href="#nowhere">gone</a>"""
+        val links = hrefs(rewritePost(html, base).body)
+        assertEquals(listOf("rex-jump:part-2", "rex-jump:part-3", "https://other.example/#part-2", "/about", "#nowhere"), links)
+    }
+
+    @Test
+    fun aNoteThatCitesAnotherNoteOpensItInTheSheet() {
+        val html = """<p>A<sup><a href="#fn:1">1</a></sup> B<sup><a href="#fn:2">2</a></sup></p>""" +
+            """<ol><li id="fn:1">See also <a href="#fn:2">note 2</a>.</li><li id="fn:2">The second.</li></ol>"""
+        assertTrue(rewritePost(html, base).notes.getValue("fn:1").html.contains("""href="rex-note:fn%3A2""""))
+    }
+
+    @Test
+    fun neverThrowsAndKeepsThePostWhenThereIsNothingToDo() {
+        assertEquals("", rewritePost("", base).body)
+        assertEquals("<p>Plain.</p>", rewritePost("<p>Plain.</p>", "").body)
+        assertEquals("<p>x</p>", rewritePost("<p>x</p>", "not a url at all ::").body)
+    }
+
+    @Test
+    fun rexAddressesRoundTrip() {
+        for (s in listOf("fn:1", "footnote-1", "a b/c?d#e", "naïve-ü", "emoji-😀")) {
+            assertEquals(s, decodeRexPart(encodeRexPart(s)))
+        }
+        assertEquals("fn%3A1", encodeRexPart("fn:1"))
+        assertEquals("100%", decodeRexPart("100%"))
+    }
+}

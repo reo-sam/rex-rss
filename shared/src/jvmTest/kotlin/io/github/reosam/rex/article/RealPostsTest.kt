@@ -1,0 +1,189 @@
+package io.github.reosam.rex.article
+
+import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.source.MinifluxSource
+import io.github.reosam.rex.sync.SyncEngine
+import kotlinx.coroutines.runBlocking
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.Base64
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * The reader's rewriting over every post in the owner's export, as the seeded test Miniflux serves them.
+ * Runs only in CI's test-server job (REX_TEST_SERVER set), and does nothing elsewhere.
+ *
+ * The posts are private and this repository and its CI logs are public: everything this test prints or
+ * puts in a failure message is a count or a post's id, never a word, address or snippet of a post.
+ */
+class RealPostsTest {
+    private val server = System.getenv("REX_TEST_SERVER")
+    private val http = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()
+
+    private class Post(val id: Long, val url: String, val content: String)
+
+    @Test
+    fun everyRealPostRewritesForTheReader() = runBlocking {
+        if (server.isNullOrEmpty()) {
+            println("RealPostsTest: REX_TEST_SERVER not set, nothing to do")
+            return@runBlocking
+        }
+        val posts = loadPosts()
+        assertEquals(443, posts.size, "posts")
+        val problems = mutableListOf<String>()
+        val counts = sortedMapOf<String, Int>()
+        fun count(what: String, n: Int = 1) { if (n > 0) counts[what] = (counts[what] ?: 0) + n }
+
+        for (p in posts) {
+            val out = try {
+                rewritePostHtml(p.content, p.url)
+            } catch (e: Throwable) {
+                problems += "post ${p.id}: rewriting threw ${e::class.simpleName}"
+                continue
+            }
+            val before = Jsoup.parseBodyFragment(p.content, p.url)
+            val after = Jsoup.parseBodyFragment(out.body, p.url)
+            checkFootnotes(p, before, after, out, problems, ::count)
+        }
+        println("RealPostsTest: ${posts.size} posts")
+        for ((what, n) in counts) println("RealPostsTest: $what: $n")
+        if (problems.isNotEmpty()) {
+            problems.take(80).forEach { println("RealPostsTest: $it") }
+            fail("${problems.size} problems over the real posts; the first: ${problems.first()}")
+        }
+    }
+
+    /** Step 1: no reference left pointing at a note in the post, and every note has text or a picture. */
+    private fun checkFootnotes(
+        p: Post, before: Document, after: Document, out: RewrittenPost,
+        problems: MutableList<String>, count: (String, Int) -> Unit,
+    ) {
+        val jekyll = before.select("a[href]").count { fragmentOf(it.attr("href"), p.url)?.startsWith("fn:") == true }
+        val substack = before.select("a[href]").count {
+            val f = fragmentOf(it.attr("href"), p.url)
+            f != null && f.startsWith("footnote-") && !f.startsWith("footnote-anchor")
+        }
+        if (jekyll > 0) count("posts with Jekyll footnotes", 1)
+        if (substack > 0) count("posts with Substack footnotes", 1)
+        val notes = after.select("a[href^=$NOTE_SCHEME]")
+        if (notes.isNotEmpty()) count("posts with footnote sheets", 1)
+        count("footnote references rewritten", notes.size)
+        count("notes found", out.notes.size)
+        count("links within a post rewritten to jumps", after.select("a[href^=$JUMP_SCHEME]").size)
+
+        // A reference whose note isn't in the post at all (some feeds leave the notes out of their copy)
+        // stays an ordinary link, as the task says; every other one must open a sheet.
+        fun pointsAtFoot(f: String) = f.startsWith("fn:") || (f.startsWith("footnote-") && !f.startsWith("footnote-anchor"))
+        fun inPost(f: String) = before.getElementById(f) != null || before.select("a[name]").any { it.attr("name") == f }
+        val toFoot = after.select("a[href]").mapNotNull { fragmentOf(it.attr("href"), p.url)?.takeIf(::pointsAtFoot) }
+        val missing = toFoot.count { !inPost(it) }
+        if (missing > 0) count("posts whose feed copy has references but not the notes", 1)
+        count("footnote references whose note isn't in the feed copy, left as they came", missing)
+        val left = toFoot.count(::inPost)
+        if (left > 0) {
+            problems += "post ${p.id}: $left footnote references still point at the foot of the post"
+            for (a in after.select("a[href]")) {
+                val f = fragmentOf(a.attr("href"), p.url) ?: continue
+                if (pointsAtFoot(f) && inPost(f)) {
+                    problems += "post ${p.id}:   left ${shape(a, before, f, p.url)}"
+                }
+            }
+        }
+        for (a in notes) {
+            val id = decodeRexPart(a.attr("href").removePrefix(NOTE_SCHEME))
+            val note = out.notes[id]
+            if (note == null) problems += "post ${p.id}: a reference has no note"
+            else {
+                val box = Jsoup.parseBodyFragment(note.html)
+                if (box.text().isBlank() && box.selectFirst("img") == null) {
+                    problems += "post ${p.id}: a note is empty: ${tags(box.body())}; at the foot ${shape(a, before, id, p.url)}"
+                }
+            }
+        }
+    }
+
+    // Structure only, for finding why a reference was left: tag names and the shape of ids, never text.
+    private fun idShape(id: String): String = when {
+        id.isEmpty() -> "none"
+        id.startsWith("fn:") -> "fn:" + if (id.drop(3).all(Char::isDigit)) "N" else "word"
+        id.startsWith("footnote-anchor-") -> "footnote-anchor-" + if (id.drop(16).all(Char::isDigit)) "N" else "other"
+        id.startsWith("footnote-") -> "footnote-" + if (id.drop(9).all(Char::isDigit)) "N" else "other"
+        id.startsWith("fnref") -> "fnref" + if (id.drop(5).trimStart(':').all(Char::isDigit)) "N" else "other"
+        else -> "other"
+    }
+
+    private fun tags(e: org.jsoup.nodes.Element?): String =
+        e?.childNodes()?.take(12)?.joinToString(",") {
+            when (it) {
+                is org.jsoup.nodes.Element -> it.tagName() + (if (it.id().isNotEmpty()) "#" + idShape(it.id()) else "")
+                is org.jsoup.nodes.TextNode -> if (it.isBlank) "ws" else "text"
+                else -> "other"
+            }
+        } ?: "-"
+
+    private fun shape(ref: org.jsoup.nodes.Element, before: Document, f: String, page: String): String {
+        val byId = before.select("[id]").filter { it.id() == f }
+        val byName = before.select("a[name]").filter { it.attr("name") == f }
+        val t = byId.firstOrNull() ?: byName.firstOrNull()
+        val refParents = ref.parents().take(3).joinToString(">") { it.tagName() }
+        val refId = ref.id().ifEmpty { ref.parents().firstOrNull { it.tagName() == "sup" }?.id().orEmpty() }
+        val backs = if (refId.isEmpty()) 0 else before.select("a[href]").count { fragmentOf(it.attr("href"), page) == refId }
+        val tInfo = if (t == null) "no target" else
+            "target ${t.tagName()} (ids ${byId.size}, names ${byName.size}) in ${t.parents().take(3).joinToString(">") { it.tagName() }}; " +
+                "target holds [${tags(t)}]; after it [${tags(t.parent())}]"
+        return "ref ${idShape(f)} own id ${idShape(refId)} in $refParents, back-links $backs; $tInfo"
+    }
+
+    private fun fragmentOf(href: String, page: String): String? {
+        val hash = href.indexOf('#')
+        if (hash < 0) return null
+        val before = href.substring(0, hash)
+        if (before.isNotEmpty() && before != page.substringBefore('#')) return null
+        return decodeRexPart(href.substring(hash + 1))
+    }
+
+    /** Every post, synced from the test server by Rex's own sync code into a database in memory. */
+    private suspend fun loadPosts(): List<Post> {
+        val (keyId, key) = createApiKey()
+        try {
+            val db = jvmDatabase(null)
+            SyncEngine(db).sync(MinifluxSource(server!!, key))
+            val q = db.rexQueries
+            return q.allEntryIds().executeAsList().map { id ->
+                Post(id, q.entryById(id).executeAsOne().url, q.contentById(id).executeAsOneOrNull().orEmpty())
+            }
+        } finally {
+            deleteApiKey(keyId)
+        }
+    }
+
+    private fun basic(): String {
+        val user = System.getenv("REX_TEST_USER") ?: "admin"
+        val pass = System.getenv("REX_TEST_PASSWORD") ?: "test123"
+        return "Basic " + Base64.getEncoder().encodeToString("$user:$pass".toByteArray())
+    }
+
+    private fun createApiKey(): Pair<Long, String> {
+        val body = """{"description":"rex-real-posts-${System.nanoTime()}"}"""
+        val r = http.send(HttpRequest.newBuilder(URI("$server/v1/api-keys")).header("Authorization", basic())
+            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+            HttpResponse.BodyHandlers.ofString())
+        assertEquals(201, r.statusCode(), "creating an API key")
+        val id = Regex("\"id\":(\\d+)").find(r.body())!!.groupValues[1].toLong()
+        val token = Regex("\"token\":\"([^\"]+)\"").find(r.body())!!.groupValues[1]
+        assertTrue(token.isNotEmpty())
+        return id to token
+    }
+
+    private fun deleteApiKey(id: Long) {
+        http.send(HttpRequest.newBuilder(URI("$server/v1/api-keys/$id")).header("Authorization", basic()).DELETE().build(),
+            HttpResponse.BodyHandlers.discarding())
+    }
+}

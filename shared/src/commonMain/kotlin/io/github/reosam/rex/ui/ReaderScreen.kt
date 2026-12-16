@@ -45,6 +45,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.article.JUMP_SCHEME
+import io.github.reosam.rex.article.NOTE_SCHEME
+import io.github.reosam.rex.article.PostNote
+import io.github.reosam.rex.article.decodeRexPart
+import io.github.reosam.rex.article.rewritePost
+import androidx.compose.runtime.rememberUpdatedState
 import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.data.ReaderPost
 import kotlin.time.Instant
@@ -58,7 +64,24 @@ class PostBodyState(
     val openLink: (String) -> Unit,
     /** Called as the reader scrolls: [dy] positive going down; [atEnd] once the end of the post is on screen. */
     val onScroll: (dy: Int, atEnd: Boolean) -> Unit = { _, _ -> },
-)
+    /** A footnote reference was tapped: the note's id, a key of [RewrittenPost.notes]. */
+    val openNote: (String) -> Unit = {},
+) {
+    /** A place in the post to jump to (an element's id), asked for from outside the post: a link in a note. */
+    var pendingJump by mutableStateOf<String?>(null)
+}
+
+/**
+ * Where a tapped link in a post or a note goes. Footnote references and links within the post use the
+ * `rex-note:` and `rex-jump:` addresses that [rewritePost] put there.
+ */
+fun routeReaderLink(url: String, state: PostBodyState, jump: (String) -> Unit) {
+    when {
+        url.startsWith(NOTE_SCHEME) -> state.openNote(decodeRexPart(url.removePrefix(NOTE_SCHEME)))
+        url.startsWith(JUMP_SCHEME) -> jump(decodeRexPart(url.removePrefix(JUMP_SCHEME)))
+        else -> state.openLink(url)
+    }
+}
 
 /**
  * The post itself: a WebView on Android, an "Open in browser" offer on desktop. A new [html] (other text
@@ -140,9 +163,14 @@ fun ReaderScreen(
     }
     LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
 
-    val html = remember(entryId, palette, text, showingFull) {
-        val shown = if (showingFull) post.copy(content = fullContent.orEmpty()) else post
-        readerHtml(shown, palette.reader, bylineFor(post), text)
+    // Footnotes, links within the post (and in later steps embeds and images) rewritten once per version
+    val rewritten = remember(entryId, showingFull, fullContent) {
+        rewritePost(if (showingFull) fullContent.orEmpty() else post.content, post.url)
+    }
+    val notes by rememberUpdatedState(rewritten.notes)
+    var openNote by remember(entryId) { mutableStateOf<Pair<String, PostNote>?>(null) }
+    val html = remember(entryId, palette, text, rewritten) {
+        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text)
     }
     val state = remember(entryId, showingFull) {
         PostBodyState(
@@ -161,6 +189,7 @@ fun ReaderScreen(
                     dy < -BAR_SCROLL_SLOP -> barVisible = true
                 }
             },
+            openNote = { id -> notes[id]?.let { openNote = id to it } },
         )
     }
     Box(modifier.fillMaxSize()) {
@@ -210,6 +239,20 @@ fun ReaderScreen(
                     onShare = { platform.share(post.title, post.url) },
                 )
             }
+        }
+        openNote?.let { (_, note) ->
+            val noteHtml = remember(note, palette, text) { noteHtml(note, palette.reader, text) }
+            NoteSheet(
+                note = note,
+                html = noteHtml,
+                baseUrl = post.url.ifBlank { "about:blank" },
+                background = palette.background,
+                onLink = { url ->
+                    // Another note replaces this one; a place in the post closes the sheet and goes there
+                    routeReaderLink(url, state) { id -> openNote = null; state.pendingJump = id }
+                },
+                onDismiss = { openNote = null },
+            )
         }
         if (showTextOptions) {
             val theme by rex.theme.collectAsState()
