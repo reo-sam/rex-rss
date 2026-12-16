@@ -40,7 +40,7 @@ class TextOptionsTest {
     @Test
     fun choicesInTheSheetAreSavedAndSurviveARestart() = runComposeUiTest {
         val file = Files.createTempFile("rex", ".db").toFile().also { it.delete(); it.deleteOnExit() }
-        val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_700_000_000_000L) }
+        val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_800_000_000_000L - 3_600_000L) }
         val secrets = MemorySecretStore()
         val rex = RexApp(jvmDatabase(file.path), secrets, { 1_800_000_000_000L }) { _, _ -> server }
         runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }

@@ -1,5 +1,7 @@
 package io.github.reosam.rex.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.toggleable
@@ -38,7 +40,7 @@ import kotlinx.coroutines.withContext
 /** Posts loaded per page on the blog page. */
 const val BLOG_PAGE_SIZE = 50
 
-/** Every post of one blog, newest first, read ones dimmed, loading more while scrolling. */
+/** Every post of one blog, newest first, read ones dimmed, loading more while scrolling. Its level is set here too. */
 @Composable
 fun BlogScreen(
     rex: RexApp,
@@ -54,6 +56,8 @@ fun BlogScreen(
     val listState = rememberLazyListState()
     val now = remember { rex.now() }
     var alwaysFull by remember(feedId) { mutableStateOf(rex.repo.alwaysFull(feedId)) }
+    var level by remember(feedId) { mutableStateOf(rex.repo.level(feedId)) }
+    var levelMenuOpen by remember(feedId) { mutableStateOf(false) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -81,6 +85,22 @@ fun BlogScreen(
                     TextButton(onClick = { onOpenSite(site) }, modifier = Modifier.testTag("openSite")) {
                         Text(site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { levelMenuOpen = true }.padding(vertical = 10.dp)
+                            .testTag("blogLevel"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Level", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(level.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("blogLevelValue"))
+                    }
+                    LevelMenu(level, levelMenuOpen, onDismiss = { levelMenuOpen = false }) {
+                        levelMenuOpen = false
+                        rex.repo.setLevel(feedId, it)
+                        level = it
                     }
                 }
                 Row(

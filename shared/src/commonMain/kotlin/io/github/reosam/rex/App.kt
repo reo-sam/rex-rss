@@ -27,6 +27,7 @@ import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
+import io.github.reosam.rex.ui.LevelsScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
 import io.github.reosam.rex.ui.ReaderScreen
 import io.github.reosam.rex.ui.RexPlatform
@@ -41,6 +42,7 @@ const val APP_NAME = "Rex"
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
+    data object Levels : Screen
     data object ChangeServer : Screen
     data class Blog(val feedId: Long) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
@@ -116,6 +118,9 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             }
                         }
                         if (screen == Screen.Home) {
+                            TextButton(onClick = { go(Screen.Levels) }, modifier = Modifier.testTag("levels")) {
+                                Text("Levels")
+                            }
                             TextButton(onClick = { go(Screen.Settings) }, modifier = Modifier.testTag("settings")) {
                                 Text("Settings")
                             }
@@ -150,6 +155,11 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         rex.signOut()
                         stack.clear(); stack.add(Screen.Home)
                     },
+                    modifier = inner,
+                )
+                Screen.Levels -> LevelsScreen(
+                    rex = rex,
+                    onOpenBlog = { go(Screen.Blog(it)) },
                     modifier = inner,
                 )
                 Screen.ChangeServer -> SignInScreen(
@@ -188,6 +198,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
 private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.Home -> APP_NAME
     Screen.Settings -> "Settings"
+    Screen.Levels -> "Levels"
     Screen.ChangeServer -> "Server"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()

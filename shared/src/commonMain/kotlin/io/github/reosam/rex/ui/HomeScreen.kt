@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.HomeBlog
+import io.github.reosam.rex.data.HomeSection
 import io.github.reosam.rex.data.ageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -41,7 +43,8 @@ import kotlinx.coroutines.withContext
 const val READ_ALPHA = 0.45f
 
 /**
- * Home: one card per blog, newest-publishing blog first, each with its latest posts and their ages.
+ * Home: Front blogs pinned first, then one card per Shelf blog, newest-publishing first, each with its latest
+ * posts and their ages, then the collapsed Older section. Digest and Quiet blogs are not here.
  * The blog's name has no age of its own: it would always equal its first post's.
  * Reads only the local database. No counts anywhere.
  */
@@ -86,11 +89,54 @@ fun HomeList(
     onOpenBlog: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cards = blogs.filter { it.section != HomeSection.Older }
+    val older = blogs.filter { it.section == HomeSection.Older }
+    val lastFront = cards.lastOrNull { it.section == HomeSection.Front }?.feedId
+    var olderOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxSize().testTag("homeList"), contentPadding = PaddingValues(vertical = 4.dp)) {
-        items(blogs, key = { it.feedId }) { blog ->
+        items(cards, key = { it.feedId }) { blog ->
             BlogCard(blog, now, onOpenPost, onOpenBlog)
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+            // Front blogs are set apart from the recency list by a stronger line
+            if (blog.feedId == lastFront && cards.last().feedId != lastFront) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp).testTag("frontEnd"), thickness = 2.dp,
+                    color = MaterialTheme.colorScheme.outline)
+            } else {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+            }
         }
+        if (older.isNotEmpty()) {
+            item(key = "olderHeader") {
+                Row(
+                    Modifier.fillMaxWidth().clickable { olderOpen = !olderOpen }
+                        .padding(horizontal = 16.dp, vertical = 14.dp).testTag("olderSection"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Older", style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Text(if (olderOpen) "Hide" else "Show", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (olderOpen) {
+                items(older, key = { "older-${it.feedId}" }) { blog -> OlderRow(blog, now, onOpenBlog) }
+            }
+        }
+    }
+}
+
+/** A dormant Shelf blog in the Older section: its name and how long since it last posted. */
+@Composable
+private fun OlderRow(blog: HomeBlog, now: Long, onOpenBlog: (Long) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onOpenBlog(blog.feedId) }
+            .padding(horizontal = 16.dp, vertical = 10.dp).testTag("older-${blog.feedId}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(blog.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = READ_ALPHA), modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(blog.lastPublished?.let { ageLabel(now, it) } ?: "no posts", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -119,17 +165,17 @@ private fun BlogCard(blog: HomeBlog, now: Long, onOpenPost: (Long) -> Unit, onOp
             )
         }
         for (post in blog.posts) {
-            PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("post-${post.id}")) {
+            PostRow(post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}")) {
                 onOpenPost(post.id)
             }
         }
     }
 }
 
-/** A post title with its age; dimmed once read. Shared with the blog page. */
+/** A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with the blog page. */
 @Composable
-fun PostRow(title: String, age: String, read: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val alpha = if (read) READ_ALPHA else 1f
+fun PostRow(title: String, age: String, dimmed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val alpha = if (dimmed) READ_ALPHA else 1f
     Row(
         modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlin.time.Clock
 
-data class HomePost(val id: Long, val title: String, val published: Long, val read: Boolean)
+/** A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. */
+data class HomePost(val id: Long, val title: String, val published: Long, val read: Boolean, val dimmed: Boolean = read)
 
 data class HomeBlog(
     val feedId: Long,
@@ -17,6 +18,8 @@ data class HomeBlog(
     /** Newest post, including posts Miniflux has deleted; null when the blog has none. */
     val lastPublished: Long?,
     val posts: List<HomePost>,
+    /** Front (pinned), the recency list, or the collapsed Older section. */
+    val section: HomeSection = HomeSection.Recent,
 )
 
 data class BlogPost(
@@ -61,25 +64,53 @@ class RexRepository(
 ) {
     private val q get() = db.rexQueries
 
-    /** Home: blogs by when they last published, each with its latest [postsPerBlog] posts. Blogs with none go last. */
+    /**
+     * Home, top to bottom: Front blogs in their dragged order, then Shelf blogs by when they last published,
+     * then Shelf blogs with no post for 30 days (the Older section). Digest and Quiet blogs are not on Home.
+     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's unread posts of the last 30 days
+     * come first, however many.
+     */
     fun home(postsPerBlog: Int): List<HomeBlog> {
         val limit = postsPerBlog.toLong()
+        val n = now()
         return db.transactionWithResult {
-            q.homeFeeds().executeAsList().map { f ->
-                val posts = q.latestPosts(f.id, limit) { id, title, published, read ->
-                    HomePost(id, title, published, read != 0L)
+            val rows = q.feedsWithLevels().executeAsList()
+            val front = rows.filter { it.level == Level.Front.code }.sortedBy { it.frontOrder }
+            val shelf = rows.filter { it.level == Level.Shelf.code }
+            val (recent, older) = shelf.partition { it.lastPublished != null && n - it.lastPublished < OLDER_AFTER_MS }
+
+            fun latest(feedId: Long, count: Long, dimOld: Boolean) =
+                q.latestPosts(feedId, count) { id, title, published, read ->
+                    HomePost(id, title, published, read != 0L, read != 0L || (dimOld && n - published > DIM_AFTER_MS))
                 }.executeAsList()
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, posts)
+
+            front.map { f ->
+                val pinned = q.unreadSince(f.id, n - FRONT_PIN_WINDOW_MS, FRONT_PINNED_MAX.toLong()) { id, title, published, _ ->
+                    HomePost(id, title, published, read = false)
+                }.executeAsList()
+                val pinnedIds = pinned.mapTo(HashSet()) { it.id }
+                val rest = latest(f.id, limit + pinned.size, dimOld = false)
+                    .filter { it.id !in pinnedIds }
+                    .take((postsPerBlog - pinned.size).coerceAtLeast(0))
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, pinned + rest, HomeSection.Front)
+            } + recent.map { f ->
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Recent)
+            } + older.map { f ->
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Older)
             }
         }
     }
 
     /** Emits whenever feeds or posts change, so Home redraws after a sync or after reading. */
     fun homeChanges(): Flow<Unit> =
-        combine(q.homeFeeds().asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
+        combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
 
     fun blogChanges(feedId: Long): Flow<Unit> =
-        combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
+        combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow()) { _, _, _ -> }
+
+    /** Emits whenever a level, a blog or a suggestion changes, so the Levels screen redraws. */
+    fun levelChanges(): Flow<Unit> =
+        combine(q.feedsWithLevels().asFlow(), q.waitingSuggestions().asFlow(), q.acceptedSince(0).asFlow()) { _, _, _ -> }
 
     fun feed(id: Long): Feed? = q.feedById(id).executeAsOneOrNull()
 
@@ -110,7 +141,8 @@ class RexRepository(
     /** The post after [entryId] in the list the reader was opened from, or null at the end of it. */
     fun nextPost(entryId: Long, origin: ReaderOrigin, postsPerBlog: Int = this.postsPerBlog): Long? = when (origin) {
         ReaderOrigin.Home -> {
-            val order = home(postsPerBlog).flatMap { blog -> blog.posts.map { it.id } }
+            val order = home(postsPerBlog).filter { it.section != HomeSection.Older }
+                .flatMap { blog -> blog.posts.map { it.id } }
             val at = order.indexOf(entryId)
             if (at < 0) null else order.getOrNull(at + 1)
         }
@@ -171,6 +203,157 @@ class RexRepository(
      */
     fun opensFull(entryId: Long, feedId: Long): Boolean = fullArticle(entryId)?.showing ?: alwaysFull(feedId)
 
+    // Levels
+
+    fun level(feedId: Long): Level = q.levelFor(feedId).executeAsOneOrNull()?.let { Level.fromCode(it.level) } ?: Level.Shelf
+
+    /** Every blog with its level: Front in its dragged order, the others by when they last published. */
+    fun levels(): List<LevelBlog> {
+        val rows = q.feedsWithLevels().executeAsList()
+        val front = rows.filter { it.level == Level.Front.code }.sortedBy { it.frontOrder }
+        return (front + rows.filter { it.level != Level.Front.code }).map {
+            LevelBlog(it.id, it.title, Level.fromCode(it.level), it.lastPublished, it.byHand != 0L)
+        }
+    }
+
+    /**
+     * Puts [feedId] at [level]. By hand (the default) the blog is never suggested a move again, and any
+     * waiting suggestion for it goes. A blog moved to Front goes to the end of Front, or to [frontIndex].
+     */
+    fun setLevel(feedId: Long, level: Level, byHand: Boolean = true, frontIndex: Int? = null) {
+        db.transaction {
+            val row = q.levelFor(feedId).executeAsOneOrNull()
+            val current = row?.let { Level.fromCode(it.level) } ?: Level.Shelf
+            val wasByHand = row?.byHand == 1L
+            val n = now()
+            if (current != level || wasByHand != byHand) {
+                val order = if (level == Level.Front && current != Level.Front) {
+                    (q.maxFrontOrder().executeAsOne().maxOrder ?: -1L) + 1
+                } else {
+                    q.allLevels().executeAsList().firstOrNull { it.feedId == feedId }?.frontOrder ?: 0L
+                }
+                q.setLevel(feedId, level.code, if (byHand) 1 else 0, order, n)
+                if (current != level) q.logLevelChange(feedId, current.code, level.code, n, if (byHand) 0 else 1)
+            }
+            if (byHand) q.dropWaitingSuggestionsFor(feedId)
+            if (level == Level.Front && frontIndex != null) moveInFront(feedId, frontIndex)
+        }
+    }
+
+    /** Moves a Front blog to [index] in Front's order. */
+    fun moveInFront(feedId: Long, index: Int) {
+        db.transaction {
+            val front = levels().filter { it.level == Level.Front }.map { it.feedId }.toMutableList()
+            if (!front.remove(feedId)) return@transaction
+            front.add(index.coerceIn(0, front.size), feedId)
+            front.forEachIndexed { i, id -> q.setFrontOrder(i.toLong(), id) }
+        }
+    }
+
+    // What Rex opened, for suggestions
+
+    /** When Rex began recording opened posts: the clock for "in use for 30 days". Set on first call. */
+    fun inUseSince(): Long = value(KEY_IN_USE_SINCE)?.toLongOrNull() ?: now().also { putValue(KEY_IN_USE_SINCE, it.toString()) }
+
+    /** Records that the reader opened [entryId]; returns the event to update as the post is read. */
+    fun recordOpen(entryId: Long): Long? {
+        inUseSince()
+        return db.transactionWithResult {
+            val e = q.entryById(entryId).executeAsOneOrNull() ?: return@transactionWithResult null
+            q.recordOpen(entryId, e.feedId, now())
+            q.lastInsertedId().executeAsOne()
+        }
+    }
+
+    /** The furthest point read (kept if [furthest] is less) and the time spent so far on a reader visit. */
+    fun updateReadEvent(eventId: Long, furthest: Double, timeSpentMs: Long) {
+        q.updateReadEvent(furthest.coerceIn(0.0, 1.0), timeSpentMs.coerceAtLeast(0), eventId)
+    }
+
+    fun readEvents(entryId: Long) = q.readEventsFor(entryId).executeAsList()
+
+    // Suggestions
+
+    private fun suggestion(row: io.github.reosam.rex.db.WaitingSuggestions) = LevelSuggestion(
+        row.id, row.feedId, row.title, Level.fromCode(row.fromLevel), Level.fromCode(row.toLevel), row.createdAt, row.decidedAt,
+    )
+
+    /**
+     * Brings the suggestions up to date and returns those waiting. Called when the Levels screen opens.
+     *
+     * Rules: nothing until Rex has been in use for 30 days; Shelf to Digest under 20% of posts opened,
+     * Digest to Shelf over 60%, both only once 10 posts count; Quiet after a year without a post. Never for
+     * a blog whose level was set by hand; at most one per blog in 30 days; a dismissed or undone move isn't
+     * suggested again for 90 days. A waiting suggestion that no longer holds is withdrawn.
+     */
+    fun refreshSuggestions(): List<LevelSuggestion> {
+        val n = now()
+        val since = inUseSince()
+        db.transaction {
+            val ready = n - since >= SUGGEST_AFTER_IN_USE_MS
+            val shares = if (!ready) emptyMap() else
+                q.openedShare(since, n - SUGGEST_POST_MIN_AGE_MS).executeAsList().associateBy { it.feedId }
+            for (row in q.feedsWithLevels().executeAsList()) {
+                val level = Level.fromCode(row.level)
+                val history = q.suggestionsFor(row.id).executeAsList()
+                val share = shares[row.id]
+                val target = if (!ready || row.byHand != 0L) null
+                    else suggestedLevel(level, row.lastPublished, share?.posts ?: 0, share?.opened ?: 0, n)
+                val waiting = history.firstOrNull { it.state == SuggestionState.WAITING }
+                if (waiting != null) {
+                    if (waiting.toLevel == target?.code && waiting.fromLevel == level.code) continue
+                    q.decideSuggestion(SuggestionState.WITHDRAWN, n, waiting.id)
+                }
+                if (target == null) continue
+                if (history.any { n - it.createdAt < SUGGEST_ONCE_PER_MS }) continue
+                if (history.any {
+                        (it.state == SuggestionState.DISMISSED || it.state == SuggestionState.UNDONE) &&
+                            it.toLevel == target.code && n - (it.decidedAt ?: it.createdAt) < DISMISSED_SILENCE_MS
+                    }) continue
+                q.insertSuggestion(row.id, level.code, target.code, n)
+            }
+        }
+        return waitingSuggestions()
+    }
+
+    fun waitingSuggestions(): List<LevelSuggestion> = q.waitingSuggestions().executeAsList().map(::suggestion)
+
+    /** Accepted moves of the last 30 days, newest first, each with Undo. */
+    fun acceptedMoves(): List<LevelSuggestion> = q.acceptedSince(now() - UNDO_FOR_MS).executeAsList().map {
+        LevelSuggestion(it.id, it.feedId, it.title, Level.fromCode(it.fromLevel), Level.fromCode(it.toLevel), it.createdAt, it.decidedAt)
+    }
+
+    /** Makes the suggested move. A suggestion that no longer matches the blog's level is withdrawn instead. */
+    fun acceptSuggestion(id: Long) {
+        db.transaction {
+            val s = q.suggestionById(id).executeAsOneOrNull() ?: return@transaction
+            if (s.state != SuggestionState.WAITING) return@transaction
+            if (level(s.feedId).code != s.fromLevel) {
+                q.decideSuggestion(SuggestionState.WITHDRAWN, now(), id)
+                return@transaction
+            }
+            setLevel(s.feedId, Level.fromCode(s.toLevel), byHand = false)
+            q.decideSuggestion(SuggestionState.ACCEPTED, now(), id)
+        }
+    }
+
+    fun dismissSuggestion(id: Long) {
+        db.transaction {
+            val s = q.suggestionById(id).executeAsOneOrNull() ?: return@transaction
+            if (s.state == SuggestionState.WAITING) q.decideSuggestion(SuggestionState.DISMISSED, now(), id)
+        }
+    }
+
+    /** Puts an accepted move back, within 30 days. The same move isn't suggested again for 90 days. */
+    fun undoAccepted(id: Long) {
+        db.transaction {
+            val s = q.suggestionById(id).executeAsOneOrNull() ?: return@transaction
+            if (s.state != SuggestionState.ACCEPTED || now() - (s.decidedAt ?: 0) > UNDO_FOR_MS) return@transaction
+            if (level(s.feedId).code == s.toLevel) setLevel(s.feedId, Level.fromCode(s.fromLevel), byHand = false)
+            q.decideSuggestion(SuggestionState.UNDONE, now(), id)
+        }
+    }
+
     // Settings and bookkeeping kept in the database
 
     fun value(key: String): String? = q.getValue(key).executeAsOneOrNull()
@@ -198,6 +381,7 @@ class RexRepository(
             q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
             q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
+            q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
         }
     }
 
@@ -210,5 +394,6 @@ class RexRepository(
         const val KEY_LAST_SYNC_END = "lastSyncEnd"
         const val KEY_LAST_FULL_SYNC = "lastFullSync"
         const val KEY_LAST_SYNC_ERROR = "lastSyncError"
+        const val KEY_IN_USE_SINCE = "inUseSince"
     }
 }

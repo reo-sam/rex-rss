@@ -29,6 +29,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -98,6 +99,14 @@ fun ReaderScreen(
         rex.repo.setRead(entryId, true)
         platform.pushStatusSoon()
     }
+    // Each visit is recorded (ReadEvent): how far the post was read and for how long. Level suggestions
+    // use these, not Miniflux's read status, which "mark all as read" sets too.
+    val visit = remember(entryId) { ReaderVisit() }
+    DisposableEffect(entryId) {
+        visit.id = rex.repo.recordOpen(entryId)
+        visit.openedAt = rex.now()
+        onDispose { visit.save(rex) }
+    }
     val dark = isSystemInDarkTheme()
     var text by remember { mutableStateOf(rex.repo.textOptions) }
     val scope = rememberCoroutineScope()
@@ -138,7 +147,11 @@ fun ReaderScreen(
         PostBodyState(
             post = post,
             initialFraction = if (switched) null else rex.repo.position(entryId, showingFull),
-            savePosition = { rex.repo.savePosition(entryId, it, showingFull) },
+            savePosition = {
+                rex.repo.savePosition(entryId, it, showingFull)
+                visit.furthest = maxOf(visit.furthest, it)
+                visit.save(rex)
+            },
             openLink = platform::openUrl,
             onScroll = { dy, atEnd ->
                 when {
@@ -203,6 +216,16 @@ fun ReaderScreen(
             onChange = { text = it; rex.repo.textOptions = it },
             onDismiss = onDismissTextOptions,
         )
+    }
+}
+
+/** One reader visit to a post, saved to its ReadEvent as the reader scrolls and when it closes. */
+private class ReaderVisit {
+    var id: Long? = null
+    var openedAt = 0L
+    var furthest = 0.0
+    fun save(rex: RexApp) {
+        id?.let { rex.repo.updateReadEvent(it, furthest, rex.now() - openedAt) }
     }
 }
 

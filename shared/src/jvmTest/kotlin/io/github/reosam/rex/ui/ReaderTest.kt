@@ -63,7 +63,7 @@ class ReaderTest {
 
     @Test
     fun openingAPostMarksItReadThroughTheOutbox() = runComposeUiTest {
-        val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_700_000_000_000L) }
+        val server = FakeFeedSource().apply { addFeed(1, "Blog"); addEntry(5, 1, published = 1_800_000_000_000L - 3_600_000L) }
         val rex = testApp(server)
         runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
         val platform = RecordingPlatform()
