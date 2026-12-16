@@ -4,7 +4,7 @@ Copied from the living proposal on 16 Dec 2026 (https://claude.ai/artifact/9BKDf
 
 ## Summary
 
-We will build an open-source Android client for Miniflux that has no unread counts. Its home screen lists blogs, not posts. Miniflux stays the fetcher and the source of truth for feeds and read state. The app adds what no current reader combines: a home view of blogs sorted by when they last published, each showing its latest two posts; four subscription levels on one screen; per-blog filters that stay visible, with the reason each post was hidden; rule suggestions drawn from a dislike button; and a reader that remembers its place and renders footnotes, tables and maths properly.
+We will build an open-source Android client for Miniflux that has no unread counts. Its home screen lists blogs, not posts. Miniflux stays the fetcher and the source of truth for feeds and read state. The app adds what no current reader combines: a home view of blogs sorted by when they last published, each showing its latest two posts; four subscription levels on one screen; per-blog filters that stay visible, with the reason each post was hidden; rule suggestions drawn from a dislike button; and a reader that remembers its place and renders footnotes, tables and embedded media properly.
 
 The design follows dynomight's essay "Feed readers have colossal screaming design issues" (December 2026) where its argument holds, and departs from it where it doesn't (next section). Name: Rex RSS. Licence: GPL-3.0.
 
@@ -102,10 +102,19 @@ Each of these has a test the milestone must pass.
 | Reading position | Scroll fraction saved per post as you read | Leave a post half-read, reopen it a day later: it opens at the same paragraph |
 | Footnotes | Detect common footnote markup in the reader; show the note in a bottom sheet; fall back to an in-page jump with a back button | Every footnote in the test set opens in place; none launches the browser |
 | Tables | Wide tables scroll sideways inside their own box; text is never shrunk to fit | A 12-column table stays readable at body size |
-| Maths, lists, quotes, expandable boxes | Bundled KaTeX; native details and summary elements; WebP, AVIF and SVG images | All match the rendered originals in the test set |
+| Lists, quotes, expandable boxes, images | Native details and summary elements; WebP, AVIF and SVG images; maths left out for now (see below) | All match the rendered originals in the test set |
 | Speed | Home and blog pages read from the local database; syncing runs in the background | Home appears in under 300 ms on a mid-range phone with 300 blogs |
 
-The reader is a WebView with the app's own stylesheet and a small script, because native views cannot render tables, maths and footnotes faithfully. Everything else is Compose.
+The reader is a WebView with the app's own stylesheet and JavaScript off, because post bodies are untrusted HTML; native views cannot render tables and footnotes faithfully. What would need a script is done by rewriting the post's HTML on the Kotlin side before it is shown: footnote links that open a sheet, embedded players turned into cards, images that open a viewer. Everything else is Compose.
+
+**Maths, left out for now (December 2026).** None of the 443 exported posts contains LaTeX, MathML or maths drawn by a script; the one apparent case was a link address. Rendering LaTeX with KaTeX in the reader would mean turning JavaScript on for untrusted post HTML, which gives up the reader's main protection for posts that never need it. MathML, if a feed sends it, already renders, because Android's WebView draws it natively.
+
+If a followed blog starts sending raw LaTeX, maths comes in as one small step (estimated at $5–10 of agent time and about 0.5 MB):
+
+- On the Kotlin side, find formulas between `\(` and `\)`, `\[` and `\]`, or `$$` and `$$`. A single `$` is never a delimiter, because finance posts are full of dollar amounts.
+- Convert them to MathML with bundled KaTeX in a hidden WebView that has JavaScript on but holds only the formulas: no post HTML and no network access.
+- Put the MathML into the post in place of the LaTeX. The reader keeps JavaScript off and draws the MathML itself.
+- Test on posts from that blog, and on finance posts to show that dollar amounts are left alone.
 
 ## Listening
 
@@ -134,7 +143,7 @@ Themes and fonts apply to the whole app and the reader alike, chosen from the re
 
 Monokai is left out. It is a code-editor theme, with saturated pink and green meant to tell syntax apart; in running prose those colours fall on links and headings and pull the eye away from the text. Sepia takes its place.
 
-**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (the default serif, designed for long reading on screens), Source Sans 3 (sans), Atkinson Hyperlegible Next (for low vision and tired eyes) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as fourth and fifth choices. They ship as compressed WOFF2 with real italics, cut to Latin, Latin Extended and, for Literata and Source Sans, Greek: about 0.6 MB in all. Maths operators and other scripts fall back to the phone's fonts character by character; formulas are drawn by KaTeX in M3. Brill was ruled out by its non-commercial, no-redistribution licence, and Charis because it has no Greek.
+**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (the default serif, designed for long reading on screens), Source Sans 3 (sans), Atkinson Hyperlegible Next (for low vision and tired eyes) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as fourth and fifth choices. They ship as compressed WOFF2 with real italics, cut to Latin, Latin Extended and, for Literata and Source Sans, Greek: about 0.6 MB in all. Maths operators and other scripts fall back to the phone's fonts character by character; LaTeX formulas aren't rendered for now (see Maths, under The small things). Brill was ruled out by its non-commercial, no-redistribution licence, and Charis because it has no Greek.
 
 ## What real feeds show
 
@@ -181,7 +190,7 @@ Agents write the code; the owner judges each milestone on his own phone before t
 1. **M0 Spec and fixtures.** Repository, this proposal saved as the spec, a Miniflux test server in Docker, and a fixture set of about 30 saved posts. The set includes dynomight posts (footnotes, tables, expandable boxes) and posts from the owner's own subscriptions. *Gate:* fixtures load into the test server; continuous integration runs.
 2. **M1 Usable reader.** Miniflux sign-in, background sync, local database, Home, Blog page, Reader with saved position, read status written back. *Gate:* the owner uses it for a week instead of Capy.
 3. **M2 Levels.** The four levels, the Levels screen, the Digest tab, posts dimming and ageing out. *Gate:* with the owner's subscriptions, Home's first two screens hold what he wants to read.
-4. **M3 Rendering.** Footnote sheets, tables, maths, expandable boxes, image formats. *Gate:* every fixture passes a screenshot comparison and a review on the phone.
+4. **M3 Rendering.** Footnote sheets, embed cards, an image viewer, tables, expandable boxes, and a render-time budget for long posts; maths left out (see The small things). *Gate:* checks over all 443 exported posts in CI and a review on the phone.
 5. **M4 Rules.** Filtered section with reasons, the three rule kinds, thumbs-down, suggested rules. *Gate:* after a week of normal use, recurring noise (open threads, paywall teasers) no longer reaches Home.
 6. **M5 Release.** Share-to-subscribe, search, settings, setup guide, F-Droid submission.
 7. **M6 Optional.** Chef's Choice scoring, backup and restore of the app's state, a FreshRSS backend.
