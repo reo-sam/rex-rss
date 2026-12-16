@@ -1,9 +1,11 @@
 package io.github.reosam.rex.ui
 
-/** The reader's body fonts: two bundled with the app, so they look the same on every phone, and the phone's own two. */
+/** The reader's body fonts: three bundled with the app, so they look the same on every phone, and the phone's own two. */
 enum class ReaderFont(val key: String, val label: String, val css: String, val serif: Boolean) {
     Literata("literata", "Literata", "Literata, Georgia, \"Noto Serif\", serif", true),
     SourceSans("source-sans", "Source Sans 3", "\"Source Sans 3\", system-ui, Roboto, sans-serif", false),
+    /** For low vision and tired eyes: every easily confused letter (I l 1, O 0) is drawn distinct. */
+    Atkinson("atkinson", "Atkinson Hyperlegible", "\"Atkinson Hyperlegible Next\", system-ui, Roboto, sans-serif", false),
     PhoneSerif("phone-serif", "Phone serif", "Georgia, \"Noto Serif\", serif", true),
     PhoneSans("phone-sans", "Phone sans", "system-ui, Roboto, \"Noto Sans\", sans-serif", false);
 

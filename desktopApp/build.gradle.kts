@@ -32,7 +32,29 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Rex"
-            packageVersion = "1.0.0"
+            // CI's run number as the third part, so each installer upgrades the one before it.
+            // Windows Installer allows at most 65535 there.
+            packageVersion = "1.0.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
+            description = "A calm feed reader for Miniflux"
+            vendor = "Rex RSS"
+            // From suggestRuntimeModules, plus elliptic-curve TLS for https servers
+            modules("java.instrument", "java.management", "java.net.http", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
+
+            windows {
+                // Unsigned. Installs for the current user only, so no administrator prompt.
+                perUserInstall = true
+                dirChooser = false
+                menu = true
+                menuGroup = "Rex"
+                shortcut = true
+                // Never change this: it is how Windows knows a new .msi replaces the installed Rex.
+                upgradeUuid = "0cc3c6e4-de5e-4f7b-b06c-c8c69575f9c7"
+            }
+            linux {
+                packageName = "rex"
+                shortcut = true
+                menuGroup = "Network;News"
+            }
         }
     }
 }

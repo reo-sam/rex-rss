@@ -32,6 +32,8 @@ val BUNDLED_FONTS = listOf(
         "Copyright 2017 The Literata Project Authors", "fonts/Literata-OFL.txt"),
     BundledFont("Source Sans 3", "Reader font",
         "Copyright 2010-2020 Adobe, with Reserved Font Name 'Source'", "fonts/SourceSans3-OFL.txt"),
+    BundledFont("Atkinson Hyperlegible Next", "Reader font",
+        "Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors", "fonts/AtkinsonHyperlegibleNext-OFL.txt"),
     BundledFont("Source Code Pro", "Code blocks in the reader",
         "Copyright 2010, 2012 Adobe Systems Incorporated, with Reserved Font Name 'Source'", "fonts/SourceCodePro-OFL.txt"),
 )

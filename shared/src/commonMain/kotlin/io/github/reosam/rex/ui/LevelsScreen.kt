@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -132,7 +134,7 @@ fun LevelsScreen(rex: RexApp, onOpenBlog: (Long) -> Unit, modifier: Modifier = M
             for (level in Level.entries) {
                 Column(
                     Modifier.fillMaxWidth()
-                        .onGloballyPositioned { bandBounds[level] = it.boundsInRoot() }
+                        .onGloballyPositioned { bandBounds[level] = it.unclippedBounds() }
                         .background(if (dropBand == level) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                         .testTag("band-${level.name}"),
                 ) {
@@ -154,7 +156,7 @@ fun LevelsScreen(rex: RexApp, onOpenBlog: (Long) -> Unit, modifier: Modifier = M
                             onOpenBlog = onOpenBlog,
                             onPick = { rex.repo.setLevel(blog.feedId, it) },
                             modifier = Modifier
-                                .onGloballyPositioned { rowBounds[blog.feedId] = it.boundsInRoot(); rowCoords[blog.feedId] = it }
+                                .onGloballyPositioned { rowBounds[blog.feedId] = it.unclippedBounds(); rowCoords[blog.feedId] = it }
                                 .pointerInput(blog.feedId, blog.level) {
                                     fun rootY(local: androidx.compose.ui.geometry.Offset) =
                                         rowCoords[blog.feedId]?.localToRoot(local)?.y ?: 0f
@@ -270,3 +272,10 @@ fun LevelMenu(current: Level, open: Boolean, onDismiss: () -> Unit, onPick: (Lev
         }
     }
 }
+
+/**
+ * Where a band or row really is, in root coordinates, even when it is scrolled out of view.
+ * `boundsInRoot()` clips to what is visible, so a band below the screen reads as an empty rectangle at
+ * the top, and every drop landed in Quiet once the list was longer than the screen.
+ */
+private fun LayoutCoordinates.unclippedBounds(): Rect = Rect(positionInRoot(), size.toSize())

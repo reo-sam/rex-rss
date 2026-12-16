@@ -7,6 +7,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -103,6 +104,30 @@ class LevelsUiTest {
         drag("levelRow-4", (quiet.top.value + 20) * density.density)
         assertEquals(Level.Quiet, rex.repo.level(4))
         assertTrue(rex.repo.levels().single { it.feedId == 4L }.byHand)
+    }
+
+    /**
+     * The owner's case: 41 blogs, so the lower bands are scrolled out of view when a blog near the top is
+     * dragged up to Front. It landed in Quiet, because off-screen bands were measured clipped.
+     */
+    @Test
+    fun withALongListADragToFrontLandsInFront() = runComposeUiTest {
+        val rex = testApp(FakeFeedSource().apply {
+            for (id in 1L..41L) {
+                addFeed(id, "Blog $id")
+                addEntry(id * 10, id, published = now - id * hour)
+            }
+        }, now = { now }).also { runBlocking { it.signIn("http://100.64.0.1", GOOD_KEY); it.sync() } }
+        openLevels(rex)
+        val screenBottom = onRoot().getBoundsInRoot().bottom.value * density.density
+        val quietTop = onNodeWithTag("band-Quiet").fetchSemanticsNode().positionInRoot.y
+        assertTrue(quietTop > screenBottom, "precondition: the Quiet band is below the screen")
+        val front = onNodeWithTag("band-Front").getBoundsInRoot()
+        drag("levelRow-2", (front.top + front.bottom).value / 2 * density.density)
+        assertEquals(Level.Front, rex.repo.level(2))
+        drag("levelRow-3", (front.top + front.bottom).value / 2 * density.density)
+        assertEquals(Level.Front, rex.repo.level(3))
+        assertEquals(0, rex.repo.levels().count { it.level == Level.Quiet })
     }
 
     @Test
