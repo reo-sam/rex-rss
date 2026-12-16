@@ -52,6 +52,7 @@ class RealPostsTest {
             val after = Jsoup.parseBodyFragment(out.body, p.url)
             checkFootnotes(p, before, after, out, problems, ::count)
             checkEmbeds(p, before, after, problems, ::count)
+            checkImages(p, after, problems, ::count)
         }
         println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
@@ -154,6 +155,30 @@ class RealPostsTest {
         val media = after.select("audio, video")
         count("audio and video elements", media.size)
         if (media.any { it.hasAttr("autoplay") || !it.hasAttr("controls") }) problems += "post ${p.id}: media that autoplays or has no controls"
+    }
+
+    /** Step 3: every image with a web address is wrapped for the viewer or sits inside a link. */
+    private fun checkImages(p: Post, after: Document, problems: MutableList<String>, count: (String, Int) -> Unit) {
+        var unlinked = 0
+        for (img in after.select("img")) {
+            if (img.parents().any { it.hasClass("rex-embed") }) continue // a card's thumbnail
+            count("images", 1)
+            val src = img.attr("src").trim()
+            val link = img.parents().firstOrNull { it.tagName() == "a" }
+            when {
+                link == null && (src.isEmpty() || src.startsWith("data:")) && img.attr("srcset").isBlank() ->
+                    count("images with no web address, left alone", 1)
+                link == null -> unlinked++
+                link.hasClass("rex-image") -> count("images wrapped for the viewer", 1)
+                link.attr("href").startsWith(IMAGE_SCHEME) -> count("images in links to an image file, opening the viewer", 1)
+                else -> count("images in links to a page, left as links", 1)
+            }
+        }
+        for (a in after.select("a[href^=$IMAGE_SCHEME]")) {
+            val url = decodeRexPart(a.attr("href").removePrefix(IMAGE_SCHEME))
+            if (!url.startsWith("http://") && !url.startsWith("https://")) problems += "post ${p.id}: a viewer link without a web address"
+        }
+        if (unlinked > 0) problems += "post ${p.id}: $unlinked images neither wrapped nor in a link"
     }
 
     private fun fragmentOf(href: String, page: String): String? {

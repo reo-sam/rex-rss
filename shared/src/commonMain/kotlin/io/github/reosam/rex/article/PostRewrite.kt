@@ -18,6 +18,9 @@ const val NOTE_SCHEME = "rex-note:"
 /** Links to another place in the same post (contents lists, "see above"), followed by a Back chip. */
 const val JUMP_SCHEME = "rex-jump:"
 
+/** An image to look at full screen: `rex-image:` and the encoded address of its largest version. */
+const val IMAGE_SCHEME = "rex-image:"
+
 /**
  * Rewrites a post's HTML for the reader, once per post. Never throws: on any error the post is shown as
  * it came, without footnote sheets.

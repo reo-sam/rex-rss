@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.article.IMAGE_SCHEME
 import io.github.reosam.rex.article.JUMP_SCHEME
 import io.github.reosam.rex.article.NOTE_SCHEME
 import io.github.reosam.rex.article.PostNote
@@ -66,6 +67,8 @@ class PostBodyState(
     val onScroll: (dy: Int, atEnd: Boolean) -> Unit = { _, _ -> },
     /** A footnote reference was tapped: the note's id, a key of [RewrittenPost.notes]. */
     val openNote: (String) -> Unit = {},
+    /** An image was tapped: the address of its largest version, to show full screen. */
+    val openImage: (String) -> Unit = {},
 ) {
     /** A place in the post to jump to (an element's id), asked for from outside the post: a link in a note. */
     var pendingJump by mutableStateOf<String?>(null)
@@ -79,6 +82,7 @@ fun routeReaderLink(url: String, state: PostBodyState, jump: (String) -> Unit) {
     when {
         url.startsWith(NOTE_SCHEME) -> state.openNote(decodeRexPart(url.removePrefix(NOTE_SCHEME)))
         url.startsWith(JUMP_SCHEME) -> jump(decodeRexPart(url.removePrefix(JUMP_SCHEME)))
+        url.startsWith(IMAGE_SCHEME) -> state.openImage(decodeRexPart(url.removePrefix(IMAGE_SCHEME)))
         else -> state.openLink(url)
     }
 }
@@ -163,12 +167,13 @@ fun ReaderScreen(
     }
     LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
 
-    // Footnotes, links within the post (and in later steps embeds and images) rewritten once per version
+    // Footnotes, links within the post, embeds and images rewritten once per version
     val rewritten = remember(entryId, showingFull, fullContent) {
         rewritePost(if (showingFull) fullContent.orEmpty() else post.content, post.url)
     }
     val notes by rememberUpdatedState(rewritten.notes)
     var openNote by remember(entryId) { mutableStateOf<Pair<String, PostNote>?>(null) }
+    var viewImage by remember(entryId) { mutableStateOf<String?>(null) }
     val html = remember(entryId, palette, text, rewritten) {
         readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text)
     }
@@ -190,6 +195,7 @@ fun ReaderScreen(
                 }
             },
             openNote = { id -> notes[id]?.let { openNote = id to it } },
+            openImage = { url -> viewImage = url },
         )
     }
     Box(modifier.fillMaxSize()) {
@@ -253,6 +259,9 @@ fun ReaderScreen(
                 },
                 onDismiss = { openNote = null },
             )
+        }
+        viewImage?.let { url ->
+            ImageViewer(url = url, baseUrl = post.url.ifBlank { "about:blank" }, onDismiss = { viewImage = null })
         }
         if (showTextOptions) {
             val theme by rex.theme.collectAsState()

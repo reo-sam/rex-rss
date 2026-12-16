@@ -23,6 +23,7 @@ internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPos
     val page = SamePage(baseUrl)
     val notes = Footnotes(doc, page).find()
     rewriteLinks(doc.body(), doc, page, notes.keys)
+    imagesToViewer(doc.body())
     embedsToCards(doc.body())
     return RewrittenPost(doc.body().html(), notes)
 }
@@ -91,6 +92,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
         return boxes.mapValues { (_, v) ->
             val (label, box) = v
             rewriteLinks(box, doc, page, boxes.keys)
+            imagesToViewer(box)
             PostNote(label, box.html().trim())
         }
     }
@@ -302,4 +304,133 @@ internal fun startSeconds(value: String?): Int? {
     val (h, min, sec) = m.destructured
     val total = (h.toIntOrNull() ?: 0) * 3600 + (min.toIntOrNull() ?: 0) * 60 + (sec.toIntOrNull() ?: 0)
     return total.takeIf { it > 0 }
+}
+
+// --- Images ---------------------------------------------------------------------------------------
+
+private val IMAGE_FILE = Regex("(?i)\\.(png|jpe?g|gif|webp|avif|svg|bmp|heic|heif|jxl)$")
+
+/**
+ * Each image opens a full-screen viewer: an image on its own is wrapped in a `rex-image:` link to its
+ * largest version, and a link around an image that goes to an image file is pointed at the viewer too.
+ * A link around an image that goes to a page is left alone.
+ */
+private fun imagesToViewer(root: Element) {
+    for (img in root.select("img")) {
+        val sources = imageSources(img)
+        if (sources.isEmpty()) continue // no address, or an inline data: picture
+        val link = img.parents().firstOrNull { it.tagName() == "a" }
+        if (link != null) {
+            val href = link.absUrl("href").ifEmpty { link.attr("href") }
+            if (href.startsWith("http", ignoreCase = true) && (href in sources || isImageFile(href))) {
+                link.attr("href", IMAGE_SCHEME + encodeRexPart(href))
+                link.removeAttr("target")
+            }
+            continue
+        }
+        // A picture's sources belong to it: the link goes around the whole picture
+        val picture = img.parent()?.takeIf { it.tagName() == "picture" }
+        val target = picture ?: img
+        val a = Element("a").attr("href", IMAGE_SCHEME + encodeRexPart(largestSource(img, picture) ?: sources.first()))
+            .addClass("rex-image")
+        target.before(a)
+        a.appendChild(target)
+    }
+}
+
+/** Every web address the image may show: its src and the candidates of its own and its picture's srcset. */
+private fun imageSources(img: Element): Set<String> {
+    val out = LinkedHashSet<String>()
+    fun add(url: String) {
+        val abs = absolute(img, url)
+        if (abs.startsWith("http://", true) || abs.startsWith("https://", true)) out += abs
+    }
+    img.attr("src").takeIf { it.isNotBlank() }?.let(::add)
+    srcsetCandidates(img.attr("srcset")).forEach { add(it.url) }
+    img.parent()?.takeIf { it.tagName() == "picture" }?.select("source[srcset]")?.forEach { s ->
+        srcsetCandidates(s.attr("srcset")).forEach { add(it.url) }
+    }
+    return out
+}
+
+private fun absolute(context: Element, url: String): String {
+    val base = context.baseUri()
+    return try {
+        if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+    } catch (e: Exception) {
+        url.trim()
+    }
+}
+
+private fun isImageFile(url: String): Boolean =
+    IMAGE_FILE.containsMatchIn(url.substringBefore('#').substringBefore('?'))
+
+/** The widest candidate in the image's (or its picture's) srcset, by width or else by density. */
+private fun largestSource(img: Element, picture: Element?): String? {
+    val all = srcsetCandidates(img.attr("srcset")) +
+        (picture?.select("source[srcset]")?.flatMap { srcsetCandidates(it.attr("srcset")) } ?: emptyList())
+    val usable = all.filter {
+        val abs = absolute(img, it.url)
+        abs.startsWith("http://", true) || abs.startsWith("https://", true)
+    }
+    val best = usable.filter { it.width != null }.maxByOrNull { it.width!! }
+        ?: usable.maxByOrNull { it.density ?: 1.0 }
+        ?: return img.attr("src").takeIf { it.isNotBlank() }?.let { absolute(img, it) }
+    return absolute(img, best.url)
+}
+
+internal data class SrcsetCandidate(val url: String, val width: Int? = null, val density: Double? = null)
+
+/**
+ * A srcset attribute's candidates, parsed as the HTML standard says: a URL, then descriptors up to a
+ * comma that is outside parentheses. A URL may itself hold commas; trailing commas end it.
+ */
+internal fun srcsetCandidates(srcset: String): List<SrcsetCandidate> {
+    val out = mutableListOf<SrcsetCandidate>()
+    val s = srcset
+    var i = 0
+    fun isSpace(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C'
+    while (i < s.length) {
+        while (i < s.length && (isSpace(s[i]) || s[i] == ',')) i++
+        if (i >= s.length) break
+        val start = i
+        while (i < s.length && !isSpace(s[i])) i++
+        var url = s.substring(start, i)
+        val descriptors = mutableListOf<String>()
+        if (url.endsWith(',')) {
+            url = url.trimEnd(',')
+        } else {
+            // Descriptors: tokens up to a comma outside parentheses
+            val token = StringBuilder()
+            var inParens = false
+            while (i < s.length) {
+                val c = s[i]
+                when {
+                    inParens -> { token.append(c); if (c == ')') inParens = false }
+                    c == '(' -> { token.append(c); inParens = true }
+                    c == ',' -> { i++; break }
+                    isSpace(c) -> { if (token.isNotEmpty()) { descriptors += token.toString(); token.clear() } }
+                    else -> token.append(c)
+                }
+                i++
+            }
+            if (token.isNotEmpty()) descriptors += token.toString()
+        }
+        if (url.isEmpty()) continue
+        var width: Int? = null
+        var density: Double? = null
+        var bad = false
+        for (d in descriptors) {
+            val num = d.dropLast(1)
+            when (d.lastOrNull()) {
+                'w' -> if (width == null && density == null) width = num.toIntOrNull()?.takeIf { it > 0 } else bad = true
+                'x' -> if (width == null && density == null) density = num.toDoubleOrNull()?.takeIf { it > 0 } else bad = true
+                'h' -> {} // a future descriptor; ignored
+                else -> bad = true
+            }
+            if ((d.lastOrNull() == 'w' && width == null) || (d.lastOrNull() == 'x' && density == null)) bad = true
+        }
+        if (!bad) out += SrcsetCandidate(url, width, density)
+    }
+    return out
 }

@@ -77,6 +77,7 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     h1, h2, h3, h4 { line-height: 1.3; }
     a { color: ${c.link}; }
     img, video, svg, picture, iframe, embed, object { max-width: 100% !important; height: auto; }
+    a.rex-image { text-decoration: none; -webkit-tap-highlight-color: transparent; }
     iframe { aspect-ratio: 16 / 9; width: 100%; border: 0; }
     video, audio { display: block; width: 100%; margin: 1.2em 0; }
     a.rex-embed { display: block; margin: 1.2em 0; border: 1px solid ${c.rule}; border-radius: 10px; overflow: hidden;

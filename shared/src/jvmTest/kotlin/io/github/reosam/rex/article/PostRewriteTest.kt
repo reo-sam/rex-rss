@@ -180,6 +180,60 @@ class PostRewriteTest {
         }
     }
 
+    private fun viewerOf(a: org.jsoup.nodes.Element?): String? =
+        a?.attr("href")?.takeIf { it.startsWith(IMAGE_SCHEME) }?.let { decodeRexPart(it.removePrefix(IMAGE_SCHEME)) }
+
+    @Test
+    fun imagesOnTheirOwnAreWrappedForTheViewer() {
+        val html = """<p><img src="/img/a.png" alt="A"></p><p><img src="data:image/png;base64,AAAA"></p><p><img alt="no source"></p>"""
+        val doc = Jsoup.parseBodyFragment(rewritePost(html, base).body)
+        val imgs = doc.select("img")
+        assertEquals("https://blog.example/img/a.png", viewerOf(imgs[0].parent()))
+        assertEquals("/img/a.png", imgs[0].attr("src"), "the image itself is left as it came")
+        assertEquals("p", imgs[1].parent()!!.tagName(), "an inline data: picture has nothing to open")
+        assertEquals("p", imgs[2].parent()!!.tagName())
+    }
+
+    @Test
+    fun theViewerGetsTheLargestCandidate() {
+        val html = """<img src="https://cdn.example/s.jpg" srcset="https://cdn.example/m.jpg 800w, https://cdn.example/l.jpg 1600w, https://cdn.example/xs.jpg 320w">""" +
+            """<img src="https://cdn.example/d1.jpg" srcset="https://cdn.example/d2.jpg 2x, https://cdn.example/d3.jpg 3x">""" +
+            """<picture><source srcset="https://cdn.example/p.avif 2000w" type="image/avif"><img src="https://cdn.example/p.jpg" srcset="https://cdn.example/p-1000.jpg 1000w"></picture>"""
+        val doc = Jsoup.parseBodyFragment(rewritePost(html, base).body)
+        val imgs = doc.select("img")
+        assertEquals("https://cdn.example/l.jpg", viewerOf(imgs[0].parent()))
+        assertEquals("https://cdn.example/d3.jpg", viewerOf(imgs[1].parent()))
+        val picture = doc.selectFirst("picture")!!
+        assertEquals("https://cdn.example/p.avif", viewerOf(picture.parent()), "the link goes around the whole picture")
+        assertEquals("picture", imgs[2].parent()!!.tagName())
+    }
+
+    @Test
+    fun imagesInLinksOpenTheViewerOnlyWhenTheLinkIsToAnImage() {
+        val html = """<a href="https://cdn.example/big.jpg"><img src="https://cdn.example/small.jpg"></a>""" +
+            """<a href="https://cdn.example/photo"><img src="https://cdn.example/photo"></a>""" +
+            """<a href="https://cdn.example/full.webp?w=2000"><img src="https://cdn.example/thumb.webp"></a>""" +
+            """<a href="https://elsewhere.example/a-page" target="_blank"><img src="https://cdn.example/x.png"></a>"""
+        val doc = Jsoup.parseBodyFragment(rewritePost(html, base).body)
+        val links = doc.select("body > a")
+        assertEquals(4, links.size, "no link is wrapped twice")
+        assertEquals("https://cdn.example/big.jpg", viewerOf(links[0]))
+        assertEquals("https://cdn.example/photo", viewerOf(links[1]), "a link to the image's own address")
+        assertEquals("https://cdn.example/full.webp?w=2000", viewerOf(links[2]))
+        assertEquals("https://elsewhere.example/a-page", links[3].attr("href"), "a link to a page opens as links do")
+    }
+
+    @Test
+    fun srcsetIsParsedAsTheStandardSays() {
+        assertEquals(
+            listOf(SrcsetCandidate("a.jpg", width = 100), SrcsetCandidate("b,c.jpg", width = 200), SrcsetCandidate("d.jpg")),
+            srcsetCandidates(" a.jpg 100w,\n b,c.jpg 200w , d.jpg"),
+        )
+        assertEquals(listOf(SrcsetCandidate("x.jpg"), SrcsetCandidate("y.jpg", density = 1.5)), srcsetCandidates("x.jpg,, y.jpg 1.5x"))
+        assertEquals(emptyList(), srcsetCandidates("bad.jpg 100w 2x, worse.jpg -3w"), "invalid candidates are dropped")
+        assertEquals(emptyList(), srcsetCandidates(""))
+    }
+
     @Test
     fun rexAddressesRoundTrip() {
         for (s in listOf("fn:1", "footnote-1", "a b/c?d#e", "naïve-ü", "emoji-😀")) {

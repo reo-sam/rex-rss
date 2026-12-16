@@ -52,6 +52,21 @@ class ReaderTest {
     }
 
     @Test
+    fun imagesOpenTheViewerWhichShowsOnlyTheImage() {
+        val images = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        val state = PostBodyState(post, null, {}, { opened += it }, openImage = { images += it })
+        routeReaderLink("rex-image:" + io.github.reosam.rex.article.encodeRexPart("https://cdn.example/a b.png?w=2"), state) {}
+        assertEquals(listOf("https://cdn.example/a b.png?w=2"), images)
+        assertTrue(opened.isEmpty())
+        val html = imageViewerHtml("https://cdn.example/x.png?a=1&b=\"2\"")
+        assertTrue(html.contains("""<img src="https://cdn.example/x.png?a=1&amp;b=&quot;2&quot;""""))
+        assertTrue(html.contains("""<a href="rex-close:">"""))
+        assertTrue(html.contains("background:#000"))
+        assertFalse(html.contains("<script"))
+    }
+
+    @Test
     fun theNoteSheetUsesTheReadersStylesheetAndShowsTheNumber() {
         val html = noteHtml(io.github.reosam.rex.article.PostNote("3", "<p>The note.</p>"), DarkReaderColors,
             TextOptions(size = 4))
