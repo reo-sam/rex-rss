@@ -390,6 +390,50 @@ SELECT value FROM KeyValue WHERE key = ?;
 putValue:
 INSERT OR REPLACE INTO KeyValue(key, value) VALUES (?, ?);
 
+-- Settings file (export and import). Blogs are matched by feed address, posts by their link within a blog,
+-- so a file still applies after the Miniflux server is rebuilt and its numbers change.
+
+exportLevels:
+SELECT Feed.feedUrl, Feed.title, FeedLevel.level, FeedLevel.byHand, FeedLevel.frontOrder
+FROM FeedLevel JOIN Feed ON Feed.id = FeedLevel.feedId
+WHERE Feed.removed = 0
+ORDER BY Feed.id;
+
+exportAlwaysFull:
+SELECT Feed.feedUrl FROM FeedSetting JOIN Feed ON Feed.id = FeedSetting.feedId
+WHERE FeedSetting.alwaysFull = 1 AND Feed.removed = 0
+ORDER BY Feed.id;
+
+exportDecidedSuggestions:
+SELECT Feed.feedUrl, LevelSuggestion.fromLevel, LevelSuggestion.toLevel, LevelSuggestion.createdAt,
+       LevelSuggestion.state, LevelSuggestion.decidedAt
+FROM LevelSuggestion JOIN Feed ON Feed.id = LevelSuggestion.feedId
+WHERE LevelSuggestion.state != 0
+ORDER BY LevelSuggestion.id;
+
+exportOpens:
+SELECT Feed.feedUrl, Entry.url, ReadEvent.opened, ReadEvent.furthest, ReadEvent.timeSpent
+FROM ReadEvent JOIN Feed ON Feed.id = ReadEvent.feedId JOIN Entry ON Entry.id = ReadEvent.entryId
+ORDER BY ReadEvent.id;
+
+subscribedFeedUrls:
+SELECT id, feedUrl FROM Feed WHERE removed = 0;
+
+entryIdByUrl:
+SELECT id FROM Entry WHERE feedId = ? AND url = ? ORDER BY id LIMIT 1;
+
+readEventExists:
+SELECT COUNT(*) FROM ReadEvent WHERE entryId = ? AND opened = ?;
+
+importReadEvent:
+INSERT INTO ReadEvent(entryId, feedId, opened, furthest, timeSpent) VALUES (?, ?, ?, ?, ?);
+
+suggestionExists:
+SELECT COUNT(*) FROM LevelSuggestion WHERE feedId = ? AND createdAt = ?;
+
+importSuggestion:
+INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
+
 -- Sign out
 
 clearCategories:

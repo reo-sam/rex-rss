@@ -50,4 +50,10 @@ class RecordingPlatform : RexPlatform {
     override fun onSignedIn() { signedIn++ }
     override fun onSignedOut() { signedOut++ }
     override fun pushStatusSoon() { pushes++ }
+    val savedFiles = mutableListOf<Pair<String, String>>()
+    /** What the next "open a file" returns; null as if the person cancelled. */
+    var fileToOpen: String? = null
+    override val canUseFiles: Boolean get() = true
+    override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
+    override fun openFile(done: (String?) -> Unit) = done(fileToOpen)
 }

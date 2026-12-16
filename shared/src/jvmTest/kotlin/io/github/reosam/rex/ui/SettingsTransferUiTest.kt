@@ -1,0 +1,49 @@
+package io.github.reosam.rex.ui
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.v2.runComposeUiTest
+import io.github.reosam.rex.App
+import io.github.reosam.rex.GOOD_KEY
+import io.github.reosam.rex.RecordingPlatform
+import io.github.reosam.rex.testApp
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class SettingsTransferUiTest {
+    @Test
+    fun settingsAreExportedAndImportedFromTheSettingsScreen() = runComposeUiTest {
+        val rex = testApp()
+        runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY) }
+        val platform = RecordingPlatform()
+        setContent { App(rex, platform) }
+        onNodeWithTag("settings").performClick()
+
+        onNodeWithTag("exportSettings").performScrollTo().performClick()
+        val (name, text) = platform.savedFiles.single()
+        assertTrue(Regex("rex-settings-\\d{4}-\\d{2}-\\d{2}\\.json").matches(name), name)
+        assertFalse(GOOD_KEY in text, "the key never leaves the device")
+        onNodeWithTag("transferMessage").assertTextContains("Settings exported.")
+
+        // A file of the right kind asks first, then applies
+        rex.setTheme(ThemeChoice.Dark)
+        platform.fileToOpen = text.replace("\"theme\": \"system\"", "\"theme\": \"sepia\"")
+        onNodeWithTag("importSettings").performScrollTo().performClick()
+        onNodeWithTag("importSummary").assertTextContains("Text, theme and posts per blog are replaced", substring = true)
+        onNodeWithTag("confirmImport").performClick()
+        assertEquals(ThemeChoice.Sepia, rex.theme.value)
+        onNodeWithTag("transferMessage").assertTextContains("Imported settings for", substring = true)
+
+        // Anything else is refused with a reason
+        platform.fileToOpen = "{\"hello\": 1}"
+        onNodeWithTag("importSettings").performScrollTo().performClick()
+        onNodeWithTag("transferMessage").assertTextContains("This isn't a Rex settings file.")
+    }
+}
