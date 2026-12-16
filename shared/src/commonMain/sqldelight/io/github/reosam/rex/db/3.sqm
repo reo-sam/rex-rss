@@ -1,0 +1,42 @@
+-- Version 3 to 4 (M2 step 1): subscription levels, the posts Rex has opened, and level suggestions.
+-- Every blog starts at Shelf: a blog with no FeedLevel row is at Shelf.
+
+CREATE TABLE FeedLevel (
+    feedId INTEGER NOT NULL PRIMARY KEY,
+    level INTEGER NOT NULL DEFAULT 1,
+    byHand INTEGER NOT NULL DEFAULT 0,
+    frontOrder INTEGER NOT NULL DEFAULT 0,
+    changedAt INTEGER NOT NULL
+);
+
+CREATE TABLE LevelChange (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    fromLevel INTEGER NOT NULL,
+    toLevel INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    automatic INTEGER NOT NULL
+);
+
+CREATE TABLE ReadEvent (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    entryId INTEGER NOT NULL,
+    feedId INTEGER NOT NULL,
+    opened INTEGER NOT NULL,
+    furthest REAL NOT NULL DEFAULT 0,
+    timeSpent INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ReadEvent_feed_entry ON ReadEvent(feedId, entryId);
+
+CREATE TABLE LevelSuggestion (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    fromLevel INTEGER NOT NULL,
+    toLevel INTEGER NOT NULL,
+    createdAt INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    decidedAt INTEGER
+);
+
+CREATE INDEX LevelSuggestion_feed ON LevelSuggestion(feedId, createdAt);

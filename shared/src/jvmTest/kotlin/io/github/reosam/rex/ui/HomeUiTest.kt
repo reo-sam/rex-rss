@@ -36,13 +36,16 @@ class HomeUiTest {
         waitUntil { onAllNodesWithTag("blog-2").fetchSemanticsNodes().isNotEmpty() }
         val order = rex.repo.home(2).map { it.title }
         assertEquals(listOf("Busy blog", "Quiet blog", "Silent blog"), order)
+        // A blog with no posts sits in the collapsed Older section
+        onNodeWithTag("blog-3").assertDoesNotExist()
+        onNodeWithTag("olderSection").performClick()
+        onNodeWithTag("older-3").assertTextContains("no posts")
         // A busy blog still takes one card with two posts
         onNodeWithTag("post-20").assertExists()
         onNodeWithTag("post-21").assertExists()
         onNodeWithTag("post-22").assertDoesNotExist()
         onNodeWithTag("post-20").assertTextContains("3h")
         onNodeWithTag("post-10").assertTextContains("2w")
-        onNodeWithText("No posts yet").assertExists()
         // The blog's name carries no age of its own; the age sits beside each post only
         onAllNodesWithText("3h").assertCountEquals(1)
         onAllNodesWithText("2w").assertCountEquals(1)

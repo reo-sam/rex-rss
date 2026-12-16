@@ -25,8 +25,13 @@ import io.github.reosam.rex.data.ReaderOrigin
 import androidx.compose.material3.MaterialTheme
 import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
+import io.github.reosam.rex.ui.DigestScreen
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
+import io.github.reosam.rex.ui.LevelsScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
 import io.github.reosam.rex.ui.ReaderScreen
 import io.github.reosam.rex.ui.RexPlatform
@@ -40,7 +45,9 @@ const val APP_NAME = "Rex"
 
 sealed interface Screen {
     data object Home : Screen
+    data object Digest : Screen
     data object Settings : Screen
+    data object Levels : Screen
     data object ChangeServer : Screen
     data class Blog(val feedId: Long) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
@@ -115,7 +122,10 @@ fun App(rex: RexApp, platform: RexPlatform) {
                                 Text("Aa", style = MaterialTheme.typography.titleMedium)
                             }
                         }
-                        if (screen == Screen.Home) {
+                        if (screen == Screen.Home || screen == Screen.Digest) {
+                            TextButton(onClick = { go(Screen.Levels) }, modifier = Modifier.testTag("levels")) {
+                                Text("Levels")
+                            }
                             TextButton(onClick = { go(Screen.Settings) }, modifier = Modifier.testTag("settings")) {
                                 Text("Settings")
                             }
@@ -126,15 +136,34 @@ fun App(rex: RexApp, platform: RexPlatform) {
         ) { padding ->
             val inner = Modifier.padding(padding)
             when (screen) {
-                Screen.Home -> HomeScreen(
-                    rex = rex,
-                    postsPerBlog = postsPerBlog,
-                    refreshing = status.running,
-                    onRefresh = { syncNow() },
-                    onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
-                    onOpenBlog = { go(Screen.Blog(it)) },
-                    modifier = inner,
-                )
+                Screen.Home, Screen.Digest -> Column(inner.fillMaxSize()) {
+                    // Home and Digest are the two tabs at the bottom of the stack
+                    val tab = if (screen == Screen.Home) 0 else 1
+                    PrimaryTabRow(selectedTabIndex = tab) {
+                        Tab(selected = tab == 0, onClick = { replaceTop(Screen.Home) },
+                            text = { Text("Home") }, modifier = Modifier.testTag("tabHome"))
+                        Tab(selected = tab == 1, onClick = { replaceTop(Screen.Digest) },
+                            text = { Text("Digest") }, modifier = Modifier.testTag("tabDigest"))
+                    }
+                    if (screen == Screen.Home) {
+                        HomeScreen(
+                            rex = rex,
+                            postsPerBlog = postsPerBlog,
+                            refreshing = status.running,
+                            onRefresh = { syncNow() },
+                            onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
+                            onOpenBlog = { go(Screen.Blog(it)) },
+                        )
+                    } else {
+                        DigestScreen(
+                            rex = rex,
+                            refreshing = status.running,
+                            onRefresh = { syncNow() },
+                            onOpenPost = { id, week -> go(Screen.Reader(id, ReaderOrigin.Digest(week))) },
+                            onOpenBlog = { go(Screen.Blog(it)) },
+                        )
+                    }
+                }
                 Screen.Settings -> SettingsScreen(
                     serverUrl = rex.serverUrl.orEmpty(),
                     username = rex.username.orEmpty(),
@@ -150,6 +179,11 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         rex.signOut()
                         stack.clear(); stack.add(Screen.Home)
                     },
+                    modifier = inner,
+                )
+                Screen.Levels -> LevelsScreen(
+                    rex = rex,
+                    onOpenBlog = { go(Screen.Blog(it)) },
                     modifier = inner,
                 )
                 Screen.ChangeServer -> SignInScreen(
@@ -186,8 +220,9 @@ fun App(rex: RexApp, platform: RexPlatform) {
 }
 
 private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
-    Screen.Home -> APP_NAME
+    Screen.Home, Screen.Digest -> APP_NAME
     Screen.Settings -> "Settings"
+    Screen.Levels -> "Levels"
     Screen.ChangeServer -> "Server"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()

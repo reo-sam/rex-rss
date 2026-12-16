@@ -30,7 +30,7 @@ class RexApp(
     val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
-    val repo = RexRepository(db, now)
+    val repo = RexRepository(db, now = now)
     private val engine = SyncEngine(db, now)
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()

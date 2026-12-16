@@ -8,14 +8,15 @@ import kotlin.time.measureTimedValue
 /**
  * The spec's speed gate: Home must build from the local database in under 300 ms with 300 blogs and
  * 30,000 posts. Measures the first, cold call (query plus building the list) and the slowest of the
- * next five.
+ * next five. The second test runs the same with levels set: Front blogs pinned, Digest and Quiet blogs off
+ * Home, dormant Shelf blogs in the Older section.
  */
 class HomePerformanceTest {
-    @Test
-    fun homeWith300BlogsAnd30000PostsUnder300ms() {
+    private val now = 1_800_000_000_000L
+
+    private fun bigDatabase(): io.github.reosam.rex.db.RexDatabase {
         val db = jvmDatabase(null)
         val q = db.rexQueries
-        val now = 1_800_000_000_000L
         db.transaction {
             for (f in 1L..300L) {
                 // 20 blogs have no posts at all
@@ -35,7 +36,12 @@ class HomePerformanceTest {
             q.refreshLastPublished()
         }
         assertEquals(30_000L, q.entryCount().executeAsOne())
-        val repo = RexRepository(db) { now }
+        return db
+    }
+
+    @Test
+    fun homeWith300BlogsAnd30000PostsUnder300ms() {
+        val repo = RexRepository(bigDatabase()) { now }
 
         val (first, cold) = measureTimedValue { repo.home(3) }
         val warm = (1..5).maxOf { measureTimedValue { repo.home(2) }.duration }
@@ -45,7 +51,36 @@ class HomePerformanceTest {
         assertTrue(first.take(280).all { it.posts.size == 3 })
         assertTrue(first.takeLast(20).all { it.posts.isEmpty() && it.lastPublished == null })
         assertTrue(first.zipWithNext().take(279).all { (a, b) -> a.lastPublished!! >= b.lastPublished!! })
+        assertTrue(first.all { it.section != HomeSection.Front })
         assertTrue(cold.inWholeMilliseconds < 300, "first Home build took $cold")
         assertTrue(warm.inWholeMilliseconds < 300, "Home build took $warm")
+    }
+
+    @Test
+    fun homeWithLevelsStaysUnder300ms() {
+        val repo = RexRepository(bigDatabase()) { now }
+        // 12 Front (a few prolific), 40 Digest, 20 Quiet, the rest Shelf
+        for (f in 1L..300L) when {
+            f % 25 == 0L -> repo.setLevel(f, Level.Front)
+            f % 7 == 0L -> repo.setLevel(f, Level.Digest)
+            f % 13 == 0L && f < 270 -> repo.setLevel(f, Level.Quiet)
+        }
+        repo.moveInFront(300, 0)
+
+        val (first, cold) = measureTimedValue { repo.home(3) }
+        val warm = (1..5).maxOf { measureTimedValue { repo.home(2) }.duration }
+        println("Home with levels, 300 blogs and 30,000 posts: first call $cold, slowest of next five $warm")
+
+        val levels = repo.levels().associate { it.feedId to it.level }
+        val front = first.takeWhile { it.section == HomeSection.Front }
+        assertEquals(12, front.size)
+        assertEquals(300L, front.first().feedId, "Front keeps the dragged order")
+        assertTrue(first.none { levels[it.feedId] == Level.Digest || levels[it.feedId] == Level.Quiet })
+        val older = first.filter { it.section == HomeSection.Older }
+        assertTrue(older.isNotEmpty() && older.all { it.lastPublished == null || now - it.lastPublished!! >= OLDER_AFTER_MS })
+        assertEquals(first.dropWhile { it.section != HomeSection.Older }, older, "Older sits at the bottom")
+        assertTrue(first.filter { it.section == HomeSection.Recent }.all { now - it.lastPublished!! < OLDER_AFTER_MS })
+        assertTrue(cold.inWholeMilliseconds < 300, "first Home build with levels took $cold")
+        assertTrue(warm.inWholeMilliseconds < 300, "Home build with levels took $warm")
     }
 }

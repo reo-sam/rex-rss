@@ -83,6 +83,53 @@ CREATE TABLE StarOutbox (
     lastError TEXT
 );
 
+-- The blog's subscription level, set in Rex and never sent to Miniflux (kept apart from Feed, which
+-- every sync rewrites). 0 Front, 1 Shelf, 2 Digest, 3 Quiet. No row means Shelf. `byHand` is set when the
+-- owner chose the level; such a blog is never suggested a move. `frontOrder` is the dragged order of Front.
+CREATE TABLE FeedLevel (
+    feedId INTEGER NOT NULL PRIMARY KEY,
+    level INTEGER NOT NULL DEFAULT 1,
+    byHand INTEGER NOT NULL DEFAULT 0,
+    frontOrder INTEGER NOT NULL DEFAULT 0,
+    changedAt INTEGER NOT NULL
+);
+
+-- Every level change, by hand or from an accepted suggestion
+CREATE TABLE LevelChange (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    fromLevel INTEGER NOT NULL,
+    toLevel INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    automatic INTEGER NOT NULL
+);
+
+-- Each time Rex opened a post. Miniflux's read status is no guide to what was read: "mark all as read"
+-- sets it too. `furthest` is the furthest scroll fraction reached; `timeSpent` is in milliseconds.
+CREATE TABLE ReadEvent (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    entryId INTEGER NOT NULL,
+    feedId INTEGER NOT NULL,
+    opened INTEGER NOT NULL,
+    furthest REAL NOT NULL DEFAULT 0,
+    timeSpent INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX ReadEvent_feed_entry ON ReadEvent(feedId, entryId);
+
+-- Level suggestions shown on the Levels screen. state: 0 waiting, 1 accepted, 2 dismissed, 3 undone.
+CREATE TABLE LevelSuggestion (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    fromLevel INTEGER NOT NULL,
+    toLevel INTEGER NOT NULL,
+    createdAt INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    decidedAt INTEGER
+);
+
+CREATE INDEX LevelSuggestion_feed ON LevelSuggestion(feedId, createdAt);
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -149,12 +196,7 @@ SELECT COUNT(*) FROM Entry WHERE starred = 1;
 countServerGone:
 SELECT COUNT(*) FROM Entry WHERE serverGone = 1;
 
--- Home: blogs newest first, then the latest :postsPerBlog posts of each, read straight from the index.
-homeFeeds:
-SELECT id, title, siteUrl, lastPublished FROM Feed
-WHERE removed = 0
-ORDER BY lastPublished IS NULL, lastPublished DESC, title COLLATE NOCASE;
-
+-- Home: the latest :postsPerBlog posts of one blog, read straight from the index.
 -- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
 latestPosts:
 SELECT id, title, published, read FROM Entry
@@ -240,6 +282,106 @@ DELETE FROM StarOutbox WHERE entryId = ? AND queuedAt = ?;
 starOutboxFailed:
 UPDATE StarOutbox SET attempts = attempts + 1, lastError = ? WHERE entryId = ?;
 
+-- Levels
+
+levelFor:
+SELECT level, byHand FROM FeedLevel WHERE feedId = ?;
+
+allLevels:
+SELECT feedId, level, byHand, frontOrder FROM FeedLevel;
+
+setLevel:
+INSERT OR REPLACE INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (?, ?, ?, ?, ?);
+
+setFrontOrder:
+UPDATE FeedLevel SET frontOrder = ? WHERE feedId = ?;
+
+maxFrontOrder:
+SELECT MAX(frontOrder) AS maxOrder FROM FeedLevel WHERE level = 0;
+
+logLevelChange:
+INSERT INTO LevelChange(feedId, fromLevel, toLevel, at, automatic) VALUES (?, ?, ?, ?, ?);
+
+levelChangesFor:
+SELECT * FROM LevelChange WHERE feedId = ? ORDER BY id;
+
+-- Every blog with its level (Shelf when it has none), for Home and the Levels screen
+feedsWithLevels:
+SELECT Feed.id, Feed.title, Feed.siteUrl, Feed.lastPublished,
+       COALESCE(FeedLevel.level, 1) AS level, COALESCE(FeedLevel.frontOrder, 0) AS frontOrder,
+       COALESCE(FeedLevel.byHand, 0) AS byHand
+FROM Feed LEFT JOIN FeedLevel ON FeedLevel.feedId = Feed.id
+WHERE Feed.removed = 0
+ORDER BY Feed.lastPublished IS NULL, Feed.lastPublished DESC, Feed.title COLLATE NOCASE;
+
+-- A Front blog's posts not yet read and newer than :since, which stay at the top of its card
+unreadSince:
+SELECT id, title, published, read FROM Entry
+WHERE feedId = :feedId AND read = 0 AND published >= :since
+ORDER BY published DESC, id DESC
+LIMIT :max;
+
+-- Digest: posts of Digest blogs published in [:from, :to), newest first
+digestEntries:
+SELECT Entry.id, Entry.feedId, Feed.title AS feedTitle, Entry.title, Entry.published, Entry.read
+FROM FeedLevel
+JOIN Feed ON Feed.id = FeedLevel.feedId
+JOIN Entry ON Entry.feedId = FeedLevel.feedId
+WHERE FeedLevel.level = 2 AND Feed.removed = 0 AND Entry.published >= :from AND Entry.published < :to
+ORDER BY Entry.published DESC, Entry.id DESC;
+
+-- Posts Rex opened
+
+recordOpen:
+INSERT INTO ReadEvent(entryId, feedId, opened) VALUES (?, ?, ?);
+
+lastInsertedId:
+SELECT last_insert_rowid();
+
+updateReadEvent:
+UPDATE ReadEvent SET furthest = MAX(furthest, :furthest), timeSpent = :timeSpent WHERE id = :id;
+
+readEventsFor:
+SELECT * FROM ReadEvent WHERE entryId = ? ORDER BY opened;
+
+-- For suggestions: per blog, the posts published in [:from, :to) and how many of them Rex opened
+openedShare:
+SELECT Entry.feedId, COUNT(*) AS posts,
+       SUM(CASE WHEN EXISTS (SELECT 1 FROM ReadEvent WHERE ReadEvent.feedId = Entry.feedId AND ReadEvent.entryId = Entry.id) THEN 1 ELSE 0 END) AS opened
+FROM Entry
+WHERE Entry.published >= :from AND Entry.published < :to
+GROUP BY Entry.feedId;
+
+-- Suggestions
+
+insertSuggestion:
+INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state) VALUES (?, ?, ?, ?, 0);
+
+suggestionsFor:
+SELECT * FROM LevelSuggestion WHERE feedId = ? ORDER BY createdAt DESC;
+
+suggestionById:
+SELECT * FROM LevelSuggestion WHERE id = ?;
+
+waitingSuggestions:
+SELECT LevelSuggestion.*, Feed.title FROM LevelSuggestion JOIN Feed ON Feed.id = LevelSuggestion.feedId
+WHERE state = 0 AND Feed.removed = 0
+ORDER BY createdAt, LevelSuggestion.id;
+
+acceptedSince:
+SELECT LevelSuggestion.*, Feed.title FROM LevelSuggestion JOIN Feed ON Feed.id = LevelSuggestion.feedId
+WHERE state = 1 AND decidedAt >= ?
+ORDER BY decidedAt DESC, LevelSuggestion.id DESC;
+
+decideSuggestion:
+UPDATE LevelSuggestion SET state = ?, decidedAt = ? WHERE id = ?;
+
+dropWaitingSuggestion:
+DELETE FROM LevelSuggestion WHERE id = ? AND state = 0;
+
+dropWaitingSuggestionsFor:
+DELETE FROM LevelSuggestion WHERE feedId = ? AND state = 0;
+
 -- Settings and sync bookkeeping
 
 getValue:
@@ -270,3 +412,11 @@ clearStarOutbox:
 DELETE FROM StarOutbox;
 clearValues:
 DELETE FROM KeyValue;
+clearLevels:
+DELETE FROM FeedLevel;
+clearLevelChanges:
+DELETE FROM LevelChange;
+clearReadEvents:
+DELETE FROM ReadEvent;
+clearSuggestions:
+DELETE FROM LevelSuggestion;
