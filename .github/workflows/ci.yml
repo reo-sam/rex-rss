@@ -3,10 +3,20 @@ name: CI
 on:
   push:
   pull_request:
+  # Actions → CI → Run workflow. Giving a version tag (v0.1.0) publishes a release once every job passes.
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag, such as v0.1.0. Leave empty for an ordinary run."
+        required: false
+        default: ""
 
 permissions:
   contents: read
+
+env:
+  # The release being made, from Run workflow's input or a pushed v* tag; empty for an ordinary run
+  REX_RELEASE: ${{ github.event.inputs.release || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -41,7 +51,7 @@ jobs:
       # A release tag (v0.1.0) names the version 0.1.0; any other build is 0.1.0-dev.<run>
       - name: Version name
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "REX_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          if [[ -n "$REX_RELEASE" ]]; then echo "REX_VERSION_NAME=${REX_RELEASE#v}" >> "$GITHUB_ENV"
           else echo "REX_VERSION_NAME=0.1.0-dev.${{ github.run_number }}" >> "$GITHUB_ENV"; fi
 
       - name: Unit tests, Android debug APK, desktop app
@@ -51,7 +61,7 @@ jobs:
 
       # Releases ship a release build: not debuggable, no "Crash now". Same key, so it installs over test builds.
       - name: Android release APK
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.REX_RELEASE != ''
         env:
           REX_VERSION_CODE: ${{ github.run_number }}
         run: |
@@ -63,7 +73,7 @@ jobs:
           grep -qi "SHA-256 digest: dd34c73db3445537b56a1c855384661a47f07be2dbff243588ed90be057c53fb" release-certs.txt
 
       - name: Upload Android release APK
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.REX_RELEASE != ''
         uses: actions/upload-artifact@v5
         with:
           name: rex-android-release-apk
@@ -197,7 +207,7 @@ jobs:
   # On a version tag: a GitHub release with the APK, the .msi and the .deb, once every job has passed
   release:
     name: Publish the release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event.inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
     needs: [build, windows, test-server]
     runs-on: ubuntu-latest
     permissions:
@@ -211,6 +221,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            artifacts/rex-android-release-apk/*.apk artifacts/rex-windows-msi/*.msi artifacts/rex-linux-deb/*.deb \
-            --title "Rex ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          files="artifacts/rex-android-release-apk/*.apk artifacts/rex-windows-msi/*.msi artifacts/rex-linux-deb/*.deb"
+          if gh release view "$REX_RELEASE" >/dev/null 2>&1; then
+            # Made by hand on GitHub first: add the files and notes to it
+            gh release upload "$REX_RELEASE" $files --clobber
+            gh release edit "$REX_RELEASE" --notes-file "docs/releases/$REX_RELEASE.md"
+          else
+            # Creates the tag too, on the commit this run built
+            gh release create "$REX_RELEASE" $files --target "$GITHUB_SHA" \
+              --title "Rex ${REX_RELEASE#v}" --notes-file "docs/releases/$REX_RELEASE.md"
+          fi
