@@ -31,6 +31,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -149,7 +150,10 @@ fun ReaderScreen(
         )
     }
     Box(modifier.fillMaxSize()) {
-        PostBody(state, html, dark, Modifier.fillMaxSize())
+        // A new post (Next) or the other version (full article) gets a new reader view. Without the key,
+        // AndroidView keeps showing the first WebView after PostBody has created and loaded a new one,
+        // and that first WebView has been destroyed, so it stops scrolling.
+        key(state) { PostBody(state, html, dark, Modifier.fillMaxSize()) }
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("fullArticleLoading"))
         }
