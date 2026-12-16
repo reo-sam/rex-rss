@@ -179,3 +179,5 @@ Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Hom
 ## For testers and volunteers
 
 When something looks wrong, a useful report says what you did, what you expected and what happened, ideally with a screenshot. If Rex crashed, share the crash report from Settings. The design and the reasons behind it are in docs/SPEC.md in the repository, and each stage of work is described in docs/tasks/.
+
+Debug builds show, under the last line of a post, how long it took to open at your saved place ("Rendered in 320 ms"). It counts from the moment you open the post until the screen shows the place where you left off, or the top for a new post. Rex aims for half a second for a long post with many images. Release builds don't show it.

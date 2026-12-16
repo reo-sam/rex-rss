@@ -2,6 +2,7 @@ package io.github.reosam.rex.ui
 
 import android.annotation.SuppressLint
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -52,7 +53,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val saver = remember(state) { PositionSaver(state.savePosition) { SystemClock.elapsedRealtime() } }
-    val restorer = remember(state) { Restorer(state.initialFraction) }
+    val restorer = remember(state) { Restorer(state.initialFraction) { view -> drawnThen(view) { shown(state) } } }
     val backgroundArgb = background.toArgb()
     val fonts = remember(context) { fontLoader(context) }
     val baseUrl = state.post.url.ifBlank { "about:blank" }
@@ -88,6 +89,8 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     restorer.start(view)
+                    // No saved place: the post is shown once its first screen is drawn
+                    if (!restorer.active) drawnThen(view) { shown(state) }
                     // A short post ends on the first screen: the bar stays up
                     view.post { if (view.atEnd()) state.onScroll(0, true) }
                 }
@@ -221,12 +224,29 @@ private fun WebView.atEnd(): Boolean = scrollY + height >= contentPixels() - (8 
 
 private fun WebView.currentFraction(): Double = ReadingPosition.fraction(scrollY, contentPixels(), height)
 
+/** Records the render time and logs it (an id and a number), for timing on an emulator or a phone. */
+private fun shown(state: PostBodyState) {
+    if (state.renderMs != null) return
+    state.shown()
+    Log.i("RexRender", "post ${state.post.id} shown at its place in ${state.renderMs} ms")
+}
+
+/**
+ * Calls [then] once the WebView has drawn what it holds now. A visual-state callback needs no script: it
+ * comes when the frame with the current content reaches the screen.
+ */
+private fun drawnThen(view: WebView, then: () -> Unit) {
+    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+        override fun onComplete(requestId: Long) = then()
+    })
+}
+
 /**
  * Scrolls back to the saved place once the page has laid out. Images load late and push text down,
  * so it keeps re-aiming until the page height has held still for a moment, or until the reader touches
  * the screen.
  */
-private class Restorer(private var fraction: Double?) {
+private class Restorer(private var fraction: Double?, private val onPlaced: (WebView) -> Unit = {}) {
     var active = (fraction ?: 0.0) > 0.0
         private set
 
@@ -257,6 +277,7 @@ private class Restorer(private var fraction: Double?) {
     }
 
     private var target: WebView? = null
+    private var placed = false
     private val tick: Runnable = object : Runnable {
         override fun run() {
             val view = target ?: return
@@ -264,6 +285,11 @@ private class Restorer(private var fraction: Double?) {
             val height = view.contentPixels()
             val y = ReadingPosition.scrollYFor(fraction ?: 0.0, height, view.height)
             if (abs(view.scrollY - y) > 1) view.scrollTo(0, y)
+            // The first time the saved place is on screen, with the page laid out below it
+            if (!placed && height > view.height && abs(view.scrollY - y) <= 1) {
+                placed = true
+                onPlaced(view)
+            }
             stableChecks = if (height == lastHeight && height > view.height) stableChecks + 1 else 0
             lastHeight = height
             elapsed += STEP_MS

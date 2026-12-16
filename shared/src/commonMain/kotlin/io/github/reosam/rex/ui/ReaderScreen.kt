@@ -55,6 +55,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.data.ReaderPost
 import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Everything the platform's post view needs. */
 class PostBodyState(
@@ -69,7 +71,18 @@ class PostBodyState(
     val openNote: (String) -> Unit = {},
     /** An image was tapped: the address of its largest version, to show full screen. */
     val openImage: (String) -> Unit = {},
+    /** When the reader started on this post, before the rewriting; the render time counts from here. */
+    val startedAt: TimeMark = TimeSource.Monotonic.markNow(),
 ) {
+    /** How long the post took to show at its saved place, in milliseconds; null until it has. */
+    var renderMs by mutableStateOf<Long?>(null)
+        private set
+
+    /** The post is on screen at its saved place (or its top): records the render time, once. */
+    fun shown() {
+        if (renderMs == null) renderMs = startedAt.elapsedNow().inWholeMilliseconds
+    }
+
     /** A place in the post to jump to (an element's id), asked for from outside the post: a link in a note. */
     var pendingJump by mutableStateOf<String?>(null)
 }
@@ -167,6 +180,9 @@ fun ReaderScreen(
     }
     LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
 
+    // The render time (debug builds) counts from here, before the rewriting
+    val openedAt = remember(entryId, showingFull) { TimeSource.Monotonic.markNow() }
+    var atEnd by remember(entryId) { mutableStateOf(false) }
     // Footnotes, links within the post, embeds and images rewritten once per version
     val rewritten = remember(entryId, showingFull, fullContent) {
         rewritePost(if (showingFull) fullContent.orEmpty() else post.content, post.url)
@@ -187,15 +203,17 @@ fun ReaderScreen(
                 visit.save(rex)
             },
             openLink = platform::openUrl,
-            onScroll = { dy, atEnd ->
+            onScroll = { dy, end ->
+                atEnd = end
                 when {
-                    atEnd -> barVisible = true
+                    end -> barVisible = true
                     dy > BAR_SCROLL_SLOP -> barVisible = false
                     dy < -BAR_SCROLL_SLOP -> barVisible = true
                 }
             },
             openNote = { id -> notes[id]?.let { openNote = id to it } },
             openImage = { url -> viewImage = url },
+            startedAt = openedAt,
         )
     }
     Box(modifier.fillMaxSize()) {
@@ -211,6 +229,16 @@ fun ReaderScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             FullArticleError(failed)
+            // Debug builds: how long this post took to show at its saved place, under its last line
+            val renderMs = state.renderMs
+            if (platform.isDebugBuild && atEnd && renderMs != null) {
+                Text(
+                    "Rendered in $renderMs ms",
+                    color = palette.scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("renderTime"),
+                )
+            }
             AnimatedVisibility(
                 visible = barVisible && !showTextOptions,
                 enter = slideInVertically { it * 2 },

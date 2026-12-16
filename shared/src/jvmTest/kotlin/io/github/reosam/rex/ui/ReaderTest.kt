@@ -59,6 +59,18 @@ class ReaderTest {
     }
 
     @Test
+    fun theRenderTimeIsTakenOnceFromWhenTheReaderStarted() {
+        val clock = kotlin.time.TestTimeSource()
+        val state = PostBodyState(post, null, {}, {}, startedAt = clock.markNow())
+        assertEquals(null, state.renderMs)
+        clock += kotlin.time.Duration.parse("420ms")
+        state.shown()
+        clock += kotlin.time.Duration.parse("1s")
+        state.shown() // later redraws don't count
+        assertEquals(420L, state.renderMs)
+    }
+
+    @Test
     fun footnoteReferencesOpenTheSheetAndOtherLinksGoWhereTheyPoint() {
         val opened = mutableListOf<String>()
         val notes = mutableListOf<String>()
