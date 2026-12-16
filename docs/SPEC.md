@@ -1,6 +1,6 @@
 # Rex RSS: specification
 
-Copied from the living proposal on 15 Dec 2026 (https://claude.ai/artifact/9BKDfaS33sikUiU2V59f56). Where the two differ, the owner decides which is current.
+Copied from the living proposal on 16 Dec 2026 (https://claude.ai/artifact/9BKDfaS33sikUiU2V59f56). Where the two differ, the owner decides which is current.
 
 ## Summary
 
@@ -75,7 +75,7 @@ Shows every post from that blog, newest first. Filtered posts sit in a collapsed
 
 ### Reader
 
-Opens at the place the user left off. Renders the full content from Miniflux, with a one-tap fetch of the original page for truncated feeds. Ends with a quiet thumbs-down and a link to the blog's page.
+Opens at the place the user left off. Renders the full content from Miniflux, with a one-tap fetch of the original page for truncated feeds. The fetch goes through Miniflux first; when the server is refused, as Bloomberg refuses it, Rex extracts the article on the phone instead and shows whatever the site gives a visitor (for Matt Levine, the lead photo and the opening paragraphs). When that is still shorter than a full article, the text ends with a plain line, "Continues on the site", that opens the post in the browser. Ends with a quiet thumbs-down and a link to the blog's page.
 
 ### Everything view
 
@@ -106,6 +106,35 @@ Each of these has a test the milestone must pass.
 | Speed | Home and blog pages read from the local database; syncing runs in the background | Home appears in under 300 ms on a mid-range phone with 300 blogs |
 
 The reader is a WebView with the app's own stylesheet and a small script, because native views cannot render tables, maths and footnotes faithfully. Everything else is Compose.
+
+## Listening
+
+Rex reads posts aloud with the phone's own text-to-speech engine, the one Librera and similar readers use. It is planned as its own milestone after M4 and is free, not a paid tier.
+
+- **Speech:** Android's built-in text-to-speech service, with whichever engine and voice the user has installed (Google, Samsung, RHVoice and others). No cloud voices and no cost per word.
+- **Text:** taken from the version on screen (feed or full article), paragraph by paragraph. Headings, lists and image captions are spoken; tables, code and maths are skipped with a short spoken note; footnotes are skipped unless chosen.
+- **Playback:** a registered Media3 media session and library service, so it continues with the screen off and works from the lock screen, the notification, headset buttons and Android Auto. Each sentence is synthesised to audio ahead of time and queued as one item in a standard player, so pause, speed, and back or forward by sentence or paragraph behave like any podcast app. The sentence being spoken is highlighted in colour in the reader, and the reading position follows it. If an engine cannot synthesise to audio, Rex falls back to speaking live, with the same highlighting. Android Auto shows only the Listen queue and recent posts, as titles; it lists apps installed from Play, so an F-Droid or GitHub install needs Android Auto's developer setting for unknown sources.
+- **Queue:** "Listen next" adds a post to a queue that plays on, so a run of long posts works like a podcast playlist.
+
+It will not win over podcast listeners. System voices are clearly synthetic, and people who listen to podcasts mostly want people talking. Its audience is readers like the owner, who already listen to text and want it in the same place they read.
+
+## Appearance
+
+Themes and fonts apply to the whole app and the reader alike, chosen from the reader's `Aa` sheet and from Settings.
+
+| Theme | Background | Why |
+| --- | --- | --- |
+| Follow system (default) | Light or Dark, with the phone | No choice needed |
+| Light | Off-white | Daytime |
+| Dark | Dark grey | Night, any screen |
+| Black | Pure black | OLED screens: saves battery, no glow at night |
+| Sepia | Warm paper | Long reading in daylight |
+| Gruvbox Light | Gruvbox cream | Owner's request |
+| Gruvbox Dark | Gruvbox charcoal | Owner's request |
+
+Monokai is left out. It is a code-editor theme, with saturated pink and green meant to tell syntax apart; in running prose those colours fall on links and headings and pull the eye away from the text. Sepia takes its place.
+
+**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (serif, designed for long reading on screens), Source Sans 3 (sans) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as a fourth and fifth choice. The variable versions add well under 1 MB to the app.
 
 ## What real feeds show
 
@@ -170,8 +199,8 @@ For agent work, each milestone starts from a short task file: goal, screens touc
 | Agent-written code becomes hard to maintain | Small milestones, task files, tests at each gate, human review of every merge |
 | App state lives only on one phone | Export and import in M6; Miniflux has no field for it |
 
-- [ ] Check that no app on Play, F-Droid or GitHub already uses the name Rex RSS
-- [ ] How to fund it: free on F-Droid, paid or donation-supported on Play
+- [x] Check that no app on Play, F-Droid or GitHub already uses the name Rex RSS
+- [ ] Donation link (GitHub Sponsors or Liberapay) for the About screen; Rex is free everywhere, with every feature
 - [ ] Should Digest be weekly or follow its own schedule per blog
 
 ## Sources
