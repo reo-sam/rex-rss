@@ -89,10 +89,12 @@ class TextOptionsTest {
         onNodeWithTag("post-5").performClick()
         onNodeWithTag("textOptionsButton").performClick()
         waitUntil { onAllNodesWithTag("font-phone-sans").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag("font-phone-sans").performScrollTo().performClick()
-        onNodeWithTag("spacing-Loose").performScrollTo().performClick()
-        onNodeWithTag("textSize").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
-        onNodeWithTag("theme-sepia").performScrollTo().performClick()
+        // Pressed through their semantics rather than by screen position: the sheet opens half-way, and
+        // with five fonts the lower controls sit below its visible part in the test window
+        onNodeWithTag("font-phone-sans").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithTag("spacing-Loose").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithTag("textSize").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        onNodeWithTag("theme-sepia").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         val chosen = TextOptions(size = 4, font = ReaderFont.PhoneSans, spacing = 2)
         assertEquals(chosen, rex.repo.textOptions)
