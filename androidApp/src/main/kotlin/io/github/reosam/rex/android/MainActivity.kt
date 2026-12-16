@@ -7,12 +7,36 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import io.github.reosam.rex.App
 import io.github.reosam.rex.ui.RexPlatform
 
 class MainActivity : ComponentActivity() {
+    // Saving and opening settings files through Android's own file picker, which reaches Drive,
+    // OneDrive or Dropbox when their apps are installed. Registered here, before the activity starts.
+    private var saveText: String? = null
+    private var saveDone: ((Boolean) -> Unit)? = null
+    private var openDone: ((String?) -> Unit)? = null
+
+    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = saveText
+        val ok = uri != null && text != null && runCatching {
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+        }.isSuccess
+        saveDone?.invoke(ok)
+        saveText = null; saveDone = null
+    }
+
+    private val openFileResult = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val text = uri?.let { u ->
+            runCatching { contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+        }
+        openDone?.invoke(text)
+        openDone = null
+    }
+
     private val platform = object : RexPlatform {
         override fun openUrl(url: String) {
             try {
@@ -55,6 +79,19 @@ class MainActivity : ComponentActivity() {
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
         override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)
+
+        override val canUseFiles: Boolean get() = true
+
+        override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) {
+            saveText = text; saveDone = done
+            createFile.launch(fileName)
+        }
+
+        override fun openFile(done: (String?) -> Unit) {
+            openDone = done
+            // Some file apps label JSON as plain text or as unknown, so all three are offered
+            openFileResult.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }
     }
 
     override fun onStart() {

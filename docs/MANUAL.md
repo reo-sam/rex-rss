@@ -115,10 +115,34 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Posts per blog on Home:** two or three.
 - **Theme:** as in the Aa panel.
 - **Sync:** when Rex last synced, and Sync now.
+- **Move or back up:** export your settings to a file, or import one. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the licences of the fonts and code Rex includes.
 - **Sign out:** Rex forgets the server and key and deletes its copy of your posts and reading positions. Nothing changes on the server.
+
+## Moving to another device, and backups
+
+Miniflux keeps your subscriptions, posts, and read and starred status, so every device you sign in on has those already. What Miniflux doesn't keep is what you set in Rex. Settings → Move or back up saves that to a file:
+
+- each blog's level, whether you set it by hand, and the order of Front
+- each blog's "Always load full article"
+- theme, font, text size, line spacing and posts per blog
+- Rex's suggestions you accepted, dismissed or undid, so a dismissed one stays quiet on the new device
+- the posts you opened in Rex, and since when Rex has recorded them, so suggestions don't start their 30-day wait again
+
+The file never holds your API key: each device signs in with a key of its own, which you can revoke alone if a device is lost. Nothing in the file is sent to Miniflux. Reading positions aren't included; they'd be out of date by the time you import them.
+
+**Export** asks where to save the file, named for the day, such as rex-settings-2026-12-16.json. On Android the choice includes Drive, OneDrive or Dropbox if their apps are installed. Rex has no cloud service of its own; the file is yours to move however you like, and an old one is a backup.
+
+**Import** on the other device after signing in and the first sync. Rex reads the file, tells you what it will change, and asks before changing anything:
+
+- Blogs are found by their feed address, so a file still applies if you rebuild your Miniflux server.
+- Each blog in the file that is subscribed here takes the file's level and choices. Blogs not in the file keep theirs; blogs in the file that aren't subscribed here are skipped.
+- Theme, text settings and posts per blog are replaced.
+- Suggestion history and opened posts are added to what's already on the device, never doubled.
+
+Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import.
 
 ## Crash reports
 
@@ -128,11 +152,11 @@ Nothing is ever sent automatically. Under Settings → Crash reports you can rea
 
 ## Privacy
 
-Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the phone; they aren't sent to Miniflux or anywhere else.
+Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself.
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser; a reader on the desktop is planned. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser, so the reader's Full article button isn't shown there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
 ## For testers and volunteers
 

@@ -188,6 +188,7 @@ fun ReaderScreen(
                     fullArticle = showingFull,
                     fullArticleEnabled = !loading && (fullContent != null || post.url.isNotBlank()),
                     canShare = post.url.isNotBlank(),
+                    showFullArticle = platform.showsPostsInApp,
                     onToggleRead = {
                         read = !read
                         rex.repo.setRead(entryId, read)
@@ -277,6 +278,7 @@ fun ReaderBar(
     onFullArticle: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
+    showFullArticle: Boolean = true,
 ) {
     Surface(
         modifier = modifier.testTag("readerBar"),
@@ -292,7 +294,7 @@ fun ReaderBar(
             BarIcon(if (starred) RexIcons.Star else RexIcons.StarOutline,
                 if (starred) "Unstar" else "Star", "starToggle", onClick = onToggleStar)
             BarIcon(RexIcons.Next, "Next post", "nextPost", enabled = hasNext, onClick = onNext)
-            BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
+            if (showFullArticle) BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
                 if (fullArticle) "Show feed version" else "Load full article", "fullArticle",
                 enabled = fullArticleEnabled, onClick = onFullArticle)
             BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)

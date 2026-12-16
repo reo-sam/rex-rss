@@ -1,5 +1,9 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.SettingsTransfer
+import io.github.reosam.rex.data.ImportPreview
+import io.github.reosam.rex.data.ImportResult
+import io.github.reosam.rex.data.localDate
 import io.github.reosam.rex.article.loadFullArticle
 import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.NoCrashReports
@@ -42,6 +46,7 @@ class RexApp(
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)
+    private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -61,6 +66,25 @@ class RexApp(
     private fun isSignedInNow() = repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null
 
     val serverUrl: String? get() = repo.value(KEY_SERVER_URL)
+
+    /** This device's settings as a JSON file: no API key, nothing that Miniflux already keeps. */
+    fun exportSettings(): String = transfer.export(serverUrl.orEmpty())
+
+    /** A name for the exported file, such as rex-settings-2026-12-16.json, by the phone's date. */
+    fun settingsFileName(): String {
+        val (y, m, d) = localDate(now(), null)
+        return SettingsTransfer.fileName("$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}")
+    }
+
+    /** Reads a settings file without changing anything; throws [SettingsFileException] if it isn't one. */
+    fun previewSettings(text: String): ImportPreview = transfer.preview(text)
+
+    /** Applies a previewed settings file. */
+    fun importSettings(preview: ImportPreview): ImportResult {
+        val result = transfer.apply(preview)
+        _theme.value = repo.theme
+        return result
+    }
     val username: String? get() = repo.value(KEY_USERNAME)
 
     fun source(): FeedSource? {

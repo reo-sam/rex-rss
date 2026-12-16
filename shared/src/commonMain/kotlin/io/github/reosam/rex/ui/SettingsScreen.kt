@@ -46,6 +46,8 @@ fun SettingsScreen(
     onTheme: (ThemeChoice) -> Unit = {},
     onAbout: () -> Unit = {},
     onHelp: () -> Unit = {},
+    /** Export and import of settings, where the platform can save and open files. */
+    transfer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -103,6 +105,10 @@ fun SettingsScreen(
             }
         }
         HorizontalDivider()
+        transfer?.let {
+            it()
+            HorizontalDivider()
+        }
         Section("Help") {
             Text("What every screen and option does, and why Rex works the way it does.",
                 style = MaterialTheme.typography.bodySmall)
