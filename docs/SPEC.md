@@ -134,7 +134,7 @@ Themes and fonts apply to the whole app and the reader alike, chosen from the re
 
 Monokai is left out. It is a code-editor theme, with saturated pink and green meant to tell syntax apart; in running prose those colours fall on links and headings and pull the eye away from the text. Sepia takes its place.
 
-**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (serif, designed for long reading on screens), Source Sans 3 (sans) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as a fourth and fifth choice. The variable versions add well under 1 MB to the app.
+**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (serif, designed for long reading on screens), Source Sans 3 (sans) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as a fourth and fifth choice. With real italics, they add about 3 MB to the app.
 
 ## What real feeds show
 
