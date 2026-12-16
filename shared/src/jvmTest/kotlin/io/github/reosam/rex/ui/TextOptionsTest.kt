@@ -51,9 +51,10 @@ class TextOptionsTest {
     fun bundledFontsAreServedFromTheAssetHostAndCodeUsesSourceCodePro() {
         val html = readerHtml(post.copy(content = "<pre><code>x = 1</code></pre>"), LightReaderColors, "",
             TextOptions(font = ReaderFont.SourceSans))
-        listOf("Literata.ttf", "Literata-Italic.ttf", "SourceSans3.ttf", "SourceSans3-Italic.ttf", "SourceCodePro.ttf").forEach {
-            assertTrue(html.contains("url(\"https://appassets.androidplatform.net/assets/fonts/$it\")"), it)
+        BUNDLED_FONT_FILES.forEach {
+            assertTrue(html.contains("url(\"https://appassets.androidplatform.net/assets/fonts/$it\") format(\"woff2\")"), it)
         }
+        assertTrue(html.contains("font-family: \"Atkinson Hyperlegible Next\""))
         assertTrue(html.contains("font: 18px/1.6 \"Source Sans 3\""))
         assertTrue(html.contains("pre, code, kbd, samp, tt { font-family: \"Source Code Pro\""))
         assertTrue(!html.contains("file://"))
@@ -62,9 +63,14 @@ class TextOptionsTest {
     @Test
     fun everyBundledFontAndLicenceIsInTheAppAssets() {
         val fonts = java.io.File("../androidApp/src/main/assets/fonts")
-        listOf("Literata.ttf", "Literata-Italic.ttf", "SourceSans3.ttf", "SourceSans3-Italic.ttf", "SourceCodePro.ttf").forEach {
-            assertTrue(fonts.resolve(it).length() > 100_000, it)
-        }
+        BUNDLED_FONT_FILES.forEach { assertTrue(fonts.resolve(it).length() > 5_000, it) }
+        // Literata and Source Sans carry Greek, so Greek letters in a statistics post match the text
+        listOf("literata-greek-wght-normal.woff2", "literata-greek-wght-italic.woff2", "source-sans-3-greek-wght-normal.woff2")
+            .forEach { assertTrue(it in BUNDLED_FONT_FILES, it) }
+        // Compressed and cut to the scripts Rex needs: well under 1 MB in all
+        val total = fonts.listFiles { f -> f.name.endsWith(".woff2") }!!.sumOf { it.length() }
+        assertTrue(total < 1_000_000, "bundled fonts total $total bytes")
+        assertTrue(fonts.listFiles { f -> f.name.endsWith(".ttf") }!!.isEmpty(), "no uncompressed .ttf left")
         BUNDLED_FONTS.forEach { font ->
             val licence = java.io.File("../androidApp/src/main/assets", font.licenceFile)
             assertTrue(licence.readText().contains("SIL OPEN FONT LICENSE Version 1.1"), font.licenceFile)

@@ -21,17 +21,44 @@ val DarkReaderColors: ReaderColors get() = DarkPalette.reader
  */
 const val FONT_BASE_URL = "https://appassets.androidplatform.net/assets/fonts/"
 
-/** The bundled variable fonts: Literata and Source Sans 3 with their italics, and Source Code Pro. */
-private val fontFaces = listOf(
-    Triple("Literata", "Literata.ttf", "normal"),
-    Triple("Literata", "Literata-Italic.ttf", "italic"),
-    Triple("Source Sans 3", "SourceSans3.ttf", "normal"),
-    Triple("Source Sans 3", "SourceSans3-Italic.ttf", "italic"),
-    Triple("Source Code Pro", "SourceCodePro.ttf", "normal"),
-).joinToString("\n") { (family, file, style) ->
-    "@font-face { font-family: \"$family\"; src: url(\"$FONT_BASE_URL$file\") format(\"truetype\"); " +
-        "font-weight: 200 900; font-style: $style; font-display: swap; }"
+/** One file of a bundled font: a script's worth of glyphs (Latin, Latin Extended or Greek) in one style. */
+private data class FontFace(val family: String, val file: String, val style: String, val unicodeRange: String)
+
+/**
+ * The bundled fonts, from the Fontsource packages (SIL OFL 1.1): compressed WOFF2 with only the weight
+ * axis, cut to Latin, Latin Extended and, where the font has it, Greek. The browser loads a file only when
+ * a post uses its characters; anything else, maths operators and other scripts included, falls back to
+ * the phone's fonts character by character. Regenerate with `tools/fonts/pick_fonts.py`.
+ */
+private val FONT_FACES = listOf(
+    FontFace("Literata", "literata-greek-wght-normal.woff2", "normal", "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF"),
+    FontFace("Literata", "literata-latin-ext-wght-normal.woff2", "normal", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Literata", "literata-latin-wght-normal.woff2", "normal", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Literata", "literata-greek-wght-italic.woff2", "italic", "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF"),
+    FontFace("Literata", "literata-latin-ext-wght-italic.woff2", "italic", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Literata", "literata-latin-wght-italic.woff2", "italic", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Source Sans 3", "source-sans-3-greek-wght-normal.woff2", "normal", "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF"),
+    FontFace("Source Sans 3", "source-sans-3-latin-ext-wght-normal.woff2", "normal", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Source Sans 3", "source-sans-3-latin-wght-normal.woff2", "normal", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Source Sans 3", "source-sans-3-greek-wght-italic.woff2", "italic", "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF"),
+    FontFace("Source Sans 3", "source-sans-3-latin-ext-wght-italic.woff2", "italic", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Source Sans 3", "source-sans-3-latin-wght-italic.woff2", "italic", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Atkinson Hyperlegible Next", "atkinson-hyperlegible-next-latin-ext-wght-normal.woff2", "normal", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Atkinson Hyperlegible Next", "atkinson-hyperlegible-next-latin-wght-normal.woff2", "normal", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Atkinson Hyperlegible Next", "atkinson-hyperlegible-next-latin-ext-wght-italic.woff2", "italic", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Atkinson Hyperlegible Next", "atkinson-hyperlegible-next-latin-wght-italic.woff2", "italic", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+    FontFace("Source Code Pro", "source-code-pro-greek-wght-normal.woff2", "normal", "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF"),
+    FontFace("Source Code Pro", "source-code-pro-latin-ext-wght-normal.woff2", "normal", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF"),
+    FontFace("Source Code Pro", "source-code-pro-latin-wght-normal.woff2", "normal", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
+)
+
+private val fontFaces = FONT_FACES.joinToString("\n") { f ->
+    "@font-face { font-family: \"${f.family}\"; src: url(\"$FONT_BASE_URL${f.file}\") format(\"woff2\"); " +
+        "font-weight: 200 900; font-style: ${f.style}; font-display: swap; unicode-range: ${f.unicodeRange}; }"
 }
+
+/** The bundled font files, for tests and the About screen. */
+val BUNDLED_FONT_FILES: List<String> get() = FONT_FACES.map { it.file }
 
 /**
  * The reader's stylesheet: readable body size, images at most the screen's width, and wide tables
