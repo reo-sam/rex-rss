@@ -67,7 +67,7 @@ Every blog sits at one of four levels. All four appear on one Levels screen as b
 | Digest | No | Collected into a weekly Digest tab |
 | Quiet | No | Only on the blog's page; the blog acts as a bookmark |
 
-The app may suggest moving a blog between Shelf and Digest, based on how often its posts are opened, at most once a month. Accepted moves are logged on the Levels screen with an undo. A blog the user placed by hand is never moved automatically.
+The app may suggest moving a blog between Shelf and Digest, based on how often its posts are opened, at most once a month and only after 30 days of use. A blog that hasn't posted in a year is suggested for Quiet from the first day, since that needs no history. Accepted moves are logged on the Levels screen with an undo. A blog the user placed by hand is never moved automatically.
 
 ### Blog page
 
@@ -134,7 +134,7 @@ Themes and fonts apply to the whole app and the reader alike, chosen from the re
 
 Monokai is left out. It is a code-editor theme, with saturated pink and green meant to tell syntax apart; in running prose those colours fall on links and headings and pull the eye away from the text. Sepia takes its place.
 
-**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (serif, designed for long reading on screens), Source Sans 3 (sans) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as a fourth and fifth choice. With real italics, they add about 3 MB to the app.
+**Fonts:** bundled, so they look the same on every phone, all under the SIL Open Font License, which allows bundling in a GPL app: Literata (the default serif, designed for long reading on screens), Source Sans 3 (sans), Atkinson Hyperlegible Next (for low vision and tired eyes) and Source Code Pro (code blocks only). The phone's own serif and sans stay available as fourth and fifth choices. They ship as compressed WOFF2 with real italics, cut to Latin, Latin Extended and, for Literata and Source Sans, Greek: about 0.6 MB in all. Maths operators and other scripts fall back to the phone's fonts character by character; formulas are drawn by KaTeX in M3. Brill was ruled out by its non-commercial, no-redistribution licence, and Charis because it has no Greek.
 
 ## What real feeds show
 

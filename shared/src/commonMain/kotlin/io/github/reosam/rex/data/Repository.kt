@@ -354,8 +354,12 @@ class RexRepository(
                 val level = Level.fromCode(row.level)
                 val history = q.suggestionsFor(row.id).executeAsList()
                 val share = shares[row.id]
-                val target = if (!ready || row.byHand != 0L) null
-                    else suggestedLevel(level, row.lastPublished, share?.posts ?: 0, share?.opened ?: 0, n)
+                val target = when {
+                    row.byHand != 0L -> null
+                    ready -> suggestedLevel(level, row.lastPublished, share?.posts ?: 0, share?.opened ?: 0, n)
+                    // Before 30 days of use only the year-without-a-post rule, which needs no history
+                    else -> dormantSuggestion(level, row.lastPublished, n)
+                }
                 val waiting = history.firstOrNull { it.state == SuggestionState.WAITING }
                 if (waiting != null) {
                     if (waiting.toLevel == target?.code && waiting.fromLevel == level.code) continue

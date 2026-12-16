@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.AboutScreen
+import io.github.reosam.rex.ui.HelpScreen
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ sealed interface Screen {
     data object Levels : Screen
     data object CrashReports : Screen
     data object About : Screen
+    data object Help : Screen
     data object ChangeServer : Screen
     data class Blog(val feedId: Long) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
@@ -183,6 +185,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     theme = theme,
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
+                    onHelp = { go(Screen.Help) },
                     onSignOut = {
                         platform.onSignedOut()
                         rex.signOut()
@@ -191,6 +194,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     modifier = inner,
                 )
                 Screen.About -> AboutScreen(platform::licenceText, platform::openUrl, inner)
+                Screen.Help -> HelpScreen(inner)
                 Screen.CrashReports -> CrashReportsScreen(
                     reports = rex.crashReports,
                     onShare = platform::shareText,
@@ -241,6 +245,7 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.Levels -> "Levels"
     Screen.CrashReports -> "Crash reports"
     Screen.About -> "About"
+    Screen.Help -> "Help"
     Screen.ChangeServer -> "Server"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()

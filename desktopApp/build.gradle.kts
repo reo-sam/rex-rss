@@ -49,11 +49,13 @@ compose.desktop {
                 shortcut = true
                 // Never change this: it is how Windows knows a new .msi replaces the installed Rex.
                 upgradeUuid = "0cc3c6e4-de5e-4f7b-b06c-c8c69575f9c7"
+                iconFile.set(project.file("icons/rex.ico"))
             }
             linux {
                 packageName = "rex"
                 shortcut = true
                 menuGroup = "Network;News"
+                iconFile.set(project.file("icons/rex.png"))
             }
         }
     }

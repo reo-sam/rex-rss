@@ -1,0 +1,139 @@
+# Rex manual
+
+Rex is a calm reader for the blogs you follow through Miniflux. This manual explains every screen and option, and why each works the way it does. The same text is in the app under Settings → Help.
+
+## The ideas behind Rex
+
+Most feed readers treat your subscriptions as an inbox: a pile of unread items with a number that grows while you sleep. Rex treats them as a shelf of blogs you like, where you look to see who has written something new. Five ideas follow from that.
+
+- **No unread counts.** There is no number anywhere: not on Home, not on the app's icon, not in notifications. A count turns reading into clearing a backlog. You see how recent things are instead.
+- **Blogs, not posts.** Home lists blogs, each showing its latest posts. A blog that posts ten times a day still takes one card, so frequency can't crowd out the writer who posts twice a year.
+- **Levels instead of folders.** Each blog has a level that decides how prominently it appears: pinned at the top, in the list, in a weekly digest, or kept quietly on its own page. Subscribing costs nothing, because a new blog can always go somewhere quiet.
+- **Nothing is hidden without a reason you can see.** Rex never silently drops a post. When Rex suggests a change, you see the suggestion and decide.
+- **Rex works with your Miniflux.** Your server fetches the feeds day and night; Rex shows them. Read and starred status stay in step with Miniflux's own web pages.
+
+## Getting started
+
+Rex needs a Miniflux server. On first launch, enter its address and an API key. Create the key in Miniflux under Settings → API Keys, and name it "Rex" so you can revoke it on its own later. Rex checks the key before saving it.
+
+The key is stored encrypted on the phone. If your server's address starts with http:// rather than https:// and isn't on your home network or Tailscale, Rex warns you that the connection isn't encrypted.
+
+The first sync copies your blogs and posts to the phone. After that Rex syncs in the background about once an hour, when you open it, and when you pull down on Home.
+
+## Home
+
+Home lists your blogs, most recently updated first. Under each blog are its latest two posts, with their ages (3h for three hours, 4d for four days, 2w for two weeks). You can show three posts per blog instead, in Settings.
+
+- Tap a post's title to read it. Tap a blog's name to open its page.
+- Posts you've opened are dimmed but stay where they are, so Home doesn't jump about as you read.
+- Posts on Shelf blogs dim after a week, whether you read them or not.
+- **Front** blogs are pinned above everything else, in the order you set. In a Front blog's card, posts from the last 30 days that you haven't opened come first, however many there are, so nothing from those blogs slips past.
+- **Older**, at the foot of Home, collects Shelf blogs that haven't posted for 30 days, one line each. Tap it to open or close it. When such a blog posts again, it returns to the list by itself.
+- Digest and Quiet blogs don't appear on Home.
+
+Rex keeps its own copy of each blog's recent post titles. Miniflux deletes old posts after a while, and without that copy a quiet blog would show an empty card.
+
+## Levels
+
+Every blog has one of four levels. New blogs start on Shelf.
+
+- **Front:** pinned at the top of Home, in your chosen order. For the few blogs you never want to miss.
+- **Shelf:** in Home's list, ordered by when each blog last posted. The default.
+- **Digest:** off Home. Its posts are collected each week into the Digest tab. For blogs you like but don't need to see daily, or that post a lot.
+- **Quiet:** off Home and out of the Digest. Its posts are only on the blog's own page. For blogs you keep for reference, or that have stopped posting.
+
+Open the Levels screen from Home's top bar. It shows the four levels as bands with their blogs.
+
+- Long-press a blog and drag it to another band. Within Front, drag to set the order.
+- Or tap a blog and choose its level from the menu.
+- Tap a blog's name to open its page. This is the way back to a Quiet blog.
+
+You can also change a blog's level from its own page.
+
+### Suggestions
+
+Rex may suggest moving a blog, as a sentence on the Levels screen with Accept and Dismiss. Nothing moves until you accept.
+
+- **Shelf to Digest**, when you've opened fewer than one in five of a blog's posts.
+- **Digest to Shelf**, when you've opened more than three in five.
+- **Quiet**, for a blog that hasn't posted in a year.
+
+How often a blog posts never counts towards a suggestion. People read every post of some daily blogs and almost none of others.
+
+Rules that keep suggestions honest:
+
+- Only posts you opened in Rex count. Miniflux's read status includes everything cleared with "mark all as read", so it says nothing about what you actually read.
+- Only posts published since you started using Rex count, and only once they're a week old, so yesterday's post isn't held against a blog.
+- A blog needs at least 10 such posts, and Rex must have been in use for 30 days, before it suggests Shelf or Digest. The Quiet suggestion needs no history, so it can appear from the first day.
+- A blog whose level you set yourself is never suggested a move.
+- At most one suggestion per blog per month. A dismissed suggestion isn't repeated for 90 days.
+- Accepted moves are listed at the foot of the Levels screen for 30 days, with Undo. Undoing silences that suggestion for 90 days.
+
+## Digest
+
+The Digest tab, beside Home, holds a weekly issue of posts from your Digest blogs, grouped by blog. A week runs from Monday to Sunday in your phone's time zone. This week's issue fills in as posts arrive; the past 12 weeks are listed below it. There is no notification and no count. In the reader, Next walks through the issue in order.
+
+## A blog's page
+
+A blog's page lists all its posts, newest first, with read posts dimmed. At the top:
+
+- **Level:** the blog's level, which you can change here.
+- **Always load full article:** for blogs whose feed sends only a summary. Each post then opens as the full article (see below).
+
+## Reading
+
+The reader opens where you left off. Rex saves your place every few seconds and when you leave a post, separately for the feed's version and the full article.
+
+The top bar has the blog's name, which opens its page, and **Aa** for text and theme. The bar at the bottom hides as you scroll down and comes back when you scroll up or reach the end. Long-press any icon to see its name.
+
+- **Read:** a filled circle when read, empty when unread. Opening a post marks it read; tap to mark it unread again.
+- **Star:** stars the post in Miniflux too.
+- **Next:** opens the next post in the list you came from: the next title down Home, the next older post on a blog's page, or the next post in a Digest issue.
+- **Full article:** switches between what the feed sent and the full article from the blog's site.
+- **Share:** Android's share sheet, which also opens the post in your browser.
+
+Tapping the post's title at the top of the text also opens it in your browser. Links in posts open in your browser. Rex runs no scripts from posts, for your safety.
+
+### Full article and paywalls
+
+Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
+
+## Text and theme
+
+**Aa** opens a short panel at the foot of the screen. The post above stays in view and changes as you tap, so you can judge each choice as you make it. Done, Back or Aa closes it. Your choices apply to every post and are kept when Rex restarts.
+
+- **Theme:** Follow system (light or dark with your phone), Light, Dark, Black (pure black, for OLED screens at night), Sepia, Gruvbox Light and Gruvbox Dark. The theme colours every screen and the status bar too. You can also set it in Settings.
+- **Font:** Literata, designed for long reading on screens (the default); Source Sans; Atkinson, short for Atkinson Hyperlegible Next, drawn so that letters like I, l and 1 can't be confused, for low vision or tired eyes; Serif and Sans, your phone's own fonts.
+- **Text size:** five steps.
+- **Line spacing:** Tight, Normal or Loose.
+
+Rex bundles its fonts so they look the same on every phone. They cover English and other languages in Latin script; Literata and Source Sans also cover Greek. Other scripts, and maths symbols, use your phone's fonts automatically. Code in posts is always shown in Source Code Pro.
+
+## Settings
+
+- **Server:** your Miniflux address and signed-in user. Change server or key from here.
+- **Posts per blog on Home:** two or three.
+- **Theme:** as in the Aa panel.
+- **Sync:** when Rex last synced, and Sync now.
+- **Crash reports:** see below.
+- **Help:** this manual.
+- **About Rex and its fonts:** the licences of the fonts and code Rex includes.
+- **Sign out:** Rex forgets the server and key and deletes its copy of your posts and reading positions. Nothing changes on the server.
+
+## Crash reports
+
+If Rex crashes, it writes a short report on the phone: the time, Rex's version, Android's version, the phone model, and where in Rex's code it failed. It never records post text, links, blog names, your server's address or your key, and it leaves out error messages because they can contain such things. Rex keeps the last 20.
+
+Nothing is ever sent automatically. Under Settings → Crash reports you can read each report, share it (for example, with whoever is testing Rex with you) or delete them all.
+
+## Privacy
+
+Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the phone; they aren't sent to Miniflux or anywhere else.
+
+## On Windows and Linux
+
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser; a reader on the desktop is planned. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+
+## For testers and volunteers
+
+When something looks wrong, a useful report says what you did, what you expected and what happened, ideally with a screenshot. If Rex crashed, share the crash report from Settings. The design and the reasons behind it are in docs/SPEC.md in the repository, and each stage of work is described in docs/tasks/.
