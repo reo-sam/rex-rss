@@ -5,7 +5,10 @@ import androidx.compose.ui.window.application
 import io.github.reosam.rex.APP_NAME
 import io.github.reosam.rex.App
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.CrashInfo
+import io.github.reosam.rex.data.FileCrashLog
 import io.github.reosam.rex.data.FileSecretStore
+import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.ui.RexPlatform
@@ -19,7 +22,13 @@ import java.io.File
 import java.net.URI
 
 fun main() {
-    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore())
+    val crashes = FileCrashLog(File(desktopConfigDir(), "crashes"))
+    installCrashHandler(crashes, CrashInfo(
+        appVersion = "desktop",
+        androidVersion = "none (${System.getProperty("os.name")} ${System.getProperty("os.version")})",
+        deviceModel = System.getProperty("os.arch").orEmpty(),
+    ))
+    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open
     background.launch {

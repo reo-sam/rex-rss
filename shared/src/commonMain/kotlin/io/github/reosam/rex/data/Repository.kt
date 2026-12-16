@@ -3,6 +3,7 @@ package io.github.reosam.rex.data
 import app.cash.sqldelight.coroutines.asFlow
 import io.github.reosam.rex.db.Feed
 import io.github.reosam.rex.ui.TextOptions
+import io.github.reosam.rex.ui.ThemeChoice
 import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -427,6 +428,11 @@ class RexRepository(
         get() = TextOptions.decode(value(KEY_TEXT_OPTIONS))
         set(v) = putValue(KEY_TEXT_OPTIONS, v.encode())
 
+    /** The theme for the app's screens, the reader and the system bars. */
+    var theme: ThemeChoice
+        get() = ThemeChoice.decode(value(KEY_THEME))
+        set(v) = putValue(KEY_THEME, v.key)
+
     val lastSyncEnd: Long? get() = value(KEY_LAST_SYNC_END)?.toLongOrNull()
 
     val lastSyncError: String? get() = value(KEY_LAST_SYNC_ERROR)?.takeIf { it.isNotEmpty() }
@@ -444,6 +450,7 @@ class RexRepository(
     companion object {
         const val KEY_POSTS_PER_BLOG = "postsPerBlog"
         const val KEY_TEXT_OPTIONS = "textOptions"
+        const val KEY_THEME = "theme"
         const val KEY_SERVER_URL = "serverUrl"
         const val KEY_USERNAME = "username"
         const val KEY_LAST_SYNC_START = "lastSyncStart"

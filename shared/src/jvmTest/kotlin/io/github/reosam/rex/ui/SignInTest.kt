@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -78,7 +79,7 @@ class SignInTest {
         kotlinx.coroutines.runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
         setContent { App(rex, platform) }
         onNodeWithTag("settings").performClick()
-        onNodeWithTag("signOut").performClick()
+        onNodeWithTag("signOut").performScrollTo().performClick()
         onNodeWithText("Sign out?").assertExists()
         assertTrue(rex.signedIn.value)
         onNodeWithTag("confirmSignOut").performClick()

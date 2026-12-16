@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.reosam.rex.App
@@ -29,12 +30,45 @@ class TextOptionsTest {
     @Test
     fun optionsSetTheBodyTextOfEveryPost() {
         val plain = readerHtml(post, LightReaderColors, "")
-        assertTrue(plain.contains("font: 18px/1.6 Georgia"), "M1's look stays the default")
-        val chosen = readerHtml(post.copy(id = 9), LightReaderColors, "", TextOptions(size = 4, serif = false, spacing = 2))
+        assertTrue(plain.contains("font: 18px/1.6 Literata, Georgia"), "Literata at M1's size and spacing is the default")
+        val chosen = readerHtml(post.copy(id = 9), LightReaderColors, "", TextOptions(size = 4, font = ReaderFont.PhoneSans, spacing = 2))
         assertTrue(chosen.contains("font: 23px/1.85 system-ui"))
-        assertEquals(TextOptions(4, false, 2), TextOptions.decode(TextOptions(4, false, 2).encode()))
+        ReaderFont.entries.forEach { font ->
+            assertEquals(TextOptions(4, font, 2), TextOptions.decode(TextOptions(4, font, 2).encode()))
+        }
         assertEquals(TextOptions(), TextOptions.decode("nonsense"))
         assertEquals(TextOptions(), TextOptions.decode(null))
+    }
+
+    @Test
+    fun m1TextOptionsCarryOver() {
+        // M1 stored size, serif or sans, and spacing: size and spacing stay, and each kind keeps its kind
+        assertEquals(TextOptions(3, ReaderFont.SourceSans, 2), TextOptions.decode("3,sans,2"))
+        assertEquals(TextOptions(0, ReaderFont.Literata, 0), TextOptions.decode("0,serif,0"))
+    }
+
+    @Test
+    fun bundledFontsAreServedFromTheAssetHostAndCodeUsesSourceCodePro() {
+        val html = readerHtml(post.copy(content = "<pre><code>x = 1</code></pre>"), LightReaderColors, "",
+            TextOptions(font = ReaderFont.SourceSans))
+        listOf("Literata.ttf", "Literata-Italic.ttf", "SourceSans3.ttf", "SourceSans3-Italic.ttf", "SourceCodePro.ttf").forEach {
+            assertTrue(html.contains("url(\"https://appassets.androidplatform.net/assets/fonts/$it\")"), it)
+        }
+        assertTrue(html.contains("font: 18px/1.6 \"Source Sans 3\""))
+        assertTrue(html.contains("pre, code, kbd, samp, tt { font-family: \"Source Code Pro\""))
+        assertTrue(!html.contains("file://"))
+    }
+
+    @Test
+    fun everyBundledFontAndLicenceIsInTheAppAssets() {
+        val fonts = java.io.File("../androidApp/src/main/assets/fonts")
+        listOf("Literata.ttf", "Literata-Italic.ttf", "SourceSans3.ttf", "SourceSans3-Italic.ttf", "SourceCodePro.ttf").forEach {
+            assertTrue(fonts.resolve(it).length() > 100_000, it)
+        }
+        BUNDLED_FONTS.forEach { font ->
+            val licence = java.io.File("../androidApp/src/main/assets", font.licenceFile)
+            assertTrue(licence.readText().contains("SIL OPEN FONT LICENSE Version 1.1"), font.licenceFile)
+        }
     }
 
     @Test
@@ -48,15 +82,19 @@ class TextOptionsTest {
         waitUntil { onAllNodesWithTag("post-5").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-5").performClick()
         onNodeWithTag("textOptionsButton").performClick()
-        waitUntil { onAllNodesWithTag("typeface-Sans").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag("typeface-Sans").performClick()
-        onNodeWithTag("spacing-Loose").performClick()
-        onNodeWithTag("textSize").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        waitUntil { onAllNodesWithTag("font-phone-sans").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("font-phone-sans").performScrollTo().performClick()
+        onNodeWithTag("spacing-Loose").performScrollTo().performClick()
+        onNodeWithTag("textSize").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        onNodeWithTag("theme-sepia").performScrollTo().performClick()
         waitForIdle()
-        assertEquals(TextOptions(size = 4, serif = false, spacing = 2), rex.repo.textOptions)
+        val chosen = TextOptions(size = 4, font = ReaderFont.PhoneSans, spacing = 2)
+        assertEquals(chosen, rex.repo.textOptions)
+        assertEquals(ThemeChoice.Sepia, rex.theme.value)
 
         // A restart: a new app on the same database file
         val again = RexApp(jvmDatabase(file.path), secrets, { 1_800_000_000_000L }) { _, _ -> server }
-        assertEquals(TextOptions(size = 4, serif = false, spacing = 2), again.repo.textOptions)
+        assertEquals(chosen, again.repo.textOptions)
+        assertEquals(ThemeChoice.Sepia, again.theme.value)
     }
 }

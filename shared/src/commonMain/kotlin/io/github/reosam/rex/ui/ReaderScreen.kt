@@ -3,7 +3,6 @@ package io.github.reosam.rex.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -64,7 +65,7 @@ class PostBodyState(
  * options, light or dark) is loaded into the same view, keeping the reader's place.
  */
 @Composable
-expect fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier = Modifier)
+expect fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier = Modifier)
 
 fun bylineFor(post: ReaderPost): String {
     val date = if (post.published > 0) Instant.fromEpochMilliseconds(post.published).toString().take(10) else ""
@@ -107,7 +108,7 @@ fun ReaderScreen(
         visit.openedAt = rex.now()
         onDispose { visit.save(rex) }
     }
-    val dark = isSystemInDarkTheme()
+    val palette = LocalRexPalette.current
     var text by remember { mutableStateOf(rex.repo.textOptions) }
     val scope = rememberCoroutineScope()
 
@@ -139,9 +140,9 @@ fun ReaderScreen(
     }
     LaunchedEffect(entryId) { if (wantFull && fullContent == null) loadFull() }
 
-    val html = remember(entryId, dark, text, showingFull) {
+    val html = remember(entryId, palette, text, showingFull) {
         val shown = if (showingFull) post.copy(content = fullContent.orEmpty()) else post
-        readerHtml(shown, if (dark) DarkReaderColors else LightReaderColors, bylineFor(post), text)
+        readerHtml(shown, palette.reader, bylineFor(post), text)
     }
     val state = remember(entryId, showingFull) {
         PostBodyState(
@@ -166,7 +167,7 @@ fun ReaderScreen(
         // A new post (Next) or the other version (full article) gets a new reader view. Without the key,
         // AndroidView keeps showing the first WebView after PostBody has created and loaded a new one,
         // and that first WebView has been destroyed, so it stops scrolling.
-        key(state) { PostBody(state, html, dark, Modifier.fillMaxSize()) }
+        key(state) { PostBody(state, html, palette.background, Modifier.fillMaxSize()) }
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("fullArticleLoading"))
         }
@@ -211,9 +212,12 @@ fun ReaderScreen(
         }
     }
     if (showTextOptions) {
+        val theme by rex.theme.collectAsState()
         TextOptionsSheet(
             options = text,
             onChange = { text = it; rex.repo.textOptions = it },
+            theme = theme,
+            onTheme = rex::setTheme,
             onDismiss = onDismissTextOptions,
         )
     }
