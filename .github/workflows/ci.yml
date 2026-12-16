@@ -221,7 +221,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files="artifacts/rex-android-release-apk/*.apk artifacts/rex-windows-msi/*.msi artifacts/rex-linux-deb/*.deb"
+          # One naming for all three: rex-<version>-<platform>
+          ver="${REX_RELEASE#v}"
+          mkdir -p out
+          cp artifacts/rex-android-release-apk/*.apk "out/rex-$ver-android.apk"
+          cp artifacts/rex-windows-msi/*.msi "out/rex-$ver-windows.msi"
+          cp artifacts/rex-linux-deb/*.deb "out/rex-$ver-linux-amd64.deb"
+          files="out/rex-$ver-android.apk out/rex-$ver-windows.msi out/rex-$ver-linux-amd64.deb"
           if gh release view "$REX_RELEASE" >/dev/null 2>&1; then
             # Made by hand on GitHub first: add the files and notes to it
             gh release upload "$REX_RELEASE" $files --clobber

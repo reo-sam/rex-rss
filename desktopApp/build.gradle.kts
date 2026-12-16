@@ -33,9 +33,11 @@ compose.desktop {
             // No .dmg: Rex isn't built for macOS
             targetFormats(TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Rex"
-            // 0.1 and CI's run number, so each installer upgrades the one before it. Windows Installer allows
-            // at most 65535 in the third part. (Test builds before 0.1 were numbered 1.0.<run>.)
-            packageVersion = "0.1.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
+            // A release takes its tag's version (v0.1.0 → 0.1.0), the same as the APK. Other CI builds are
+            // 0.1.<run>, so each test installer upgrades the one before it; Windows Installer allows at most
+            // 65535 in the third part. (Test builds before 0.1 were numbered 1.0.<run>.)
+            packageVersion = System.getenv("REX_RELEASE")?.removePrefix("v")?.takeIf { Regex("""\d+\.\d+\.\d+""").matches(it) }
+                ?: "0.1.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
             description = "A calm feed reader for Miniflux"
             vendor = "Rex RSS"
             // From suggestRuntimeModules, plus elliptic-curve TLS for https servers
