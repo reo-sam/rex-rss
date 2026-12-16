@@ -63,7 +63,22 @@ class SuggestionTest {
     }
 
     @Test
-    fun nothingIsSuggestedBeforeThirtyDaysOfUse() {
+    fun aBlogSilentForAYearIsSuggestedForQuietFromTheFirstDay() {
+        val t = LevelTestData(now - 1 * day)
+        t.repo.inUseSince()
+        t.now = now
+        t.blog(2, "Dormant")
+        t.post(2, 400 * day)
+        t.blog(3, "Active")
+        repeat(12) { t.post(3, it * HOUR_MS) } // posting, and none opened: nothing yet, and never Quiet
+        assertEquals(listOf(2L to Level.Quiet), t.repo.refreshSuggestions().map { it.feedId to it.to })
+        // A blog set by hand still gets nothing
+        t.repo.setLevel(2, Level.Front)
+        assertTrue(t.repo.refreshSuggestions().isEmpty())
+    }
+
+    @Test
+    fun noShareBasedSuggestionBeforeThirtyDaysOfUse() {
         assertTrue(setup(inUse = 29 * day).repo.refreshSuggestions().isEmpty())
         assertEquals(Level.Digest, setup(inUse = 30 * day).repo.refreshSuggestions().single().to)
     }

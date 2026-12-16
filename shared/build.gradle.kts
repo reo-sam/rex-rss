@@ -9,6 +9,37 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+/** Writes docs/MANUAL.md into a Kotlin string, for the in-app Help screen. */
+val generateManual = tasks.register("generateManual") {
+    val source = rootProject.file("docs/MANUAL.md")
+    val outDir = layout.buildDirectory.dir("generated/manual/kotlin")
+    inputs.file(source)
+    outputs.dir(outDir)
+    doLast {
+        val text = source.readText()
+        val literal = buildString {
+            append('"')
+            for (c in text) when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '$' -> append("\\$")
+                '\n' -> append("\\n")
+                '\r' -> {}
+                else -> append(c)
+            }
+            append('"')
+        }
+        val file = outDir.get().file("io/github/reosam/rex/ui/ManualText.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "// Generated from docs/MANUAL.md by the generateManual task; edit that file instead.\n" +
+                "package io.github.reosam.rex.ui\n\n" +
+                "/** The manual in Markdown, as written in docs/MANUAL.md. */\n" +
+                "const val MANUAL_MARKDOWN: String = $literal\n"
+        )
+    }
+}
+
 kotlin {
     jvm()
 
@@ -31,6 +62,8 @@ kotlin {
     }
 
     sourceSets {
+        // The Help screen's text, generated from docs/MANUAL.md so the repo and the app share one copy
+        commonMain { kotlin.srcDir(generateManual) }
         // Code both JVM platforms share and the common code can't hold (Java libraries): one directory
         // compiled into each, rather than the same file twice
         androidMain { kotlin.srcDir("src/jvmShared/kotlin") }

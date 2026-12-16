@@ -67,7 +67,10 @@ const val OLDER_AFTER_MS = 30 * DAY_MS
 const val FRONT_PIN_WINDOW_MS = 30 * DAY_MS
 const val FRONT_PINNED_MAX = 10
 
-/** Suggestions start once Rex has recorded opened posts for this long. */
+/**
+ * Suggestions based on the share of posts opened start once Rex has recorded opens for this long.
+ * The Quiet suggestion for a blog silent for a year needs no history, so it can come from the first day.
+ */
 const val SUGGEST_AFTER_IN_USE_MS = 30 * DAY_MS
 
 /** A blog needs this many posts (published while Rex was in use, and old enough to judge) for a share-based suggestion. */
@@ -105,9 +108,13 @@ internal object SuggestionState {
  * @param opened how many of those Rex has opened
  */
 fun suggestedLevel(level: Level, lastPublished: Long?, posts: Long, opened: Long, now: Long): Level? = when {
-    level != Level.Quiet && lastPublished != null && now - lastPublished > QUIET_AFTER_MS -> Level.Quiet
+    dormantSuggestion(level, lastPublished, now) != null -> Level.Quiet
     posts < SUGGEST_MIN_POSTS -> null
     level == Level.Shelf && opened * 5 < posts -> Level.Digest // under 20%
     level == Level.Digest && opened * 10 > posts * 6 -> Level.Shelf // over 60%
     else -> null
 }
+
+/** Quiet, for a blog that hasn't posted in a year; needs no record of opens, so it applies from day one. */
+fun dormantSuggestion(level: Level, lastPublished: Long?, now: Long): Level? =
+    if (level != Level.Quiet && lastPublished != null && now - lastPublished > QUIET_AFTER_MS) Level.Quiet else null

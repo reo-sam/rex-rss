@@ -45,6 +45,7 @@ fun SettingsScreen(
     theme: ThemeChoice = ThemeChoice.System,
     onTheme: (ThemeChoice) -> Unit = {},
     onAbout: () -> Unit = {},
+    onHelp: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -100,6 +101,12 @@ fun SettingsScreen(
             OutlinedButton(onClick = onCrashReports, modifier = Modifier.testTag("crashReportsButton")) {
                 Text("Crash reports")
             }
+        }
+        HorizontalDivider()
+        Section("Help") {
+            Text("What every screen and option does, and why Rex works the way it does.",
+                style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onHelp, modifier = Modifier.testTag("helpButton")) { Text("Read the manual") }
         }
         HorizontalDivider()
         Section("About") {
