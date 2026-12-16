@@ -16,6 +16,7 @@ import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
+import io.github.reosam.rex.ui.ThemeChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,15 @@ class RexApp(
     private val engine = SyncEngine(db, now)
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    private val _theme = MutableStateFlow(repo.theme)
+    /** The chosen theme; Settings and the reader's `Aa` sheet both change it. */
+    val theme: StateFlow<ThemeChoice> = _theme.asStateFlow()
+
+    fun setTheme(choice: ThemeChoice) {
+        repo.theme = choice
+        _theme.value = choice
+    }
 
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()

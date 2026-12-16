@@ -49,6 +49,7 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             api(libs.sqldelight.androidDriver)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.webkit)
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }

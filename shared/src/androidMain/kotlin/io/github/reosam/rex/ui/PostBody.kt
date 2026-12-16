@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -15,12 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.WebViewAssetLoader
 import kotlin.math.abs
 
 /**
@@ -29,17 +32,18 @@ import kotlin.math.abs
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier: Modifier) {
+actual fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val saver = remember(state) { PositionSaver(state.savePosition) { SystemClock.elapsedRealtime() } }
     val restorer = remember(state) { Restorer(state.initialFraction) }
-    val background = rexColorScheme(dark).background.toArgb()
+    val backgroundArgb = background.toArgb()
+    val fonts = remember(context) { fontLoader(context) }
     val baseUrl = state.post.url.ifBlank { "about:blank" }
 
     val webView = remember(state) {
         WebView(context).apply {
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundArgb)
             settings.apply {
                 javaScriptEnabled = false
                 allowFileAccess = false
@@ -52,6 +56,10 @@ actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier:
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
             webViewClient = object : WebViewClient() {
+                // The bundled fonts, at the address the stylesheet names (FONT_BASE_URL)
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    fontResponse(fonts, request)
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
                     // In-page anchors (footnotes, contents) stay in the reader; everything else opens the browser
@@ -89,7 +97,7 @@ actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier:
             restorer.rearm(here)
         }
         loadedHtml = html
-        webView.setBackgroundColor(background)
+        webView.setBackgroundColor(backgroundArgb)
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
@@ -111,6 +119,23 @@ actual fun PostBody(state: PostBodyState, html: String, dark: Boolean, modifier:
     }
 
     AndroidView(factory = { webView }, modifier = modifier)
+}
+
+/**
+ * Answers https://appassets.androidplatform.net/assets/fonts/ from the app's assets/fonts folder and
+ * nothing else: requests outside that folder get no answer here and go to the network as before.
+ */
+private fun fontLoader(context: android.content.Context): WebViewAssetLoader =
+    WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+        .build()
+
+private fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
+    if (!request.url.toString().startsWith(FONT_BASE_URL)) return null
+    val response = loader.shouldInterceptRequest(request.url) ?: return null
+    // The page's origin is the post's site, so the font is a cross-origin load and needs this header
+    response.responseHeaders = (response.responseHeaders ?: emptyMap()) + ("Access-Control-Allow-Origin" to "*")
+    return response
 }
 
 private fun WebView.contentPixels(): Int = (contentHeight * resources.displayMetrics.density).toInt()

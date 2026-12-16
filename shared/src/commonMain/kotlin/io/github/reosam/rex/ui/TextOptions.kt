@@ -1,19 +1,36 @@
 package io.github.reosam.rex.ui
 
+/** The reader's body fonts: two bundled with the app, so they look the same on every phone, and the phone's own two. */
+enum class ReaderFont(val key: String, val label: String, val css: String, val serif: Boolean) {
+    Literata("literata", "Literata", "Literata, Georgia, \"Noto Serif\", serif", true),
+    SourceSans("source-sans", "Source Sans 3", "\"Source Sans 3\", system-ui, Roboto, sans-serif", false),
+    PhoneSerif("phone-serif", "Phone serif", "Georgia, \"Noto Serif\", serif", true),
+    PhoneSans("phone-sans", "Phone sans", "system-ui, Roboto, \"Noto Sans\", sans-serif", false);
+
+    companion object {
+        /** M1 stored only serif or sans; each carries over to the bundled font of the same kind. */
+        fun decode(key: String?): ReaderFont = when (key) {
+            "serif" -> Literata
+            "sans" -> SourceSans
+            else -> entries.firstOrNull { it.key == key } ?: Literata
+        }
+    }
+}
+
 /**
  * How the reader sets text, chosen in the `Aa` sheet and used for every post.
  *
  * @param size index into [SIZES_PX], 0 (smallest) to 4
- * @param serif serif body text, or sans-serif
+ * @param font the body font
  * @param spacing index into [LINE_HEIGHTS], 0 (tight) to 2 (loose)
  */
-data class TextOptions(val size: Int = DEFAULT_SIZE, val serif: Boolean = true, val spacing: Int = DEFAULT_SPACING) {
+data class TextOptions(val size: Int = DEFAULT_SIZE, val font: ReaderFont = ReaderFont.Literata, val spacing: Int = DEFAULT_SPACING) {
     val sizePx: Int get() = SIZES_PX[size.coerceIn(SIZES_PX.indices)]
     val lineHeight: String get() = LINE_HEIGHTS[spacing.coerceIn(LINE_HEIGHTS.indices)]
-    val fontFamily: String get() = if (serif) SERIF else SANS
+    val fontFamily: String get() = font.css
 
-    /** Stored as one short string, e.g. "2,serif,1". */
-    fun encode(): String = "$size,${if (serif) "serif" else "sans"},$spacing"
+    /** Stored as one short string, e.g. "2,literata,1". */
+    fun encode(): String = "$size,${font.key},$spacing"
 
     companion object {
         /** Body text sizes in CSS pixels (dp in the WebView); M1's 18 px is the middle. */
@@ -22,14 +39,15 @@ data class TextOptions(val size: Int = DEFAULT_SIZE, val serif: Boolean = true, 
         val SPACING_NAMES = listOf("Tight", "Normal", "Loose")
         const val DEFAULT_SIZE = 2
         const val DEFAULT_SPACING = 1
-        const val SERIF = "Georgia, \"Noto Serif\", serif"
-        const val SANS = "system-ui, Roboto, \"Noto Sans\", sans-serif"
+
+        /** Code blocks always use the bundled Source Code Pro, whatever the body font. */
+        const val CODE = "\"Source Code Pro\", ui-monospace, \"Droid Sans Mono\", monospace"
 
         fun decode(value: String?): TextOptions {
             val parts = value?.split(',') ?: return TextOptions()
             return TextOptions(
                 size = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(SIZES_PX.indices) ?: DEFAULT_SIZE,
-                serif = parts.getOrNull(1) != "sans",
+                font = ReaderFont.decode(parts.getOrNull(1)),
                 spacing = parts.getOrNull(2)?.toIntOrNull()?.coerceIn(LINE_HEIGHTS.indices) ?: DEFAULT_SPACING,
             )
         }

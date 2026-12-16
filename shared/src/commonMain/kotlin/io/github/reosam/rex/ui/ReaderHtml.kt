@@ -8,18 +8,37 @@ import io.github.reosam.rex.data.ReaderPost
  */
 const val READER_BOTTOM_PADDING_PX = 112
 
-/** Colours for the reader page; taken from the app's colour scheme. */
+/** Colours for the reader page; each theme's are in its [RexPalette]. */
 data class ReaderColors(val background: String, val text: String, val muted: String, val link: String, val rule: String)
 
-val LightReaderColors = ReaderColors("#FBFAF7", "#1B1B1A", "#5F5E59", "#2F5C93", "#E2DFD8")
-val DarkReaderColors = ReaderColors("#151514", "#E6E4DF", "#A8A6A0", "#A9C7F0", "#33332F")
+val LightReaderColors: ReaderColors get() = LightPalette.reader
+val DarkReaderColors: ReaderColors get() = DarkPalette.reader
+
+/**
+ * Where the reader's web view finds the bundled fonts. The page's base address is the post's own,
+ * so `file://` is out of reach; on Android a `WebViewAssetLoader` answers this host from the app's
+ * assets. Elsewhere nothing answers and the font lists fall back to the system's fonts.
+ */
+const val FONT_BASE_URL = "https://appassets.androidplatform.net/assets/fonts/"
+
+/** The bundled variable fonts: Literata and Source Sans 3 with their italics, and Source Code Pro. */
+private val fontFaces = listOf(
+    Triple("Literata", "Literata.ttf", "normal"),
+    Triple("Literata", "Literata-Italic.ttf", "italic"),
+    Triple("Source Sans 3", "SourceSans3.ttf", "normal"),
+    Triple("Source Sans 3", "SourceSans3-Italic.ttf", "italic"),
+    Triple("Source Code Pro", "SourceCodePro.ttf", "normal"),
+).joinToString("\n") { (family, file, style) ->
+    "@font-face { font-family: \"$family\"; src: url(\"$FONT_BASE_URL$file\") format(\"truetype\"); " +
+        "font-weight: 200 900; font-style: $style; font-display: swap; }"
+}
 
 /**
  * The reader's stylesheet: readable body size, images at most the screen's width, and wide tables
  * and code scrolling sideways in their own box rather than squeezing the text. No script: the
  * WebView runs with JavaScript off, because post bodies are untrusted HTML.
  */
-fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = """
+fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = fontFaces + "\n" + """
     html { -webkit-text-size-adjust: 100%; }
     body { margin: 0; padding: 20px 18px ${READER_BOTTOM_PADDING_PX}px; background: ${c.background}; color: ${c.text};
            font: ${text.sizePx}px/${text.lineHeight} ${text.fontFamily}; overflow-wrap: break-word; }
@@ -37,6 +56,7 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = """
     blockquote { margin: 1.2em 0; padding: 0 0 0 1em; border-left: 3px solid ${c.rule}; color: ${c.muted}; }
     pre { overflow-x: auto; padding: .8em; background: ${c.rule}; font-size: .85em; line-height: 1.45; }
     code { font-size: .9em; }
+    pre, code, kbd, samp, tt { font-family: ${TextOptions.CODE}; }
     table { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; margin: 1.2em 0;
             font-size: .95em; }
     th, td { border: 1px solid ${c.rule}; padding: .35em .6em; vertical-align: top; min-width: 4em; }

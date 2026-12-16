@@ -7,16 +7,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import io.github.reosam.rex.App
 import io.github.reosam.rex.ui.RexPlatform
-import io.github.reosam.rex.ui.rexColorScheme
-import io.github.reosam.rex.ui.useDarkSystemBarIcons
 
 class MainActivity : ComponentActivity() {
     private val platform = object : RexPlatform {
@@ -39,6 +33,9 @@ class MainActivity : ComponentActivity() {
             } catch (_: ActivityNotFoundException) {
             }
         }
+
+        override fun licenceText(path: String): String? =
+            runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull()
 
         override fun shareText(subject: String, text: String) {
             val send = Intent(Intent.ACTION_SEND).apply {
@@ -72,16 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val rex = applicationContext.rex
         setContent {
-            val dark = isSystemInDarkTheme()
-            val view = LocalView.current
-            // Bar icons follow the colour scheme the app actually draws, not a separate guess
-            SideEffect {
-                val darkIcons = useDarkSystemBarIcons(rexColorScheme(dark).background)
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = darkIcons
-                    isAppearanceLightNavigationBars = darkIcons
-                }
-            }
+            // The theme sets the bar icons, light or dark, to suit its own background
             App(rex, platform)
         }
     }

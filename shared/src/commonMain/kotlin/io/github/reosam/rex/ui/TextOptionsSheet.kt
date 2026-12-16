@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -19,32 +21,52 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
- * The `Aa` sheet: text size, typeface and line spacing. Each change is applied at once, so the post
+ * The `Aa` sheet: theme, font, text size and line spacing. Each change is applied at once, so the post
  * updates behind the sheet; the scrim is light so the post stays readable.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TextOptionsSheet(options: TextOptions, onChange: (TextOptions) -> Unit, onDismiss: () -> Unit) {
+fun TextOptionsSheet(
+    options: TextOptions,
+    onChange: (TextOptions) -> Unit,
+    onDismiss: () -> Unit,
+    theme: ThemeChoice = ThemeChoice.System,
+    onTheme: (ThemeChoice) -> Unit = {},
+) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         scrimColor = Color.Black.copy(alpha = 0.12f),
         modifier = Modifier.testTag("textOptions"),
     ) {
-        TextOptionsControls(options, onChange, Modifier.navigationBarsPadding())
+        TextOptionsControls(options, onChange, Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()),
+            theme, onTheme)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TextOptionsControls(options: TextOptions, onChange: (TextOptions) -> Unit, modifier: Modifier = Modifier) {
+fun TextOptionsControls(
+    options: TextOptions,
+    onChange: (TextOptions) -> Unit,
+    modifier: Modifier = Modifier,
+    theme: ThemeChoice? = null,
+    onTheme: (ThemeChoice) -> Unit = {},
+) {
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (theme != null) {
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            ThemePicker(theme, onTheme)
+        }
+
+        Text("Font", style = MaterialTheme.typography.titleSmall)
+        FontPicker(options.font, { onChange(options.copy(font = it)) })
+
         Text("Text size", style = MaterialTheme.typography.titleSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("A", fontSize = 14.sp)
@@ -56,18 +78,6 @@ fun TextOptionsControls(options: TextOptions, onChange: (TextOptions) -> Unit, m
                 modifier = Modifier.weight(1f).testTag("textSize"),
             )
             Text("A", fontSize = 22.sp)
-        }
-
-        Text("Typeface", style = MaterialTheme.typography.titleSmall)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(true to "Serif", false to "Sans").forEachIndexed { i, (serif, name) ->
-                SegmentedButton(
-                    selected = options.serif == serif,
-                    onClick = { onChange(options.copy(serif = serif)) },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    modifier = Modifier.testTag("typeface-$name"),
-                ) { Text(name, fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif) }
-            }
         }
 
         Text("Line spacing", style = MaterialTheme.typography.titleSmall)

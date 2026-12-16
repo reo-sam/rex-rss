@@ -42,6 +42,9 @@ fun SettingsScreen(
     onChangeServer: () -> Unit,
     onSignOut: () -> Unit,
     onCrashReports: () -> Unit = {},
+    theme: ThemeChoice = ThemeChoice.System,
+    onTheme: (ThemeChoice) -> Unit = {},
+    onAbout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -71,6 +74,12 @@ fun SettingsScreen(
             }
         }
         HorizontalDivider()
+        Section("Theme") {
+            Text("For every screen, the reader and the status bar. Also in the reader's Aa sheet.",
+                style = MaterialTheme.typography.bodySmall)
+            ThemePicker(theme, onTheme)
+        }
+        HorizontalDivider()
         Section("Sync") {
             val last = when {
                 status.running -> "Syncing now"
@@ -91,6 +100,10 @@ fun SettingsScreen(
             OutlinedButton(onClick = onCrashReports, modifier = Modifier.testTag("crashReportsButton")) {
                 Text("Crash reports")
             }
+        }
+        HorizontalDivider()
+        Section("About") {
+            OutlinedButton(onClick = onAbout, modifier = Modifier.testTag("aboutButton")) { Text("About Rex and its fonts") }
         }
         HorizontalDivider()
         Section("Sign out") {
