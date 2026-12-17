@@ -92,17 +92,6 @@ class ReaderTest {
         routeReaderLink("rex-image:" + io.github.reosam.rex.article.encodeRexPart("https://cdn.example/a b.png?w=2"), state) {}
         assertEquals(listOf("https://cdn.example/a b.png?w=2"), images)
         assertTrue(opened.isEmpty())
-        val html = imageViewerHtml("https://cdn.example/x.png?a=1&b=\"2\"")
-        assertTrue(html.contains("""<img src="https://cdn.example/x.png?a=1&amp;b=&quot;2&quot;""""))
-        assertTrue(html.contains("""<a href="rex-close:">"""))
-        assertTrue(html.contains("background:#000"))
-        assertFalse(html.contains("<script"))
-        // The image fills the screen and is fitted inside it, so an SVG with only a viewBox gets a size
-        // (a centring flex box collapses it to nothing), on the reader's background so dark charts show
-        assertTrue(html.contains("img{display:block;width:100%;height:100%;object-fit:contain}"))
-        assertFalse(html.contains("display:flex"))
-        assertTrue(imageViewerHtml("https://cdn.example/chart.svg", "#F4ECD8").contains("background:#F4ECD8"))
-        assertFalse(imageViewerHtml("https://cdn.example/chart.svg", "red;}</style><script>").contains("<script"))
     }
 
     @Test

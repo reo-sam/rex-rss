@@ -106,7 +106,7 @@ Rex runs no scripts from posts, so embedded players can't start inside the reade
 
 ### Looking at images
 
-Tap an image to see it full screen on black. Pinch to zoom in and drag to look around; tap the image or press Back to close it. Rex shows the largest version the post offers. An image that links to a larger picture opens that picture; an image that links to a page opens the page in your browser, as other links do.
+Tap an image to see it full screen. Pinch to zoom in and drag to look around, or double-tap to zoom in and out; tap once or press Back to close it. Charts and drawings with transparent backgrounds are shown on a white card, as on the blog, so they stay readable in dark themes. If an image can't be loaded, the viewer says so and offers to open it in your browser. Rex shows the largest version the post offers. An image that links to a larger picture opens that picture; an image that links to a page opens the page in your browser, as other links do.
 
 ### Tables, code and expandable boxes
 
