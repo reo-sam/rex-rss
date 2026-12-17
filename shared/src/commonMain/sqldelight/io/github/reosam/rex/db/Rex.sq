@@ -130,6 +130,38 @@ CREATE TABLE LevelSuggestion (
 
 CREATE INDEX LevelSuggestion_feed ON LevelSuggestion(feedId, createdAt);
 
+-- Phone-only mode (M4): each blog Rex fetches itself. `id` is also the blog's Feed id. The fetch
+-- bookkeeping: validators from the last answer, and the backoff after failures (1 h, 6 h, 24 h).
+CREATE TABLE LocalFeed (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedUrl TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    siteUrl TEXT NOT NULL DEFAULT '',
+    addedAt INTEGER NOT NULL,
+    etag TEXT,
+    lastModified TEXT,
+    lastFetched INTEGER,
+    lastSuccess INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0,
+    failingSince INTEGER,
+    lastError TEXT,
+    nextFetch INTEGER NOT NULL DEFAULT 0
+);
+
+-- Phone-only mode: every post ever seen in a blog's feed, by the key that recognises it (GUID, link or a
+-- hash of title and date), with its stable local id (also its Entry id) and a hash of what it said, so a
+-- changed post is updated in place. A row stays when its post is pruned, so the post isn't added again.
+CREATE TABLE LocalEntry (
+    entryId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    firstSeen INTEGER NOT NULL,
+    pruned INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX LocalEntry_feed_key ON LocalEntry(feedId, key);
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -434,6 +466,39 @@ SELECT COUNT(*) FROM LevelSuggestion WHERE feedId = ? AND createdAt = ?;
 importSuggestion:
 INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
 
+-- Phone-only mode
+
+insertLocalFeed:
+INSERT INTO LocalFeed(feedUrl, title, siteUrl, addedAt) VALUES (?, ?, ?, ?);
+
+localFeeds:
+SELECT * FROM LocalFeed ORDER BY id;
+
+localFeedById:
+SELECT * FROM LocalFeed WHERE id = ?;
+
+localFeedByUrl:
+SELECT * FROM LocalFeed WHERE feedUrl = ?;
+
+updateLocalFeedInfo:
+UPDATE LocalFeed SET title = ?, siteUrl = ? WHERE id = ?;
+
+localEntryByKey:
+SELECT * FROM LocalEntry WHERE feedId = ? AND key = ?;
+
+insertLocalEntry:
+INSERT INTO LocalEntry(feedId, key, hash, firstSeen) VALUES (?, ?, ?, ?);
+
+setLocalEntryHash:
+UPDATE LocalEntry SET hash = ? WHERE entryId = ?;
+
+updateEntryText:
+UPDATE Entry SET title = ?, url = ?, author = ?, published = ?, changedAt = ?, wordCount = ?, serverGone = 0
+WHERE id = ?;
+
+localEntryCount:
+SELECT COUNT(*) FROM LocalEntry WHERE feedId = ? AND pruned = 0;
+
 -- Sign out
 
 clearCategories:
@@ -464,3 +529,7 @@ clearReadEvents:
 DELETE FROM ReadEvent;
 clearSuggestions:
 DELETE FROM LevelSuggestion;
+clearLocalFeeds:
+DELETE FROM LocalFeed;
+clearLocalEntries:
+DELETE FROM LocalEntry;

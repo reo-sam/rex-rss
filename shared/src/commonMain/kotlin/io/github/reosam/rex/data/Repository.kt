@@ -462,6 +462,7 @@ class RexRepository(
             q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
+            q.clearLocalFeeds(); q.clearLocalEntries()
         }
     }
 
