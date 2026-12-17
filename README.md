@@ -6,6 +6,8 @@ Rex works on its own, fetching each blog itself, or with your [Miniflux](https:/
 
 **Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows and a `.deb` for Debian and Ubuntu. No server is needed: choose "Start on this phone" and import an OPML file from your old reader, or add blogs one by one. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
 
+Rex doesn't update itself. To be told of new versions and install them in a tap, add it to [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss), which follows this repository's releases.
+
 On Windows and Linux, Rex shows Home, levels and the Digest like the phone app, with or without Miniflux, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
 CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, versioned 0.1.<run>.
