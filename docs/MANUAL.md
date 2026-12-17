@@ -171,7 +171,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 
 ## Moving to another device, and backups
 
-Miniflux keeps your subscriptions, posts, and read and starred status, so every device you sign in on has those already. What Miniflux doesn't keep is what you set in Rex. On this phone, without Miniflux, the file also lists the blogs you subscribe to (each feed's address and title). Settings → Move or back up saves that to a file:
+Miniflux keeps your subscriptions, posts, and read and starred status, so every device you sign in on has those already. What Miniflux doesn't keep is what you set in Rex. The file also lists the blogs you subscribe to (each feed's address and title), in either mode, so one file can set Rex up again with Miniflux or on a phone alone. Settings → Move or back up saves that to a file:
 
 - each blog's level, whether you set it by hand, and the order of Front
 - each blog's "Always load full article"
@@ -190,7 +190,7 @@ The file never holds your API key: each device signs in with a key of its own, w
 - Theme, text settings and posts per blog are replaced.
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
 
-- On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
+- On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
 
 **Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
 
