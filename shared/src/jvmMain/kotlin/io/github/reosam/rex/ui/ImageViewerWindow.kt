@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.testTag
 
 /** The desktop has no reader yet: a stand-in that names the image, so the way there can be tested. */
 @Composable
-actual fun ImageViewer(url: String, baseUrl: String, onDismiss: () -> Unit) {
+actual fun ImageViewer(url: String, baseUrl: String, background: String, onDismiss: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Color.Black).clickable(onClick = onDismiss).testTag("imageViewer"),
         contentAlignment = Alignment.Center,

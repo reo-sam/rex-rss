@@ -20,17 +20,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * A black WebView with zoom on and JavaScript off, showing only the image: it renders every format the
- * reader does (SVG, WebP, GIF, AVIF) and pinches and pans without a library. It is drawn over the reader in
- * the same window, not in a dialog: a WebView in a dialog window showed only black on a phone.
+ * A WebView with zoom on and JavaScript off, showing only the image on the reader's background: it renders
+ * every format the reader does (SVG, WebP, GIF, AVIF) and pinches and pans without a library. It is drawn
+ * over the reader in the same window.
  */
 @Composable
-actual fun ImageViewer(url: String, baseUrl: String, onDismiss: () -> Unit) {
+actual fun ImageViewer(url: String, baseUrl: String, background: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val view = remember(url) {
         WebView(context).apply {
-            setBackgroundColor(AndroidColor.BLACK)
+            setBackgroundColor(runCatching { AndroidColor.parseColor(background) }.getOrDefault(AndroidColor.BLACK))
             settings.apply {
                 javaScriptEnabled = false
                 allowFileAccess = false
@@ -51,12 +51,15 @@ actual fun ImageViewer(url: String, baseUrl: String, onDismiss: () -> Unit) {
                     return true
                 }
             }
-            loadDataWithBaseURL(baseUrl, imageViewerHtml(url), "text/html", "utf-8", null)
+            loadDataWithBaseURL(baseUrl, imageViewerHtml(url, background), "text/html", "utf-8", null)
         }
     }
     DisposableEffect(view) { onDispose { view.destroy() } }
     PlatformBackHandler(enabled = true) { currentOnDismiss() }
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("imageViewer")) {
+    val backdrop = remember(background) {
+        runCatching { Color(AndroidColor.parseColor(background)) }.getOrDefault(Color.Black)
+    }
+    Box(Modifier.fillMaxSize().background(backdrop).testTag("imageViewer")) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
     }
 }
