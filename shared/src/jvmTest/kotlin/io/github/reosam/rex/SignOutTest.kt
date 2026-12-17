@@ -1,5 +1,6 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.MemorySecretStore
 import io.github.reosam.rex.source.EntryPage
 import io.github.reosam.rex.source.EntryQuery
 import io.github.reosam.rex.source.FeedSource
