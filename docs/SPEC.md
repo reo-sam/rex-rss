@@ -75,7 +75,7 @@ Shows every post from that blog, newest first. Filtered posts sit in a collapsed
 
 ### Reader
 
-Opens at the place the user left off. Renders the full content the feed sent, with a one-tap fetch of the original page for truncated feeds. With Miniflux the fetch goes through the server first; on its own, Rex fetches the page on the device straight away. When when the server is refused, as Bloomberg refuses it, Rex extracts the article on the phone instead and shows whatever the site gives a visitor (for Matt Levine, the lead photo and the opening paragraphs). When that is still shorter than a full article, the text ends with a plain line, "Continues on the site", that opens the post in the browser. From M5 it ends with a quiet thumbs-down and a link to the blog's page.
+Opens at the place the user left off. Renders the full content the feed sent, with a one-tap fetch of the original page for truncated feeds. With Miniflux the fetch goes through the server first; on its own, Rex fetches the page on the device straight away. When the server is refused, as Bloomberg refuses it, Rex extracts the article on the phone instead and shows whatever the site gives a visitor (for Matt Levine, the lead photo and the opening paragraphs). When that is still shorter than a full article, the text ends with a plain line, "Continues on the site", that opens the post in the browser. From M5 it ends with a quiet thumbs-down and a link to the blog's page.
 
 ### Everything view
 
@@ -160,12 +160,12 @@ An export of 443 posts from the owner's 41 feeds (15 December 2026; full details
 
 ## Architecture and data model
 
-Miniflux fetches; the app curates on the phone:
+With Miniflux, the server fetches and the app curates on the device:
 
 ```
 Miniflux server --fetch--> FeedSource (Miniflux REST API) --sync--> Sync worker (background; pushes read status back)
                                                                          |
-Room database on the phone:  [App state: levels, rules, dislikes, positions]   [Entry cache: feeds, entries, read status]
+SQLDelight database on the device:  [App state: levels, rules, dislikes, positions]   [Entry cache: feeds, entries, read status]
                                           \                                        /
                                            +------> Curation engine <-------------+
                                                     (applies levels and rules, proposes rules from dislikes)
