@@ -1,5 +1,6 @@
 package io.github.reosam.rex.ui
 
+import io.github.reosam.rex.data.EmptyHome
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,8 @@ fun HomeScreen(
     onOpenPost: (Long) -> Unit,
     onOpenBlog: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** How to fetch now, for the empty Home: "pull down", or the desktop's pointer to Settings. */
+    refreshHint: String = "pull down",
 ) {
     var blogs by remember { mutableStateOf<List<HomeBlog>?>(null) }
     var now by remember { mutableStateOf(rex.now()) }
@@ -73,7 +76,17 @@ fun HomeScreen(
         when {
             list == null -> Unit
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(if (refreshing) "Fetching your blogs…" else "No blogs yet. Pull down to sync.",
+                val reason = remember(list) { rex.repo.emptyHomeReason() }
+                Text(when {
+                    refreshing -> "Fetching your blogs…"
+                    reason == EmptyHome.AllAway -> "All is quiet here. Every blog is on Digest or Quiet: Digest blogs " +
+                        "come together in the Digest tab, Quiet ones wait on their own pages. Move a blog to Front or " +
+                        "Shelf in Levels to see it here."
+                    reason == EmptyHome.NoPostsYet -> "No posts yet. ${refreshHint.replaceFirstChar { it.uppercase() }} to fetch."
+                    rex.isPhoneOnly -> "No blogs yet. Add a blog or import OPML in Settings, then $refreshHint to fetch."
+                    else -> "No blogs yet. ${refreshHint.replaceFirstChar { it.uppercase() }} to sync."
+                },
+                    modifier = Modifier.testTag("homeEmpty"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> HomeList(list, now, onOpenPost, onOpenBlog)

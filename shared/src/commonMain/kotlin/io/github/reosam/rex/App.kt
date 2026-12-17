@@ -1,10 +1,15 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.SettingsFileException
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,7 +29,13 @@ import androidx.compose.material3.Icon
 import io.github.reosam.rex.data.ReaderOrigin
 import androidx.compose.material3.MaterialTheme
 import io.github.reosam.rex.ui.BarIcon
+import io.github.reosam.rex.ui.AddBlogScreen
 import io.github.reosam.rex.ui.BlogScreen
+import io.github.reosam.rex.ui.BlogsSection
+import io.github.reosam.rex.ui.FileKind
+import io.github.reosam.rex.ui.PhoneStart
+import io.github.reosam.rex.ui.WelcomeScreen
+import io.github.reosam.rex.ui.importMessage
 import io.github.reosam.rex.ui.AboutScreen
 import io.github.reosam.rex.ui.HelpScreen
 import io.github.reosam.rex.ui.RexWordmark
@@ -58,6 +69,7 @@ sealed interface Screen {
     data object About : Screen
     data object Help : Screen
     data object ChangeServer : Screen
+    data object AddBlog : Screen
     data class Blog(val feedId: Long) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
 }
@@ -75,6 +87,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
         var newBlogLevel by remember { mutableStateOf(rex.repo.newBlogLevel) }
         var digestPeriod by remember { mutableStateOf(rex.repo.digestPeriod) }
+        var fetchOnMobileData by remember { mutableStateOf(rex.repo.fetchOnMobileData) }
         var textOptionsOpen by remember { mutableStateOf(false) }
         val screen = stack.last()
 
@@ -85,14 +98,46 @@ fun App(rex: RexApp, platform: RexPlatform) {
         }
         fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
         fun syncNow() = scope.launch { runCatching { rex.sync() } }
+        val snackbar = remember { SnackbarHostState() }
 
         if (!signedIn) {
             Scaffold { padding ->
-                SignInScreen(
+                WelcomeScreen(
+                    platform = platform,
                     initialUrl = rex.serverUrl.orEmpty(),
                     onSignIn = { url, key ->
                         rex.signIn(url, key)
                         stack.clear(); stack.add(Screen.Home)
+                        platform.onSignedIn()
+                        syncNow()
+                    },
+                    checkSettings = { text ->
+                        try { rex.previewSettings(text); null } catch (e: SettingsFileException) { e.message }
+                    },
+                    onStartOnPhone = { level, start ->
+                        rex.startOnThisPhone(level)
+                        newBlogLevel = level
+                        fetchOnMobileData = rex.repo.fetchOnMobileData
+                        stack.clear(); stack.add(Screen.Home)
+                        when (start) {
+                            is PhoneStart.Opml -> {
+                                val r = runCatching { rex.importOpml(start.text) }.getOrNull()
+                                if (r != null) scope.launch { snackbar.showSnackbar(importMessage(r)) }
+                            }
+                            is PhoneStart.Settings -> {
+                                val r = runCatching { rex.importSettings(rex.previewSettings(start.text), subscribeMissing = true) }.getOrNull()
+                                newBlogLevel = rex.repo.newBlogLevel
+                                digestPeriod = rex.repo.digestPeriod
+                                postsPerBlog = rex.repo.postsPerBlog
+                                if (r != null) scope.launch {
+                                    snackbar.showSnackbar(
+                                        (if (r.subscribed == 1) "Added 1 blog" else "Added ${r.subscribed} blogs") +
+                                            " from your settings file, with their levels."
+                                    )
+                                }
+                            }
+                            PhoneStart.AddBlog -> stack.add(Screen.AddBlog)
+                        }
                         platform.onSignedIn()
                         syncNow()
                     },
@@ -105,6 +150,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         PlatformBackHandler(enabled = stack.size > 1) { back() }
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("snackbar")) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -167,6 +213,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             onRefresh = { syncNow() },
                             onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
                             onOpenBlog = { go(Screen.Blog(it)) },
+                            refreshHint = platform.refreshHint,
                         )
                     } else {
                         DigestScreen(
@@ -179,6 +226,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     }
                 }
                 Screen.Settings -> SettingsScreen(
+                    phoneOnly = rex.isPhoneOnly,
+                    deviceName = platform.deviceName,
                     serverUrl = rex.serverUrl.orEmpty(),
                     username = rex.username.orEmpty(),
                     postsPerBlog = postsPerBlog,
@@ -197,17 +246,31 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
                     onHelp = { go(Screen.Help) },
+                    fetchOnMobileData = if (rex.isPhoneOnly && platform.hasMobileData) fetchOnMobileData else null,
+                    onFetchOnMobileData = {
+                        rex.repo.fetchOnMobileData = it
+                        fetchOnMobileData = it
+                        platform.fetchingRulesChanged()
+                    },
+                    blogs = if (rex.isPhoneOnly) {
+                        { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog) }, onImported = { syncNow() }) }
+                    } else null,
                     transfer = if (platform.canUseFiles) {
                         { SettingsTransferSection(rex, platform, onImported = {
                             postsPerBlog = rex.repo.postsPerBlog
                             newBlogLevel = rex.repo.newBlogLevel
                             digestPeriod = rex.repo.digestPeriod
-                        }) }
+                        }, onSubscribed = { syncNow() }) }
+                    } else null,
+                    onExportFirst = if (platform.canUseFiles) {
+                        { done -> platform.saveFile(rex.settingsFileName(), rex.exportSettings(), FileKind.Settings, done) }
                     } else null,
                     onSignOut = {
                         platform.onSignedOut()
-                        rex.signOut()
-                        stack.clear(); stack.add(Screen.Home)
+                        scope.launch {
+                            rex.signOut()
+                            stack.clear(); stack.add(Screen.Home)
+                        }
                     },
                     modifier = inner,
                 )
@@ -250,6 +313,26 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     feedId = screen.feedId,
                     onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Blog(screen.feedId))) },
                     onOpenSite = platform::openUrl,
+                    onUnsubscribe = if (rex.isPhoneOnly) {
+                        {
+                            val feedId = screen.feedId
+                            val title = rex.repo.feed(feedId)?.title.orEmpty()
+                            val at = rex.unsubscribe(feedId)
+                            back()
+                            scope.launch {
+                                val result = snackbar.showSnackbar(
+                                    "Unsubscribed from $title", actionLabel = "Undo", duration = SnackbarDuration.Long,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) rex.undoUnsubscribe(feedId)
+                                else rex.purgeUnsubscribed(before = at)
+                            }
+                        }
+                    } else null,
+                    modifier = inner,
+                )
+                Screen.AddBlog -> AddBlogScreen(
+                    rex = rex,
+                    onAdded = { replaceTop(Screen.Blog(it)) },
                     modifier = inner,
                 )
             }
@@ -265,6 +348,7 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.About -> "About"
     Screen.Help -> "Help"
     Screen.ChangeServer -> "Server"
+    Screen.AddBlog -> "Add a blog"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()
 }

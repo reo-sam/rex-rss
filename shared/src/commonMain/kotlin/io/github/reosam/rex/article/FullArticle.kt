@@ -52,12 +52,13 @@ data class FullArticleResult(val content: String, val fromPhone: Boolean, val co
 suspend fun loadFullArticle(
     feedContent: String,
     postUrl: String,
-    server: suspend () -> String,
+    /** Miniflux's copy; null in phone-only mode, which goes straight to the page. */
+    server: (suspend () -> String)?,
     fetchPage: suspend (String) -> FetchedPage,
 ): FullArticleResult {
     val feedWords = wordCount(feedContent)
     var failure: Exception? = null
-    val fromServer = try {
+    val fromServer = if (server == null) null else try {
         server()
     } catch (e: CancellationException) {
         throw e

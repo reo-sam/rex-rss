@@ -2,6 +2,7 @@ package io.github.reosam.rex.android
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.net.ConnectivityManager
 import android.os.Build
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.CrashInfo
@@ -19,7 +20,12 @@ class RexApplication : Application() {
         // First, so a crash anywhere after this is saved for Settings → Crash reports
         val crashes = FileCrashLog(File(filesDir, "crashes"))
         installCrashHandler(crashes, crashInfo())
-        rex = RexApp(androidDatabase(this), KeystoreSecretStore(this), crashReports = crashes)
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        rex = RexApp(
+            androidDatabase(this), KeystoreSecretStore(this), crashReports = crashes,
+            appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "dev",
+            onMobileData = { connectivity?.isActiveNetworkMetered == true },
+        )
         if (rex.signedIn.value) SyncScheduler.schedulePeriodic(this)
     }
 

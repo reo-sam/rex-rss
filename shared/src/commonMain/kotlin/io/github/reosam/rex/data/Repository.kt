@@ -82,8 +82,8 @@ class RexRepository(
     /**
      * Home, top to bottom: Front blogs in their dragged order, then Shelf blogs by when they last published,
      * then Shelf blogs with no post for 30 days (the Older section). Digest and Quiet blogs are not on Home.
-     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's unread posts of the last 30 days
-     * come first, however many.
+     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's card also keeps every unread post
+     * of the last 30 days, however many, and lists them all newest first.
      */
     fun home(postsPerBlog: Int): List<HomeBlog> {
         val limit = postsPerBlog.toLong()
@@ -107,7 +107,9 @@ class RexRepository(
                 val rest = latest(f.id, limit + pinned.size, dimOld = false)
                     .filter { it.id !in pinnedIds }
                     .take((postsPerBlog - pinned.size).coerceAtLeast(0))
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, pinned + rest, HomeSection.Front)
+                // Which posts: every unopened one of the last 30 days, then the newest. In what order: newest
+                // first, always; unopened ones first put old posts above new ones and read as a sorting error.
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
             } + recent.map { f ->
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Recent)
             } + older.map { f ->
@@ -142,14 +144,21 @@ class RexRepository(
             e.starred != 0L, content)
     }
 
-    /** Changes read status here at once and queues it for Miniflux; the next sync sends it. */
+    /** Phone-only mode keeps read and starred here alone, with nothing to send. */
+    private val phoneOnly: Boolean get() = value(KEY_MODE) == MODE_LOCAL
+
+    /**
+     * Changes read status here at once and queues it for Miniflux; the next sync sends it. In phone-only
+     * mode it is only changed here.
+     */
     fun setRead(entryId: Long, read: Boolean) {
+        val local = phoneOnly
         db.transaction {
             val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
             val pending = q.outboxFor(entryId).executeAsOneOrNull()
             if ((current.read != 0L) == read && pending == null) return@transaction
             q.setRead(if (read) 1 else 0, entryId)
-            q.queueStatus(entryId, if (read) 1 else 0, now())
+            if (!local) q.queueStatus(entryId, if (read) 1 else 0, now())
         }
     }
 
@@ -173,14 +182,15 @@ class RexRepository(
         }
     }
 
-    /** Stars or unstars here at once and queues the wanted state for Miniflux; the next sync sends it. */
+    /** Stars or unstars here at once and queues the wanted state for Miniflux (not in phone-only mode). */
     fun setStarred(entryId: Long, starred: Boolean) {
+        val local = phoneOnly
         db.transaction {
             val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
             val pending = q.starOutboxFor(entryId).executeAsOneOrNull()
             if ((current.starred != 0L) == starred && pending == null) return@transaction
             q.setStarred(if (starred) 1 else 0, entryId)
-            q.queueStar(entryId, if (starred) 1 else 0, now())
+            if (!local) q.queueStar(entryId, if (starred) 1 else 0, now())
         }
     }
 
@@ -436,6 +446,13 @@ class RexRepository(
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
         set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
 
+    /** Why Home is empty: no blogs yet, every blog on Digest or Quiet, or blogs on Home with no posts yet. */
+    fun emptyHomeReason(): EmptyHome {
+        val feeds = q.allFeeds().executeAsList().filter { it.removed == 0L }
+        if (feeds.isEmpty()) return EmptyHome.NoBlogs
+        return if (feeds.all { level(it.id) == Level.Digest || level(it.id) == Level.Quiet }) EmptyHome.AllAway else EmptyHome.NoPostsYet
+    }
+
     /** The level a newly subscribed blog starts on; Shelf unless changed. Not a choice made by hand. */
     var newBlogLevel: Level
         get() = value(KEY_NEW_BLOG_LEVEL)?.toLongOrNull()?.let { Level.fromCode(it) } ?: Level.Shelf
@@ -451,6 +468,22 @@ class RexRepository(
         get() = ThemeChoice.decode(value(KEY_THEME))
         set(v) = putValue(KEY_THEME, v.key)
 
+    /** Phone-only mode: fetch blogs on mobile data too. On unless turned off. */
+    var fetchOnMobileData: Boolean
+        get() = value(KEY_FETCH_ON_MOBILE_DATA) != "0"
+        set(v) = putValue(KEY_FETCH_ON_MOBILE_DATA, if (v) "1" else "0")
+
+    /**
+     * Phone-only mode: why a blog's feed isn't being fetched, such as "Couldn't fetch since 12 Dec: the
+     * site answered 404", or null while it works (and always with Miniflux).
+     */
+    fun fetchProblem(feedId: Long, zoneId: String? = null): String? {
+        val f = q.localFeedById(feedId).executeAsOneOrNull() ?: return null
+        val since = f.failingSince ?: return null
+        val (_, m, d) = localDate(since, zoneId)
+        return "Couldn't fetch since $d ${shortMonth(m)}: ${f.lastError ?: "unknown error"}"
+    }
+
     val lastSyncEnd: Long? get() = value(KEY_LAST_SYNC_END)?.toLongOrNull()
 
     val lastSyncError: String? get() = value(KEY_LAST_SYNC_ERROR)?.takeIf { it.isNotEmpty() }
@@ -462,6 +495,7 @@ class RexRepository(
             q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
+            q.clearLocalFeeds(); q.clearLocalEntries()
         }
     }
 
@@ -472,6 +506,10 @@ class RexRepository(
         const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_THEME = "theme"
         const val KEY_SERVER_URL = "serverUrl"
+        /** "local" in phone-only mode; absent with Miniflux (or before either is chosen). */
+        const val KEY_MODE = "mode"
+        const val MODE_LOCAL = "local"
+        const val KEY_FETCH_ON_MOBILE_DATA = "fetchOnMobileData"
         const val KEY_USERNAME = "username"
         const val KEY_LAST_SYNC_START = "lastSyncStart"
         const val KEY_LAST_SYNC_END = "lastSyncEnd"
@@ -483,3 +521,6 @@ class RexRepository(
         const val DIGEST_PAST_WEEKS = 12
     }
 }
+
+/** Why Home has nothing to show. */
+enum class EmptyHome { NoBlogs, AllAway, NoPostsYet }

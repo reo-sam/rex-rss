@@ -75,6 +75,9 @@ private val fullMonths = listOf("January", "February", "March", "April", "May", 
 
 private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
+/** "Dec" for 12. */
+fun shortMonth(month: Int): String = months[month - 1]
+
 /** "8 to 14 Dec" or "29 Dec to 4 Jan": the week's Monday and Sunday. */
 fun weekLabel(weekStart: Long, zoneId: String?): String {
     val (_, m1, d1) = localDate(weekStart, zoneId)

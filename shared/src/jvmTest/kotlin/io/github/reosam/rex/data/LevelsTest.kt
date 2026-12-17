@@ -76,14 +76,16 @@ class LevelsTest {
     }
 
     @Test
-    fun aFrontBlogsNewPostStaysAtTheTopOfItsCardUntilOpened() {
+    fun aFrontBlogsUnopenedPostStaysOnItsCardUntilOpenedInDateOrder() {
         val t = LevelTestData()
         t.blog(1)
         val waiting = t.post(1, 3 * day)
         val newer1 = t.post(1, 2 * day, read = true)
         val newer2 = t.post(1, 1 * day, read = true)
         t.repo.setLevel(1, Level.Front)
-        assertEquals(listOf(waiting, newer2), t.repo.home(2).single().posts.map { it.id })
+        // The unopened post keeps its place on the card, but the card stays newest first
+        assertEquals(listOf(newer2, waiting), t.repo.home(2).single().posts.map { it.id })
+        assertEquals(listOf(newer2, newer1, waiting), t.repo.home(3).single().posts.map { it.id })
         // On Shelf the same blog shows its newest two
         t.repo.setLevel(1, Level.Shelf)
         assertEquals(listOf(newer2, newer1), t.repo.home(2).single().posts.map { it.id })

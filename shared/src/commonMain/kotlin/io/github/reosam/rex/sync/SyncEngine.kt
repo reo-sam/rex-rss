@@ -65,6 +65,17 @@ class SyncEngine(
 
     private suspend fun doSync(source: FeedSource, start: Long, forceFull: Boolean): SyncReport {
         val pushed = push(source)
+        // Phone-only mode fetches the blogs' feeds here; Miniflux has done it already. When fetching
+        // fails (offline, or waiting for Wi-Fi) the rest still runs, so blogs just added show up, and the
+        // error is reported at the end.
+        val refreshError = try {
+            source.refresh()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
 
         val categories = source.categories()
         val feeds = source.feeds()
@@ -132,6 +143,7 @@ class SyncEngine(
             }
         }
         q.refreshLastPublished()
+        if (refreshError != null) throw refreshError
         return SyncReport(full, pushed, fetched, gone)
     }
 
@@ -189,6 +201,9 @@ class SyncEngine(
         if (entries.isEmpty()) return
         db.transaction {
             for (e in entries) {
+                // Already here as it is (changed_after's margin, or phone-only mode reading its own posts back)
+                val have = q.entryChangedAt(e.id).executeAsOneOrNull()
+                if (have != null && have.changedAt == e.changedAt && have.serverGone == 0L) continue
                 val queued = q.outboxFor(e.id).executeAsOneOrNull()
                 val read = queued?.read ?: if (e.read) 1L else 0L
                 val starred = q.starOutboxFor(e.id).executeAsOneOrNull()?.starred ?: if (e.starred) 1L else 0L

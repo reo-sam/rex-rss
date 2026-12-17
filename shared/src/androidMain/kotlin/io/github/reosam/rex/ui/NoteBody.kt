@@ -37,7 +37,7 @@ actual fun NoteBody(html: String, baseUrl: String, background: Color, onLink: (S
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    fontResponse(fonts, request)
+                    fontResponse(fonts, request) ?: noFavicon(request)
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     currentOnLink(request.url.toString())

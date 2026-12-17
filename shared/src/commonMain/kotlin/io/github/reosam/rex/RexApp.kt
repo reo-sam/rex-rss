@@ -3,6 +3,7 @@ package io.github.reosam.rex
 import io.github.reosam.rex.data.SettingsTransfer
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
+import io.github.reosam.rex.data.Level
 import io.github.reosam.rex.data.localDate
 import io.github.reosam.rex.article.loadFullArticle
 import io.github.reosam.rex.data.CrashReports
@@ -12,7 +13,20 @@ import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_MODE
+import io.github.reosam.rex.data.RexRepository.Companion.MODE_LOCAL
+import io.github.reosam.rex.local.FeedDiscovery
+import io.github.reosam.rex.local.FeedFetcher
+import io.github.reosam.rex.local.FoundFeed
+import io.github.reosam.rex.local.LocalStore
+import io.github.reosam.rex.local.OpmlBlog
+import io.github.reosam.rex.local.parseOpml
+import io.github.reosam.rex.local.writeOpml
+import io.github.reosam.rex.local.LocalFetch
+import io.github.reosam.rex.local.feedUserAgent
+import io.github.reosam.rex.local.httpFeedFetcher
 import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.LocalFeedSource
 import io.github.reosam.rex.source.HttpPageFetcher
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.source.PageFetcher
@@ -21,7 +35,13 @@ import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
@@ -35,6 +55,9 @@ data class SyncStatus(val running: Boolean = false, val lastError: String? = nul
  * @param pageFetcher downloads a post's own page for the full-article fallback; tests use saved pages
  * @param crashReports the crash log the platform's crash handler writes to
  * @param sourceFactory builds the server client; tests swap in a fake
+ * @param appVersion goes into the User-Agent phone-only mode sends to blogs
+ * @param onMobileData true while the device's connection is metered (mobile data)
+ * @param feedFetcher phone-only mode's feed downloads; tests use a local server or a fake
  */
 class RexApp(
     val db: RexDatabase,
@@ -43,11 +66,17 @@ class RexApp(
     private val pageFetcher: PageFetcher = HttpPageFetcher(),
     /** Crashes saved on this device, for Settings → Crash reports. */
     val crashReports: CrashReports = NoCrashReports,
+    val appVersion: String = "dev",
+    private val onMobileData: () -> Boolean = { false },
+    feedFetcher: FeedFetcher? = null,
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)
     private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
+    private val fetcher by lazy { feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)) }
+    private val localFetch by lazy { LocalFetch(db, fetcher, now) }
+    private val discovery by lazy { FeedDiscovery(fetcher) }
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
 
@@ -63,7 +92,21 @@ class RexApp(
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
-    private fun isSignedInNow() = repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null
+    private fun isSignedInNow() = isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null)
+
+    /** Phone-only mode: Rex fetches the blogs itself, with no server. */
+    val isPhoneOnly: Boolean get() = repo.value(KEY_MODE) == MODE_LOCAL
+
+    /** Starts phone-only mode on an empty device, with blogs added from now on starting on [newBlogLevel]. */
+    fun startOnThisPhone(newBlogLevel: Level? = null) {
+        if (!isPhoneOnly) {
+            secrets.clear()
+            repo.clearAll()
+        }
+        repo.putValue(KEY_MODE, MODE_LOCAL)
+        if (newBlogLevel != null) repo.newBlogLevel = newBlogLevel
+        _signedIn.value = true
+    }
 
     val serverUrl: String? get() = repo.value(KEY_SERVER_URL)
 
@@ -80,14 +123,16 @@ class RexApp(
     fun previewSettings(text: String): ImportPreview = transfer.preview(text)
 
     /** Applies a previewed settings file. */
-    fun importSettings(preview: ImportPreview): ImportResult {
-        val result = transfer.apply(preview)
+    fun importSettings(preview: ImportPreview, subscribeMissing: Boolean = true): ImportResult {
+        if (isPhoneOnly) purgeUnsubscribed(now())
+        val result = transfer.apply(preview, subscribeMissing)
         _theme.value = repo.theme
         return result
     }
     val username: String? get() = repo.value(KEY_USERNAME)
 
     fun source(): FeedSource? {
+        if (isPhoneOnly) return LocalFeedSource(db, localFetch, mayFetch = { repo.fetchOnMobileData || !onMobileData() })
         val url = repo.value(KEY_SERVER_URL) ?: return null
         val key = secrets.readApiKey() ?: return null
         return sourceFactory(url, key)
@@ -100,23 +145,154 @@ class RexApp(
     suspend fun signIn(url: String, key: String) {
         val normalized = normalizeServerUrl(url)
         val account = sourceFactory(normalized, key.trim()).me()
-        if (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized) repo.clearAll()
+        if (isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized)) repo.clearAll()
         secrets.writeApiKey(key.trim())
         repo.putValue(KEY_SERVER_URL, normalized)
         repo.putValue(KEY_USERNAME, account.username)
         _signedIn.value = true
     }
 
-    /** Forgets the server and key and empties the local database. */
-    fun signOut() {
+    /**
+     * "Sign out" with Miniflux, "Start over" in phone-only mode: forgets the server and key, or the blogs,
+     * empties the local database and goes back to the first screen.
+     */
+    suspend fun signOut() {
+        // A fetch still running (a long first import, say) would otherwise write its blogs back into the
+        // emptied database: stop every tracked job and wait for it to end before clearing anything.
+        val jobs = workLock.withLock { work.toList() }
+        jobs.forEach { it.cancel() }
+        jobs.forEach { it.join() }
         secrets.clear()
         repo.clearAll()
         _status.value = SyncStatus()
         _signedIn.value = false
     }
 
+    /** Syncs, fetches and blog additions running now, so [signOut] can stop them first. */
+    private val work = mutableSetOf<Job>()
+    private val workLock = Mutex()
+
+    /** Runs [block] as tracked work: [signOut] cancels it and waits for it before clearing the database. */
+    private suspend fun <T> tracked(block: suspend () -> T): T = coroutineScope {
+        val job = coroutineContext[Job]!!
+        workLock.withLock { work += job }
+        try {
+            block()
+        } finally {
+            withContext(NonCancellable) { workLock.withLock { work -= job } }
+        }
+    }
+
+    // Subscriptions
+
+    /** "Add a blog": the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
+    suspend fun findFeeds(address: String): List<FoundFeed> = discovery.discover(address)
+
+    /** The blog already subscribed at [feedUrl] in phone-only mode, if any. */
+    fun subscribedAt(feedUrl: String): Long? =
+        db.rexQueries.localFeedByUrl(feedUrl).executeAsOneOrNull()?.takeIf { it.removedAt == null }?.id
+
+    /**
+     * Subscribes to a feed found by [findFeeds] in phone-only mode, with the posts already fetched, and
+     * syncs so it appears on the "New blogs start on" level. Returns the blog's id.
+     */
+    suspend fun addBlog(found: FoundFeed): Long = tracked { addBlogNow(found) }
+
+    private suspend fun addBlogNow(found: FoundFeed): Long {
+        purgeUnsubscribed(now())
+        subscribedAt(found.url)?.let { return it }
+        val id = LocalStore(db, now).run {
+            val id = subscribe(found.url, found.title, found.feed.siteUrl)
+            store(id, found.feed)
+            id
+        }
+        localFetch.prune(id)
+        db.rexQueries.localFetchWorked(found.etag, found.lastModified, now(), id)
+        runCatching { sync() }
+        return id
+    }
+
+    data class OpmlImport(val added: Int, val skipped: Int)
+
+    /**
+     * Phone-only mode: subscribes to every blog in an OPML file that isn't subscribed yet. Fetching them
+     * is left to the next sync. Throws [io.github.reosam.rex.local.OpmlException] for a file that isn't OPML.
+     */
+    fun importOpml(text: String): OpmlImport {
+        val blogs = parseOpml(text.encodeToByteArray())
+        purgeUnsubscribed(now())
+        val store = LocalStore(db, now)
+        var added = 0
+        db.transaction {
+            for (b in blogs) {
+                if (subscribedAt(b.feedUrl) != null) continue
+                store.subscribe(b.feedUrl, b.title, b.siteUrl)
+                added++
+            }
+        }
+        return OpmlImport(added, blogs.size - added)
+    }
+
+    /** Every subscribed blog as OPML, in either mode; phone-only includes blogs not fetched yet. */
+    fun exportOpml(): String = writeOpml(
+        if (isPhoneOnly) {
+            db.rexQueries.localFeeds().executeAsList().map { OpmlBlog(it.feedUrl, it.title, it.siteUrl) }
+                .sortedBy { it.title.lowercase() }
+        } else {
+            db.rexQueries.subscriptions().executeAsList().map { OpmlBlog(it.feedUrl, it.title, it.siteUrl) }
+        },
+    )
+
+    /** rex-subscriptions-2026-12-17.opml, by the device's date. */
+    fun opmlFileName(): String {
+        val (y, m, d) = localDate(now(), null)
+        return "rex-subscriptions-$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}.opml"
+    }
+
+    /**
+     * Phone-only mode: hides the blog at once; its posts and level go once Undo is no longer offered.
+     * Returns the time to pass to [purgeUnsubscribed] then.
+     */
+    fun unsubscribe(feedId: Long): Long {
+        val at = now()
+        db.transaction {
+            db.rexQueries.setLocalFeedRemoved(at, feedId)
+            db.rexQueries.setFeedRemoved(1, feedId)
+        }
+        return at
+    }
+
+    fun undoUnsubscribe(feedId: Long) {
+        db.transaction {
+            db.rexQueries.setLocalFeedRemoved(null, feedId)
+            db.rexQueries.setFeedRemoved(0, feedId)
+        }
+    }
+
+    /** Deletes blogs unsubscribed at or before [before], with their posts, level and history. */
+    fun purgeUnsubscribed(before: Long = now() - UNDO_WINDOW_MS) {
+        val q = db.rexQueries
+        val gone = q.localFeedsRemovedBefore(before).executeAsList()
+        if (gone.isEmpty()) return
+        db.transaction {
+            for (feedId in gone) {
+                val ids = q.entryIdsOfFeed(feedId).executeAsList()
+                ids.chunked(500).forEach { chunk ->
+                    q.deleteEntries(chunk); q.deleteContents(chunk); q.deletePositions(chunk)
+                    q.deleteFullContents(chunk); q.deleteOutboxRows(chunk); q.deleteStarOutboxRows(chunk)
+                }
+                q.deleteLocalEntriesOf(feedId); q.deleteLocalFeed(feedId); q.deleteFeed(feedId)
+                q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
+                q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
+            }
+        }
+    }
+
     /** Full sync. Returns null when not signed in. Errors are kept for Settings and rethrown. */
-    suspend fun sync(forceFull: Boolean = false): SyncReport? {
+    suspend fun sync(forceFull: Boolean = false): SyncReport? = tracked { syncNow(forceFull) }
+
+    private suspend fun syncNow(forceFull: Boolean): SyncReport? {
+        if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.value = _status.value.copy(running = true)
         return try {
@@ -128,15 +304,15 @@ class RexApp(
     }
 
     /** Sends queued read status only. */
-    suspend fun pushOutbox(): Int {
-        val source = source() ?: return 0
-        return engine.pushOutbox(source)
+    suspend fun pushOutbox(): Int = tracked {
+        val source = source() ?: return@tracked 0
+        engine.pushOutbox(source)
     }
 
     /**
      * Fetches [entryId]'s full article and keeps it locally: through the server, or on the phone when the
      * server can't load the page or gets less than the feed sent (see [loadFullArticle] in the article
-     * package). Throws when not signed in or when neither could load an article.
+     * package). Phone-only mode goes straight to the page. Throws when not signed in or when neither could load an article.
      */
     suspend fun loadFullArticle(entryId: Long): String {
         val source = source() ?: throw SourceException.Unreachable(null)
@@ -144,7 +320,7 @@ class RexApp(
         val result = loadFullArticle(
             feedContent = post?.content.orEmpty(),
             postUrl = post?.url.orEmpty(),
-            server = { source.fullArticle(entryId) },
+            server = if (isPhoneOnly) null else ({ source.fullArticle(entryId) }),
             fetchPage = pageFetcher::fetch,
         )
         repo.saveFullArticle(entryId, result.content)
@@ -163,6 +339,9 @@ class RexApp(
     }
 
     companion object {
+        /** How long Undo is offered after unsubscribing; a sync after that deletes the blog. */
+        const val UNDO_WINDOW_MS = 60L * 1000
+
         /** Opening the app syncs when the last sync is older than this. */
         const val STALE_AFTER_MS = 15L * 60 * 1000
     }

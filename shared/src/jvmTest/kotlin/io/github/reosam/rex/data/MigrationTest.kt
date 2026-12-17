@@ -59,7 +59,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(4L, RexDatabase.Schema.version)
+        assertEquals(5L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -75,5 +75,9 @@ class MigrationTest {
         repo.recordOpen(5)
         assertEquals(1, repo.readEvents(5).size)
         assertEquals(Level.Quiet, repo.level(2))
+        // M4's phone-only tables exist and start empty
+        assertEquals(0, db.rexQueries.localFeeds().executeAsList().size)
+        val id = io.github.reosam.rex.local.LocalStore(db).subscribe("https://b.example/feed", "b.example")
+        assertEquals("https://b.example/feed", db.rexQueries.localFeedById(id).executeAsOne().feedUrl)
     }
 }

@@ -15,6 +15,7 @@ import io.github.reosam.rex.data.FileSecretStore
 import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +33,11 @@ fun main() {
         androidVersion = "none (${System.getProperty("os.name")} ${System.getProperty("os.version")})",
         deviceModel = System.getProperty("os.arch").orEmpty(),
     ))
-    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes)
+    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes,
+        appVersion = "desktop")
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open
+    // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open. In
+    // phone-only mode a sync is the fetch: each blog that's due is fetched from its own site
     background.launch {
         rex.syncIfStale()
         while (true) {
@@ -53,17 +56,25 @@ fun main() {
 
         override val showsPostsInApp: Boolean get() = false
 
+        // Phone-only mode works here too: the same first screen, worded for a computer, fetching each blog
+        // while the window is open (the loop above); there's no mobile data to save
+        override val deviceName: String get() = "computer"
+
+        override val hasMobileData: Boolean get() = false
+
+        override val refreshHint: String get() = "use Sync now in Settings"
+
         override val canUseFiles: Boolean get() = true
 
-        override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) {
-            val dialog = FileDialog(null as Frame?, "Export Rex settings", FileDialog.SAVE).apply { file = fileName }
+        override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Export ${kind.what}", FileDialog.SAVE).apply { file = fileName }
             dialog.isVisible = true
             val name = dialog.file ?: return done(false)
             done(runCatching { File(dialog.directory, name).writeText(text) }.isSuccess)
         }
 
-        override fun openFile(done: (String?) -> Unit) {
-            val dialog = FileDialog(null as Frame?, "Import Rex settings", FileDialog.LOAD).apply { file = "*.json" }
+        override fun openFile(kind: FileKind, done: (String?) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Import ${kind.what}", FileDialog.LOAD).apply { file = "*.${kind.extension}" }
             dialog.isVisible = true
             val name = dialog.file ?: return done(null)
             done(runCatching { File(dialog.directory, name).readText() }.getOrNull())

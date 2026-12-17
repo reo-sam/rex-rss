@@ -9,6 +9,7 @@ import io.github.reosam.rex.source.PageException
 import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.sync.FakeFeedSource
+import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 
 const val GOOD_KEY = "good-key"
@@ -35,7 +36,12 @@ fun testApp(
         }
     })
 
-class RecordingPlatform : RexPlatform {
+/** [desktop] makes it answer as the Windows and Linux app's platform does (see desktopApp's Main.kt). */
+class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
+    override val deviceName: String get() = if (desktop) "computer" else "phone"
+    override val hasMobileData: Boolean get() = !desktop
+    override val refreshHint: String get() = if (desktop) "use Sync now in Settings" else "pull down"
+    override val showsPostsInApp: Boolean get() = !desktop
     val opened = mutableListOf<String>()
     var signedIn = 0
     var signedOut = 0
@@ -54,6 +60,6 @@ class RecordingPlatform : RexPlatform {
     /** What the next "open a file" returns; null as if the person cancelled. */
     var fileToOpen: String? = null
     override val canUseFiles: Boolean get() = true
-    override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
-    override fun openFile(done: (String?) -> Unit) = done(fileToOpen)
+    override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
+    override fun openFile(kind: FileKind, done: (String?) -> Unit) = done(fileToOpen)
 }

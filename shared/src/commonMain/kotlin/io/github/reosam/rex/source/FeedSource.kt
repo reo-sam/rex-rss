@@ -1,10 +1,18 @@
 package io.github.reosam.rex.source
 
+import io.github.reosam.rex.local.FetchReport
+
 /**
- * Everything Rex needs from a feed server. Miniflux is the only one in M1; FreshRSS or
- * on-device fetching can implement this later without touching the screens.
+ * Everything Rex needs from a feed server: Miniflux ([MinifluxSource]) or the phone itself
+ * ([LocalFeedSource]). The screens never need to know which.
  */
 interface FeedSource {
+    /**
+     * Brings the source itself up to date before a sync reads it. Miniflux fetches feeds on its own
+     * schedule, so this does nothing there; phone-only mode fetches the blogs' feeds here.
+     */
+    suspend fun refresh(): FetchReport? = null
+
     /** The signed-in account. Also how a server address and key are checked. */
     suspend fun me(): RemoteAccount
 
@@ -89,4 +97,7 @@ sealed class SourceException(message: String, cause: Throwable? = null) : Except
 
     /** Miniflux answered with an error. */
     class Server(val status: Int, detail: String) : SourceException("The server answered $status: $detail")
+
+    /** Phone-only mode on mobile data with "Fetch on mobile data" off. */
+    class WaitingForWifi : SourceException("Fetching waits for Wi-Fi: Fetch on mobile data is off in Settings.")
 }

@@ -130,6 +130,39 @@ CREATE TABLE LevelSuggestion (
 
 CREATE INDEX LevelSuggestion_feed ON LevelSuggestion(feedId, createdAt);
 
+-- Phone-only mode (M4): each blog Rex fetches itself. `id` is also the blog's Feed id. The fetch
+-- bookkeeping: validators from the last answer, and the backoff after failures (1 h, 6 h, 24 h).
+CREATE TABLE LocalFeed (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedUrl TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    siteUrl TEXT NOT NULL DEFAULT '',
+    addedAt INTEGER NOT NULL,
+    etag TEXT,
+    lastModified TEXT,
+    lastFetched INTEGER,
+    lastSuccess INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0,
+    failingSince INTEGER,
+    lastError TEXT,
+    nextFetch INTEGER NOT NULL DEFAULT 0,
+    removedAt INTEGER                         -- unsubscribed; deleted once Undo is no longer offered
+);
+
+-- Phone-only mode: every post ever seen in a blog's feed, by the key that recognises it (GUID, link or a
+-- hash of title and date), with its stable local id (also its Entry id) and a hash of what it said, so a
+-- changed post is updated in place. A row stays when its post is pruned, so the post isn't added again.
+CREATE TABLE LocalEntry (
+    entryId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    firstSeen INTEGER NOT NULL,
+    pruned INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX LocalEntry_feed_key ON LocalEntry(feedId, key);
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -434,6 +467,128 @@ SELECT COUNT(*) FROM LevelSuggestion WHERE feedId = ? AND createdAt = ?;
 importSuggestion:
 INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
 
+-- Phone-only mode
+
+insertLocalFeed:
+INSERT INTO LocalFeed(feedUrl, title, siteUrl, addedAt) VALUES (?, ?, ?, ?);
+
+localFeeds:
+SELECT * FROM LocalFeed WHERE removedAt IS NULL ORDER BY id;
+
+localFeedById:
+SELECT * FROM LocalFeed WHERE id = ?;
+
+localFeedByUrl:
+SELECT * FROM LocalFeed WHERE feedUrl = ?;
+
+updateLocalFeedInfo:
+UPDATE LocalFeed SET title = ?, siteUrl = ? WHERE id = ?;
+
+localEntryByKey:
+SELECT * FROM LocalEntry WHERE feedId = ? AND key = ?;
+
+insertLocalEntry:
+INSERT INTO LocalEntry(feedId, key, hash, firstSeen) VALUES (?, ?, ?, ?);
+
+setLocalEntryHash:
+UPDATE LocalEntry SET hash = ? WHERE entryId = ?;
+
+updateEntryText:
+UPDATE Entry SET title = ?, url = ?, author = ?, published = ?, changedAt = ?, wordCount = ?, serverGone = 0
+WHERE id = ?;
+
+localEntryCount:
+SELECT COUNT(*) FROM LocalEntry WHERE feedId = ? AND pruned = 0;
+
+-- Fetching: blogs whose backoff has run out (0 when the last fetch worked)
+localFeedsDue:
+SELECT * FROM LocalFeed WHERE removedAt IS NULL AND nextFetch <= ? ORDER BY id;
+
+localFetchWorked:
+UPDATE LocalFeed SET etag = :etag, lastModified = :lastModified, lastFetched = :now, lastSuccess = :now,
+    failures = 0, failingSince = NULL, lastError = NULL, nextFetch = 0
+WHERE id = :id;
+
+localFetchFailed:
+UPDATE LocalFeed SET lastFetched = :now, failures = failures + 1, failingSince = COALESCE(failingSince, :now),
+    lastError = :error, nextFetch = :nextFetch
+WHERE id = :id;
+
+-- A permanent redirect (301 or 308) moves the stored feed address
+moveLocalFeed:
+UPDATE LocalFeed SET feedUrl = ? WHERE id = ?;
+
+-- Old posts: all but the :keep newest of a blog, leaving starred posts and posts Rex opened
+prunable:
+SELECT id FROM Entry
+WHERE feedId = :feedId AND starred = 0
+  AND NOT EXISTS (SELECT 1 FROM ReadEvent WHERE ReadEvent.entryId = Entry.id)
+  AND id NOT IN (SELECT e.id FROM Entry e WHERE e.feedId = :feedId ORDER BY e.published DESC, e.id DESC LIMIT :keep);
+
+deleteEntries:
+DELETE FROM Entry WHERE id IN ?;
+deleteContents:
+DELETE FROM EntryContent WHERE entryId IN ?;
+deletePositions:
+DELETE FROM Position WHERE entryId IN ?;
+deleteFullContents:
+DELETE FROM FullContent WHERE entryId IN ?;
+deleteOutboxRows:
+DELETE FROM Outbox WHERE entryId IN ?;
+deleteStarOutboxRows:
+DELETE FROM StarOutbox WHERE entryId IN ?;
+markLocalEntriesPruned:
+UPDATE LocalEntry SET pruned = 1 WHERE entryId IN ?;
+
+-- LocalFeedSource: posts by id, oldest first, as Miniflux pages them
+localSourceEntries:
+SELECT Entry.*, COALESCE(EntryContent.content, '') AS content FROM Entry
+LEFT JOIN EntryContent ON EntryContent.entryId = Entry.id
+WHERE Entry.id > :afterId AND Entry.changedAt > :changedAfter
+ORDER BY Entry.id
+LIMIT :limit OFFSET :offset;
+
+localSourceEntryCount:
+SELECT COUNT(*) FROM Entry WHERE id > :afterId AND changedAt > :changedAfter;
+
+entryChangedAt:
+SELECT changedAt, serverGone FROM Entry WHERE id = ?;
+
+-- Unsubscribing in phone-only mode: hidden at once, deleted once Undo is no longer offered
+
+setLocalFeedRemoved:
+UPDATE LocalFeed SET removedAt = ? WHERE id = ?;
+
+localFeedsRemovedBefore:
+SELECT id FROM LocalFeed WHERE removedAt IS NOT NULL AND removedAt <= ?;
+
+setFeedRemoved:
+UPDATE Feed SET removed = ? WHERE id = ?;
+
+entryIdsOfFeed:
+SELECT id FROM Entry WHERE feedId = ?;
+
+deleteLocalFeed:
+DELETE FROM LocalFeed WHERE id = ?;
+deleteLocalEntriesOf:
+DELETE FROM LocalEntry WHERE feedId = ?;
+deleteFeed:
+DELETE FROM Feed WHERE id = ?;
+deleteLevelOf:
+DELETE FROM FeedLevel WHERE feedId = ?;
+deleteLevelChangesOf:
+DELETE FROM LevelChange WHERE feedId = ?;
+deleteReadEventsOf:
+DELETE FROM ReadEvent WHERE feedId = ?;
+deleteSuggestionsOf:
+DELETE FROM LevelSuggestion WHERE feedId = ?;
+deleteFeedSettingOf:
+DELETE FROM FeedSetting WHERE feedId = ?;
+
+-- Export OPML: every subscribed blog, either mode
+subscriptions:
+SELECT title, feedUrl, siteUrl FROM Feed WHERE removed = 0 AND feedUrl != '' ORDER BY title COLLATE NOCASE;
+
 -- Sign out
 
 clearCategories:
@@ -464,3 +619,7 @@ clearReadEvents:
 DELETE FROM ReadEvent;
 clearSuggestions:
 DELETE FROM LevelSuggestion;
+clearLocalFeeds:
+DELETE FROM LocalFeed;
+clearLocalEntries:
+DELETE FROM LocalEntry;

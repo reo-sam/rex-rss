@@ -1,0 +1,29 @@
+-- Version 4 to 5 (M4 step 1): blogs Rex fetches itself, in phone-only mode. Miniflux mode leaves both empty.
+
+CREATE TABLE LocalFeed (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedUrl TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    siteUrl TEXT NOT NULL DEFAULT '',
+    addedAt INTEGER NOT NULL,
+    etag TEXT,
+    lastModified TEXT,
+    lastFetched INTEGER,
+    lastSuccess INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0,
+    failingSince INTEGER,
+    lastError TEXT,
+    nextFetch INTEGER NOT NULL DEFAULT 0,
+    removedAt INTEGER                         -- unsubscribed; deleted once Undo is no longer offered
+);
+
+CREATE TABLE LocalEntry (
+    entryId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    firstSeen INTEGER NOT NULL,
+    pruned INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX LocalEntry_feed_key ON LocalEntry(feedId, key);

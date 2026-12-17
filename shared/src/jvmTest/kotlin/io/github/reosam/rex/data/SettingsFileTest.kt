@@ -58,6 +58,10 @@ class SettingsFileTest {
     fun aFileFromThePhoneSetsUpThePcMatchingBlogsByAddress() {
         val json = transfer(phone()).export("https://rss.example.org")
         assertTrue("\"server\": \"https://rss.example.org\"" in json)
+        // A Miniflux-mode file lists the subscriptions too, so it can set up a phone-only Rex
+        val listed = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .decodeFromString(SettingsFile.serializer(), json).subscriptions.map { it.feedUrl }.toSet()
+        assertEquals((1..4).map { "https://blog$it.example/feed" }.toSet(), listed)
 
         val pc = pc()
         val preview = transfer(pc).preview(json)
@@ -112,5 +116,15 @@ class SettingsFileTest {
     fun feedAddressesMatchAcrossSchemeCaseAndTrailingSlash() {
         assertEquals(feedKey("https://Blog.example/feed/"), feedKey("http://blog.example/feed"))
         assertEquals(feedKey("https://www.blog.example/feed"), feedKey("https://blog.example/feed"))
+    }
+
+    @Test
+    fun homeSaysWhyItIsEmpty() {
+        val t = LevelTestData(now - 2 * day)
+        assertEquals(EmptyHome.NoBlogs, t.repo.emptyHomeReason())
+        t.blog(1, "Alpha"); t.blog(2, "Beta")
+        assertEquals(EmptyHome.NoPostsYet, t.repo.emptyHomeReason())
+        t.repo.setLevel(1, Level.Quiet); t.repo.setLevel(2, Level.Digest)
+        assertEquals(EmptyHome.AllAway, t.repo.emptyHomeReason())
     }
 }

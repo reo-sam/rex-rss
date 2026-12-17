@@ -77,7 +77,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             webViewClient = object : WebViewClient() {
                 // The bundled fonts, at the address the stylesheet names (FONT_BASE_URL)
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    fontResponse(fonts, request)
+                    fontResponse(fonts, request) ?: noFavicon(request)
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
@@ -238,6 +238,15 @@ internal fun fontLoader(context: android.content.Context): WebViewAssetLoader =
     WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
+
+/**
+ * The WebView asks a page's site for /favicon.ico on its own. Rex never shows that icon, so the request
+ * would only tell the site that someone is reading: it is answered here with nothing.
+ */
+internal fun noFavicon(request: WebResourceRequest): WebResourceResponse? =
+    if (!request.isForMainFrame && request.url.path == "/favicon.ico") {
+        WebResourceResponse("image/x-icon", null, java.io.ByteArrayInputStream(ByteArray(0)))
+    } else null
 
 internal fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
     if (!request.url.toString().startsWith(FONT_BASE_URL)) return null

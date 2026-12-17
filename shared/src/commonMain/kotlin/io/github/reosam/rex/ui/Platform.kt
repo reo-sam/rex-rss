@@ -29,6 +29,18 @@ interface RexPlatform {
     /** Asks for queued read status to be sent soon, retrying until online. */
     fun pushStatusSoon() {}
 
+    /** Phone-only mode's "Fetch on mobile data" changed: the background schedule follows it. */
+    fun fetchingRulesChanged() {}
+
+    /** What the user calls this device in "Start on this phone" and the like: "phone", or "computer" on the desktop. */
+    val deviceName: String get() = "phone"
+
+    /** False where there's no mobile data to save (the desktop), which hides "Fetch on mobile data". */
+    val hasMobileData: Boolean get() = true
+
+    /** How to fetch now from Home: pull down on a phone; the desktop points to Settings' Sync now. */
+    val refreshHint: String get() = "pull down"
+
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 
@@ -36,10 +48,16 @@ interface RexPlatform {
     val canUseFiles: Boolean get() = false
 
     /** Asks where to save [text], offering [fileName]; [done] gets true once it is written. */
-    fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) = done(false)
+    fun saveFile(fileName: String, text: String, kind: FileKind = FileKind.Settings, done: (Boolean) -> Unit) = done(false)
 
     /** Asks for a file to open; [done] gets its text, or null if none was chosen or it couldn't be read. */
-    fun openFile(done: (String?) -> Unit) = done(null)
+    fun openFile(kind: FileKind = FileKind.Settings, done: (String?) -> Unit) = done(null)
+}
+
+/** What a saved or opened file holds, for the file picker's type and title. */
+enum class FileKind(val mimeType: String, val extension: String, val what: String) {
+    Settings("application/json", "json", "Rex settings"),
+    Opml("text/x-opml", "opml", "subscriptions"),
 }
 
 /** Back gesture or button. No-op where the platform has none. */

@@ -47,6 +47,8 @@ fun BlogScreen(
     feedId: Long,
     onOpenPost: (Long) -> Unit,
     onOpenSite: (String) -> Unit,
+    /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
+    onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val feed = remember(feedId) { rex.repo.feed(feedId) }
@@ -58,6 +60,8 @@ fun BlogScreen(
     var alwaysFull by remember(feedId) { mutableStateOf(rex.repo.alwaysFull(feedId)) }
     var level by remember(feedId) { mutableStateOf(rex.repo.level(feedId)) }
     var levelMenuOpen by remember(feedId) { mutableStateOf(false) }
+    // Phone-only mode: why the blog isn't being fetched, if it isn't; refreshed with its posts
+    var fetchProblem by remember(feedId) { mutableStateOf(rex.repo.fetchProblem(feedId)) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -65,6 +69,7 @@ fun BlogScreen(
             val loaded = withContext(Dispatchers.IO) { rex.repo.blogPage(feedId, wanted, 0) }
             exhausted = loaded.size < wanted
             posts = loaded
+            fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
         }
     }
     val nearEnd by remember {
@@ -86,6 +91,10 @@ fun BlogScreen(
                         Text(site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                fetchProblem?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 6.dp).testTag("fetchProblem"))
                 }
                 Box {
                     Row(
@@ -116,6 +125,11 @@ fun BlogScreen(
                     Text("Always load full article", style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f))
                     Switch(checked = alwaysFull, onCheckedChange = null)
+                }
+                if (onUnsubscribe != null) {
+                    TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
+                        Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 if (posts.isEmpty() && exhausted) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -25,6 +25,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Result.success()
         } catch (e: SourceException.Unauthorized) {
             Result.failure() // a new key is needed; retrying won't help
+        } catch (e: SourceException.WaitingForWifi) {
+            Result.success() // phone-only mode on mobile data with fetching there turned off; next hour
         } catch (e: Exception) {
             if (runAttemptCount < 10) Result.retry() else Result.failure()
         }
@@ -42,13 +44,20 @@ object SyncScheduler {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Hourly sync while signed in. */
+    private val unmetered = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
+
+    /**
+     * Hourly sync while signed in. In phone-only mode with "Fetch on mobile data" off, it waits for Wi-Fi.
+     * Called again when that setting changes: the schedule is updated, keeping its timing.
+     */
     fun schedulePeriodic(context: Context) {
+        val app = context.rex
+        val wifiOnly = app.isPhoneOnly && !app.repo.fetchOnMobileData
         val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
-            .setConstraints(online)
+            .setConstraints(if (wifiOnly) unmetered else online)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** Sends read status soon, retrying until the phone is online. */
