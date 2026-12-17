@@ -98,13 +98,10 @@ actual fun ImageViewer(
                 OutlinedButton(onClick = { onOpenInBrowser(url) }) { Text("Open in browser") }
             }
         }
-        // Debug builds: what happened, to tell a failed download from an image Android can't decode
-        if (showReport) {
-            val report = when (val r = result) {
-                is ViewerImage.Loading -> "loading ${url.take(70)}"
-                is ViewerImage.Shown -> r.report
-                is ViewerImage.Failed -> r.report
-            }
+        // Debug builds, when an image fails: why, to tell a failed download from a file Android can't decode
+        val failure = result as? ViewerImage.Failed
+        if (showReport && failure != null) {
+            val report = failure.report
             Surface(
                 color = Color(0xCC000000),
                 contentColor = Color.White,

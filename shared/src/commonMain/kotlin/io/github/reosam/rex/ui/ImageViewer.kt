@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 /**
  * An image full screen on the reader's background ([background], a CSS colour), with pinch-to-zoom,
  * panning and double-tap zoom. Back or a tap on the image closes it. If the image can't be loaded it says so and offers
- * [onOpenInBrowser]. With [showReport] (debug builds) it lists what happened while loading, at the top.
+ * [onOpenInBrowser]. With [showReport] (debug builds) a failure also says why, at the top.
  */
 @Composable
 expect fun ImageViewer(
