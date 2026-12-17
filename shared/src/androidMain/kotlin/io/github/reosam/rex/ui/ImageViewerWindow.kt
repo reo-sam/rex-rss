@@ -148,27 +148,43 @@ private suspend fun loadImage(url: String, referer: String, longSidePx: Int): Vi
 }
 
 private fun decode(bytes: ByteArray, type: String, url: String, longSidePx: Int): ViewerImage {
-    val head = bytes.copyOfRange(0, minOf(bytes.size, 512)).decodeToString()
-    val isSvg = "svg" in type || url.substringBefore('?').endsWith(".svg", ignoreCase = true) || "<svg" in head
     val kb = bytes.size / 1024
-    return try {
-        if (isSvg) {
-            val bitmap = renderSvg(bytes.decodeToString(), longSidePx)
-            ViewerImage.Shown(bitmap.asImageBitmap(), bitmap.width, bitmap.height, onCard = true,
-                report = "SVG, $kb KB, drawn at ${bitmap.width}×${bitmap.height}")
-        } else {
-            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                // Very large images are decoded smaller: twice the screen is enough to zoom into
-                val long = maxOf(info.size.width, info.size.height)
-                if (long > longSidePx * 2) decoder.setTargetSampleSize(long / (longSidePx * 2))
-            }
-            ViewerImage.Shown(bitmap.asImageBitmap(), bitmap.width, bitmap.height, onCard = bitmap.hasAlpha(),
-                report = "${type.ifBlank { "image" }}, $kb KB, ${bitmap.width}×${bitmap.height}")
-        }
-    } catch (e: Exception) {
-        ViewerImage.Failed("couldn't decode (${type.ifBlank { "no type" }}, $kb KB): ${e::class.simpleName}")
+    val raster = { decodeRaster(bytes, type, kb, longSidePx) }
+    val svg = { decodeSvg(bytes, kb, longSidePx) }
+    // A file's first bytes say what it is; the server's type and the address come next. Whichever is
+    // tried first, the other is tried if it fails.
+    val first = when (sniff(bytes)) {
+        Sniffed.Raster -> raster
+        Sniffed.Svg -> svg
+        Sniffed.Unknown -> if ("svg" in type || url.substringBefore('?').endsWith(".svg", ignoreCase = true)) svg else raster
     }
+    val second = if (first === raster) svg else raster
+    return try {
+        first()
+    } catch (e: Exception) {
+        try {
+            second()
+        } catch (e2: Exception) {
+            ViewerImage.Failed("couldn't decode (${type.ifBlank { "no type" }}, $kb KB): ${e::class.simpleName}, then ${e2::class.simpleName}")
+        }
+    }
+}
+
+private fun decodeRaster(bytes: ByteArray, type: String, kb: Int, longSidePx: Int): ViewerImage {
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        // Very large images are decoded smaller: twice the screen is enough to zoom into
+        val long = maxOf(info.size.width, info.size.height)
+        if (long > longSidePx * 2) decoder.setTargetSampleSize(long / (longSidePx * 2))
+    }
+    return ViewerImage.Shown(bitmap.asImageBitmap(), bitmap.width, bitmap.height, onCard = bitmap.hasAlpha(),
+        report = "${type.ifBlank { "image" }}, $kb KB, ${bitmap.width}×${bitmap.height}")
+}
+
+private fun decodeSvg(bytes: ByteArray, kb: Int, longSidePx: Int): ViewerImage {
+    val bitmap = renderSvg(bytes.decodeToString(), longSidePx)
+    return ViewerImage.Shown(bitmap.asImageBitmap(), bitmap.width, bitmap.height, onCard = true,
+        report = "SVG, $kb KB, drawn at ${bitmap.width}×${bitmap.height}")
 }
 
 /** Draws an SVG at [longSidePx] on its long side, keeping its proportions; a size-less one gets a default box. */
