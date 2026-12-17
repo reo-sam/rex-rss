@@ -789,6 +789,51 @@ DELETE FROM Rule;
 clearRuleSuggestions:
 DELETE FROM RuleSuggestion;
 
+-- Thumbs-down: a post marked "Not for me"
+addDislike:
+INSERT OR REPLACE INTO Dislike(entryId, at) VALUES (?, ?);
+
+removeDislike:
+DELETE FROM Dislike WHERE entryId = ?;
+
+isDisliked:
+SELECT COUNT(*) FROM Dislike WHERE entryId = ?;
+
+allDislikes:
+SELECT * FROM Dislike ORDER BY at, entryId;
+
+-- One blog's disliked posts since a time, for the suggestion finder
+dislikedPosts:
+SELECT Entry.id, Entry.title, Entry.wordCount, Dislike.at FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId
+WHERE Entry.feedId = :feedId AND Dislike.at >= :since
+ORDER BY Dislike.at, Entry.id;
+
+-- Posts of one blog read to the end (a ReadEvent at 0.9 or more) since a time
+readToEnd:
+SELECT DISTINCT entryId FROM ReadEvent WHERE feedId = :feedId AND opened >= :since AND furthest >= 0.9;
+
+-- One blog's posts published since a time
+postsSince:
+SELECT id FROM Entry WHERE feedId = :feedId AND published >= :since;
+
+addRuleSuggestion:
+INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state) VALUES (?, ?, ?, ?, 0);
+
+ruleSuggestionsOf:
+SELECT * FROM RuleSuggestion WHERE feedId = ? ORDER BY id;
+
+allRuleSuggestions:
+SELECT * FROM RuleSuggestion ORDER BY id;
+
+waitingRuleSuggestion:
+SELECT * FROM RuleSuggestion WHERE feedId = ? AND state = 0 ORDER BY id DESC LIMIT 1;
+
+ruleSuggestionById:
+SELECT * FROM RuleSuggestion WHERE id = ?;
+
+decideRuleSuggestion:
+UPDATE RuleSuggestion SET state = ?, decidedAt = ? WHERE id = ?;
+
 -- Export OPML: every subscribed blog, either mode
 subscriptions:
 SELECT title, feedUrl, siteUrl FROM Feed WHERE removed = 0 AND feedUrl != '' ORDER BY title COLLATE NOCASE;

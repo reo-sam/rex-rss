@@ -115,6 +115,18 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     details[open] > summary::before { content: "\25BE\00a0"; }
     hr { border: 0; border-top: 1px solid ${c.rule}; margin: 2em 0; }
     p.rex-continues { margin-top: 2em; }
+    footer.rex-end { margin-top: 2.4em; padding-top: 1em; border-top: 1px solid ${c.rule};
+                     font: .85em/1.5 system-ui, sans-serif; color: ${c.muted}; }
+    .rex-end-row { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
+    .rex-end a { color: ${c.muted}; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    a.rex-dislike { display: inline-flex; align-items: center; gap: .4em; padding: .35em .1em; }
+    a.rex-dislike svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.8;
+                        stroke-linejoin: round; stroke-linecap: round; }
+    a.rex-dislike.rex-on { color: ${c.text}; }
+    a.rex-dislike.rex-on svg { fill: currentColor; }
+    a.rex-blog { text-align: right; }
+    .rex-suggest { margin-top: .8em; padding: .7em .9em; border: 1px solid ${c.rule}; border-radius: 10px; color: ${c.text}; }
+    .rex-suggest a { display: inline-block; margin: .5em 1.4em 0 0; color: ${c.link}; font-weight: 600; }
 """.trimIndent()
 
 fun escapeHtml(s: String): String = buildString(s.length) {
@@ -132,8 +144,39 @@ private fun titleHtml(post: ReaderPost): String {
     return if (safe) """<a class="rex-title-link" href="${escapeHtml(url)}">$title</a>""" else title
 }
 
-/** The complete page shown in the reader: title, byline, then the post body as Miniflux stored it. */
-fun readerHtml(post: ReaderPost, colors: ReaderColors, byline: String, text: TextOptions = TextOptions()): String = """
+/** Links at the end of a post: the reader acts on them itself (JavaScript stays off). */
+const val ACTION_SCHEME = "rex-action:"
+const val ACTION_DISLIKE = "dislike"
+const val ACTION_BLOG = "blog"
+const val ACTION_SUGGEST_HIDE = "suggest-hide-"
+const val ACTION_SUGGEST_NO = "suggest-no-"
+
+private const val THUMBS_DOWN_SVG = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3h3v11h-3zM17 14l-4 7a2.5 2.5 0 0 1-2.4-3.1L11.4 15H5.6a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 7 4h10z"/></svg>"""
+
+/**
+ * The end of every post: a quiet "Not for me" thumbs-down beside a link to the blog's page, and under them
+ * a rule suggestion waiting for Hide or No, when the thumbs-downs have made one.
+ */
+fun readerEndHtml(
+    blogTitle: String,
+    disliked: Boolean,
+    suggestion: io.github.reosam.rex.data.RuleSuggestion?,
+    /** What became of the suggestion once answered. */
+    note: String? = null,
+): String {
+    val thumb = """<a class="rex-dislike${if (disliked) " rex-on" else ""}" href="$ACTION_SCHEME$ACTION_DISLIKE" """ +
+        """aria-pressed="$disliked">$THUMBS_DOWN_SVG<span>Not for me</span></a>"""
+    val blog = """<a class="rex-blog" href="$ACTION_SCHEME$ACTION_BLOG">More from ${escapeHtml(blogTitle.ifBlank { "this blog" })}</a>"""
+    val suggest = suggestion?.let {
+        """<div class="rex-suggest">${escapeHtml(it.message)}<br>""" +
+            """<a href="$ACTION_SCHEME$ACTION_SUGGEST_HIDE${it.id}">Hide</a>""" +
+            """<a href="$ACTION_SCHEME$ACTION_SUGGEST_NO${it.id}">No</a></div>"""
+    } ?: note?.let { """<div class="rex-suggest">${escapeHtml(it)}</div>""" }.orEmpty()
+    return """<footer class="rex-end"><div class="rex-end-row">$thumb$blog</div>$suggest</footer>"""
+}
+
+/** The complete page shown in the reader: title, byline, then the post body as Miniflux stored it, then [end]. */
+fun readerHtml(post: ReaderPost, colors: ReaderColors, byline: String, text: TextOptions = TextOptions(), end: String = ""): String = """
     <!DOCTYPE html>
     <html><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -142,4 +185,4 @@ fun readerHtml(post: ReaderPost, colors: ReaderColors, byline: String, text: Tex
     <header><h1 class="rex-title">${titleHtml(post)}</h1>
     <div class="rex-byline">${escapeHtml(byline)}</div></header>
     <article>
-""".trimIndent() + "\n" + post.content + "\n</article></main></body></html>"
+""".trimIndent() + "\n" + post.content + "\n</article>" + end + "</main></body></html>"

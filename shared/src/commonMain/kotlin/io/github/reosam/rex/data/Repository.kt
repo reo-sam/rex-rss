@@ -7,6 +7,7 @@ import io.github.reosam.rex.ui.ThemeChoice
 import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 
 /** A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. */
@@ -127,7 +128,7 @@ class RexRepository(
 
     fun blogChanges(feedId: Long): Flow<Unit> =
         combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow(),
-            q.allRules().asFlow()) { _, _, _, _ -> }
+            q.allRules().asFlow(), q.allRuleSuggestions().asFlow()) { _, _, _, _, _ -> }
 
     /** Emits whenever a level, a blog or a suggestion changes, so the Levels screen redraws. */
     fun levelChanges(): Flow<Unit> =
@@ -175,6 +176,32 @@ class RexRepository(
     fun updateRule(id: Long, feedId: Long?, kind: RuleKind, value: String) = RuleEngine.update(db, id, feedId, kind, value)
 
     fun deleteRule(id: Long) = RuleEngine.delete(db, id)
+
+    fun isDisliked(entryId: Long): Boolean = q.isDisliked(entryId).executeAsOne() > 0
+
+    /**
+     * The reader's thumbs-down: records a dislike, or takes it back when there is one. It neither hides the
+     * post nor moves the blog. Returns whether the post is now disliked and, after a new dislike, the
+     * suggestion waiting for its blog, if the dislikes make one.
+     */
+    fun toggleDislike(entryId: Long): Pair<Boolean, RuleSuggestion?> {
+        val e = q.entryById(entryId).executeAsOneOrNull() ?: return false to null
+        if (isDisliked(entryId)) {
+            q.removeDislike(entryId)
+            return false to null
+        }
+        val at = now()
+        q.addDislike(entryId, at)
+        return true to SuggestionFinder.afterDislike(db, e.feedId, at)
+    }
+
+    /** The suggestion waiting for an answer on this blog, if any. */
+    fun waitingSuggestion(feedId: Long): RuleSuggestion? = SuggestionFinder.waiting(q, feedId, now())
+
+    /** Hide (makes the rule, from a suggestion) or No (never offered again for this blog). */
+    fun answerSuggestion(id: Long, hide: Boolean): Pair<Rule, Int>? = SuggestionFinder.answer(db, id, hide, now())
+
+    fun suggestionChanges(): Flow<Unit> = q.allRuleSuggestions().asFlow().map { }
 
     /** What "Hide posts like this…" fills in from a post. */
     fun ruleSeed(entryId: Long): RuleSeed? {

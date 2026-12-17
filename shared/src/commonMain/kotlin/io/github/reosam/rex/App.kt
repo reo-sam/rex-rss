@@ -315,6 +315,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     showTextOptions = textOptionsOpen,
                     onDismissTextOptions = { textOptionsOpen = false },
                     modifier = inner,
+                    onOpenBlog = { go(Screen.Blog(it)) },
                 )
                 is Screen.Blog -> BlogScreen(
                     rex = rex,

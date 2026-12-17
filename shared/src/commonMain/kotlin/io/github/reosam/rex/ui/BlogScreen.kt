@@ -34,6 +34,8 @@ import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.BlogPost
 import io.github.reosam.rex.data.FilteredPost
 import io.github.reosam.rex.data.Rule
+import io.github.reosam.rex.data.RuleSuggestion
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AssistChip
@@ -75,6 +77,7 @@ fun BlogScreen(
     var filteredOpen by remember(feedId) { mutableStateOf(false) }
     var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
     var ownRules by remember(feedId) { mutableStateOf(0) }
+    var suggestion by remember(feedId) { mutableStateOf<RuleSuggestion?>(null) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -85,6 +88,7 @@ fun BlogScreen(
             fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
             filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
             ownRules = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }
+            suggestion = withContext(Dispatchers.IO) { rex.repo.waitingSuggestion(feedId) }
         }
     }
     val nearEnd by remember {
@@ -160,6 +164,10 @@ fun BlogScreen(
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
                     }
                 }
+                suggestion?.let { s ->
+                    SuggestionCard(s, onHide = { rex.repo.answerSuggestion(s.id, hide = true) },
+                        onNo = { rex.repo.answerSuggestion(s.id, hide = false) })
+                }
                 if (posts.isEmpty() && exhausted && filtered.isEmpty()) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -206,6 +214,20 @@ fun FilteredRow(f: FilteredPost, age: String, onOpen: () -> Unit, onRule: () -> 
         Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
             AssistChip(onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
             Spacer(Modifier.width(8.dp))
+        }
+    }
+}
+
+/** A rule the thumbs-downs suggest, waiting on the blog's page until it is answered. */
+@Composable
+fun SuggestionCard(s: RuleSuggestion, onHide: () -> Unit, onNo: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("suggestion")) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(s.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+            Row {
+                TextButton(onClick = onHide, modifier = Modifier.testTag("suggestionHide")) { Text("Hide") }
+                TextButton(onClick = onNo, modifier = Modifier.testTag("suggestionNo")) { Text("No") }
+            }
         }
     }
 }
