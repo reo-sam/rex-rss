@@ -1,10 +1,12 @@
 # Rex RSS
 
-A calm feed reader for Android: an open-source client for [Miniflux](https://miniflux.app) with no unread counts. Home lists blogs, not posts, sorted by when each last published. Blogs sit at subscription levels, filters stay visible with their reasons, and the reader remembers its place and renders footnotes, tables and maths properly.
+A calm feed reader for Android, Windows and Linux, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts.
 
-**Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows and a `.deb` for Debian and Ubuntu. It needs your own Miniflux server. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
+Rex works on its own, fetching each blog itself, or with your [Miniflux](https://miniflux.app) server, which keeps several devices in step.
 
-On Windows and Linux, Rex signs in and shows Home, levels and the Digest like the phone app, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
+**Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows and a `.deb` for Debian and Ubuntu. No server is needed: choose "Start on this phone" and import an OPML file from your old reader, or add blogs one by one. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
+
+On Windows and Linux, Rex shows Home, levels and the Digest like the phone app, with or without Miniflux, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
 CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, versioned 0.1.<run>.
 
