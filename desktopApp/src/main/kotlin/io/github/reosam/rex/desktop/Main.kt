@@ -32,7 +32,8 @@ fun main() {
         androidVersion = "none (${System.getProperty("os.name")} ${System.getProperty("os.version")})",
         deviceModel = System.getProperty("os.arch").orEmpty(),
     ))
-    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes)
+    val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes,
+        appVersion = "desktop")
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open
     background.launch {

@@ -451,6 +451,22 @@ class RexRepository(
         get() = ThemeChoice.decode(value(KEY_THEME))
         set(v) = putValue(KEY_THEME, v.key)
 
+    /** Phone-only mode: fetch blogs on mobile data too. On unless turned off. */
+    var fetchOnMobileData: Boolean
+        get() = value(KEY_FETCH_ON_MOBILE_DATA) != "0"
+        set(v) = putValue(KEY_FETCH_ON_MOBILE_DATA, if (v) "1" else "0")
+
+    /**
+     * Phone-only mode: why a blog's feed isn't being fetched, such as "Couldn't fetch since 12 Dec: the
+     * site answered 404", or null while it works (and always with Miniflux).
+     */
+    fun fetchProblem(feedId: Long, zoneId: String? = null): String? {
+        val f = q.localFeedById(feedId).executeAsOneOrNull() ?: return null
+        val since = f.failingSince ?: return null
+        val (_, m, d) = localDate(since, zoneId)
+        return "Couldn't fetch since $d ${shortMonth(m)}: ${f.lastError ?: "unknown error"}"
+    }
+
     val lastSyncEnd: Long? get() = value(KEY_LAST_SYNC_END)?.toLongOrNull()
 
     val lastSyncError: String? get() = value(KEY_LAST_SYNC_ERROR)?.takeIf { it.isNotEmpty() }
@@ -473,6 +489,10 @@ class RexRepository(
         const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_THEME = "theme"
         const val KEY_SERVER_URL = "serverUrl"
+        /** "local" in phone-only mode; absent with Miniflux (or before either is chosen). */
+        const val KEY_MODE = "mode"
+        const val MODE_LOCAL = "local"
+        const val KEY_FETCH_ON_MOBILE_DATA = "fetchOnMobileData"
         const val KEY_USERNAME = "username"
         const val KEY_LAST_SYNC_START = "lastSyncStart"
         const val KEY_LAST_SYNC_END = "lastSyncEnd"

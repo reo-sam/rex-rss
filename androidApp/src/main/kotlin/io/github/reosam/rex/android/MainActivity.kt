@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
         override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)
+        override fun fetchingRulesChanged() = SyncScheduler.schedulePeriodic(applicationContext)
 
         override val canUseFiles: Boolean get() = true
 

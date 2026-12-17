@@ -75,6 +75,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
         var newBlogLevel by remember { mutableStateOf(rex.repo.newBlogLevel) }
         var digestPeriod by remember { mutableStateOf(rex.repo.digestPeriod) }
+        var fetchOnMobileData by remember { mutableStateOf(rex.repo.fetchOnMobileData) }
         var textOptionsOpen by remember { mutableStateOf(false) }
         val screen = stack.last()
 
@@ -197,6 +198,12 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
                     onHelp = { go(Screen.Help) },
+                    fetchOnMobileData = if (rex.isPhoneOnly) fetchOnMobileData else null,
+                    onFetchOnMobileData = {
+                        rex.repo.fetchOnMobileData = it
+                        fetchOnMobileData = it
+                        platform.fetchingRulesChanged()
+                    },
                     transfer = if (platform.canUseFiles) {
                         { SettingsTransferSection(rex, platform, onImported = {
                             postsPerBlog = rex.repo.postsPerBlog

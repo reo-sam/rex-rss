@@ -214,18 +214,21 @@ jobs:
         if: always()
         run: grep -h '^RealPostsTest' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.article.RealPostsTest.xml || true
 
-      # Phone-only mode reads feeds itself: all 41 generated feeds, every post found once. Counts and
+      # Phone-only mode reads and fetches feeds itself: all 41 generated feeds parsed with every post
+      # found once, then fetched twice from the feed server, the second time getting 304s. Counts and
       # post ids only, as above.
-      - name: Rex's own feed reading over the 41 generated feeds
+      - name: Rex's own feed reading and fetching over the 41 generated feeds
         env:
           REX_TEST_FEEDS: ${{ github.workspace }}/feeds
+          REX_TEST_FEED_SERVER: http://localhost:8081
         run: >
           ./gradlew --console=plain :shared:jvmTest
           --tests io.github.reosam.rex.local.TestFeedsTest
 
       - name: Feed reading report
         if: always()
-        run: grep -h '^TestFeedsTest' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.local.TestFeedsTest.xml || true
+        run: |
+          grep -ho 'TestFeedsTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.local.TestFeedsTest.xml || true
 
       - name: Miniflux logs on failure
         if: failure()

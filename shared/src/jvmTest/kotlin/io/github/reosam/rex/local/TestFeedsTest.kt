@@ -20,6 +20,8 @@ import kotlin.test.assertTrue
  */
 class TestFeedsTest {
     private val dir = System.getenv("REX_TEST_FEEDS")?.takeIf { it.isNotEmpty() }?.let(::File)
+    /** The same feeds over HTTP from the test server's nginx, such as http://localhost:8081 */
+    private val feedServer = System.getenv("REX_TEST_FEED_SERVER")?.takeIf { it.isNotEmpty() }?.trimEnd('/')
 
     @Test
     fun all41GeneratedFeedsParseAndEveryPostIsFoundOnce() {
@@ -77,5 +79,39 @@ class TestFeedsTest {
         assertTrue(problems.isEmpty(), "${problems.size} problems; first: ${problems.take(10)}")
         assertEquals(443, posts, "posts")
         assertEquals(443L, db.rexQueries.entryCount().executeAsOne(), "posts stored, each once")
+    }
+    @Test
+    fun fetchingAll41TwiceGets304sOrNoChangesTheSecondTime() = kotlinx.coroutines.runBlocking {
+        if (dir == null || feedServer == null) {
+            println("TestFeedsTest: REX_TEST_FEEDS or REX_TEST_FEED_SERVER not set, nothing to do")
+            return@runBlocking
+        }
+        val manifest = Json.parseToJsonElement(File(dir, "manifest.json").readText()).jsonObject
+        val feeds = manifest["feeds"]!!.jsonArray.map { it.jsonObject }
+        var clock = 1_800_000_000_000L
+        val db = jvmDatabase(null)
+        val store = LocalStore(db) { clock }
+        val fetch = LocalFetch(db, HttpFeedFetcher(feedUserAgent("test"))) { clock }
+        for (f in feeds) {
+            val url = f["test_feed_url"]!!.jsonPrimitive.content
+            store.subscribe("$feedServer/${url.substringAfterLast('/')}", url.substringAfterLast('/'))
+        }
+        val first = fetch.fetch()
+        println("TestFeedsTest: first fetch $first")
+        assertEquals(41, first.asked)
+        assertEquals(41, first.changed, "every feed fetched")
+        assertEquals(0, first.failed)
+        assertEquals(443, first.added)
+        assertEquals(443L, db.rexQueries.entryCount().executeAsOne())
+        val withValidators = db.rexQueries.localFeeds().executeAsList().count { it.etag != null || it.lastModified != null }
+
+        clock += 60 * 60 * 1000L
+        val second = fetch.fetch()
+        println("TestFeedsTest: second fetch $second, $withValidators feeds had validators")
+        assertEquals(41, second.asked)
+        assertEquals(0, second.failed)
+        assertEquals(41, second.notModified + second.changed)
+        assertEquals(0, second.added + second.updated, "nothing new or changed")
+        assertEquals(withValidators, second.notModified, "every feed that sent validators answered 304")
     }
 }

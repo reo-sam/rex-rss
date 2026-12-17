@@ -499,6 +499,60 @@ WHERE id = ?;
 localEntryCount:
 SELECT COUNT(*) FROM LocalEntry WHERE feedId = ? AND pruned = 0;
 
+-- Fetching: blogs whose backoff has run out (0 when the last fetch worked)
+localFeedsDue:
+SELECT * FROM LocalFeed WHERE nextFetch <= ? ORDER BY id;
+
+localFetchWorked:
+UPDATE LocalFeed SET etag = :etag, lastModified = :lastModified, lastFetched = :now, lastSuccess = :now,
+    failures = 0, failingSince = NULL, lastError = NULL, nextFetch = 0
+WHERE id = :id;
+
+localFetchFailed:
+UPDATE LocalFeed SET lastFetched = :now, failures = failures + 1, failingSince = COALESCE(failingSince, :now),
+    lastError = :error, nextFetch = :nextFetch
+WHERE id = :id;
+
+-- A permanent redirect (301 or 308) moves the stored feed address
+moveLocalFeed:
+UPDATE LocalFeed SET feedUrl = ? WHERE id = ?;
+
+-- Old posts: all but the :keep newest of a blog, leaving starred posts and posts Rex opened
+prunable:
+SELECT id FROM Entry
+WHERE feedId = :feedId AND starred = 0
+  AND NOT EXISTS (SELECT 1 FROM ReadEvent WHERE ReadEvent.entryId = Entry.id)
+  AND id NOT IN (SELECT e.id FROM Entry e WHERE e.feedId = :feedId ORDER BY e.published DESC, e.id DESC LIMIT :keep);
+
+deleteEntries:
+DELETE FROM Entry WHERE id IN ?;
+deleteContents:
+DELETE FROM EntryContent WHERE entryId IN ?;
+deletePositions:
+DELETE FROM Position WHERE entryId IN ?;
+deleteFullContents:
+DELETE FROM FullContent WHERE entryId IN ?;
+deleteOutboxRows:
+DELETE FROM Outbox WHERE entryId IN ?;
+deleteStarOutboxRows:
+DELETE FROM StarOutbox WHERE entryId IN ?;
+markLocalEntriesPruned:
+UPDATE LocalEntry SET pruned = 1 WHERE entryId IN ?;
+
+-- LocalFeedSource: posts by id, oldest first, as Miniflux pages them
+localSourceEntries:
+SELECT Entry.*, COALESCE(EntryContent.content, '') AS content FROM Entry
+LEFT JOIN EntryContent ON EntryContent.entryId = Entry.id
+WHERE Entry.id > :afterId AND Entry.changedAt > :changedAfter
+ORDER BY Entry.id
+LIMIT :limit OFFSET :offset;
+
+localSourceEntryCount:
+SELECT COUNT(*) FROM Entry WHERE id > :afterId AND changedAt > :changedAfter;
+
+entryChangedAt:
+SELECT changedAt, serverGone FROM Entry WHERE id = ?;
+
 -- Sign out
 
 clearCategories:

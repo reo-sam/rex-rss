@@ -17,7 +17,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +55,9 @@ fun SettingsScreen(
     onTheme: (ThemeChoice) -> Unit = {},
     onAbout: () -> Unit = {},
     onHelp: () -> Unit = {},
+    /** Phone-only mode: whether blogs are fetched on mobile data; null (and hidden) with Miniflux. */
+    fetchOnMobileData: Boolean? = null,
+    onFetchOnMobileData: (Boolean) -> Unit = {},
     /** Export and import of settings, where the platform can save and open files. */
     transfer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -135,6 +141,21 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.error)
             }
             OutlinedButton(onClick = onSyncNow, enabled = !status.running) { Text("Sync now") }
+            if (fetchOnMobileData != null) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(value = fetchOnMobileData, role = Role.Switch) { onFetchOnMobileData(it) }
+                        .padding(vertical = 4.dp)
+                        .testTag("fetchOnMobileData"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Fetch on mobile data", style = MaterialTheme.typography.bodyLarge)
+                        Text("Off: blogs are fetched only on Wi-Fi.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = fetchOnMobileData, onCheckedChange = null)
+                }
+            }
         }
         HorizontalDivider()
         Section("Crash reports") {

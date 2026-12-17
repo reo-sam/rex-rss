@@ -15,6 +15,9 @@ services:
   feeds:
     # Serves the generated Atom files at http://feeds/<slug>.xml inside this network
     image: nginx:alpine
+    # Also on the host, for Rex's own fetching tests (phone-only mode)
+    ports:
+      - "8081:80"
     volumes:
       - ../feeds:/usr/share/nginx/html:ro
 

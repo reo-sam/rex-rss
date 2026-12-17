@@ -117,7 +117,7 @@ sqldelight {
 
 // The sync integration test runs only when the test server is up (CI's test-server job)
 tasks.withType<Test>().configureEach {
-    listOf("REX_TEST_SERVER", "REX_TEST_USER", "REX_TEST_PASSWORD", "REX_TEST_FEEDS").forEach { name ->
+    listOf("REX_TEST_SERVER", "REX_TEST_USER", "REX_TEST_PASSWORD", "REX_TEST_FEEDS", "REX_TEST_FEED_SERVER").forEach { name ->
         System.getenv(name)?.let { environment(name, it) }
     }
 }

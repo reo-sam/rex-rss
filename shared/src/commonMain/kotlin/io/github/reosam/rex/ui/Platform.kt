@@ -29,6 +29,9 @@ interface RexPlatform {
     /** Asks for queued read status to be sent soon, retrying until online. */
     fun pushStatusSoon() {}
 
+    /** Phone-only mode's "Fetch on mobile data" changed: the background schedule follows it. */
+    fun fetchingRulesChanged() {}
+
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 

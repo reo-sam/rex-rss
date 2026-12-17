@@ -12,7 +12,14 @@ import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_MODE
+import io.github.reosam.rex.data.RexRepository.Companion.MODE_LOCAL
+import io.github.reosam.rex.local.FeedFetcher
+import io.github.reosam.rex.local.LocalFetch
+import io.github.reosam.rex.local.feedUserAgent
+import io.github.reosam.rex.local.httpFeedFetcher
 import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.LocalFeedSource
 import io.github.reosam.rex.source.HttpPageFetcher
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.source.PageFetcher
@@ -35,6 +42,9 @@ data class SyncStatus(val running: Boolean = false, val lastError: String? = nul
  * @param pageFetcher downloads a post's own page for the full-article fallback; tests use saved pages
  * @param crashReports the crash log the platform's crash handler writes to
  * @param sourceFactory builds the server client; tests swap in a fake
+ * @param appVersion goes into the User-Agent phone-only mode sends to blogs
+ * @param onMobileData true while the device's connection is metered (mobile data)
+ * @param feedFetcher phone-only mode's feed downloads; tests use a local server or a fake
  */
 class RexApp(
     val db: RexDatabase,
@@ -43,11 +53,15 @@ class RexApp(
     private val pageFetcher: PageFetcher = HttpPageFetcher(),
     /** Crashes saved on this device, for Settings → Crash reports. */
     val crashReports: CrashReports = NoCrashReports,
+    val appVersion: String = "dev",
+    private val onMobileData: () -> Boolean = { false },
+    feedFetcher: FeedFetcher? = null,
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)
     private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
+    private val localFetch by lazy { LocalFetch(db, feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)), now) }
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
 
@@ -63,7 +77,20 @@ class RexApp(
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
-    private fun isSignedInNow() = repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null
+    private fun isSignedInNow() = isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null)
+
+    /** Phone-only mode: Rex fetches the blogs itself, with no server. */
+    val isPhoneOnly: Boolean get() = repo.value(KEY_MODE) == MODE_LOCAL
+
+    /** Starts phone-only mode on an empty device. */
+    fun startOnThisPhone() {
+        if (!isPhoneOnly) {
+            secrets.clear()
+            repo.clearAll()
+        }
+        repo.putValue(KEY_MODE, MODE_LOCAL)
+        _signedIn.value = true
+    }
 
     val serverUrl: String? get() = repo.value(KEY_SERVER_URL)
 
@@ -88,6 +115,7 @@ class RexApp(
     val username: String? get() = repo.value(KEY_USERNAME)
 
     fun source(): FeedSource? {
+        if (isPhoneOnly) return LocalFeedSource(db, localFetch, mayFetch = { repo.fetchOnMobileData || !onMobileData() })
         val url = repo.value(KEY_SERVER_URL) ?: return null
         val key = secrets.readApiKey() ?: return null
         return sourceFactory(url, key)
