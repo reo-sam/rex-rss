@@ -27,10 +27,10 @@ class FakeFeedSource : FeedSource {
 
     fun addEntry(
         id: Long, feedId: Long, published: Long, read: Boolean = false, starred: Boolean = false,
-        tags: List<String> = emptyList(), title: String = "Post $id",
+        tags: List<String> = emptyList(), title: String = "Post $id", content: String = "<p>Words in post $id</p>",
     ) {
         entries[id] = RemoteEntry(id, feedId, title, "https://blog$feedId.example/$id", "", published,
-            clockSeconds * 1000, "<p>Words in post $id</p>", read, starred, tags)
+            clockSeconds * 1000, content, read, starred, tags)
     }
 
     private fun check() { if (offline) throw SourceException.Unreachable(null) }
@@ -74,6 +74,17 @@ class FakeFeedSource : FeedSource {
         check()
         fullArticleCalls += entryId
         return fullArticles[entryId] ?: throw SourceException.Server(500, "couldn't fetch the page")
+    }
+
+    val searches = mutableListOf<String>()
+
+    /** Like Miniflux's search, roughly: posts holding every word of [text] in their title or text, newest first. */
+    override suspend fun search(text: String, limit: Int): List<RemoteEntry> {
+        check()
+        searches += text
+        val words = text.lowercase().split(Regex("\\W+")).filter { it.isNotEmpty() }
+        return entries.values.filter { e -> words.all { w -> (e.title + " " + e.content).lowercase().contains(w) } }
+            .sortedByDescending { it.published }.take(limit)
     }
 
     /** A change made in the Miniflux web interface. */

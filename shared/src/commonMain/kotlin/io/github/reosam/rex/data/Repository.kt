@@ -61,6 +61,9 @@ sealed interface ReaderOrigin {
 
     /** The Digest issue of the week starting at [weekStart], in the issue's order. */
     data class Digest(val weekStart: Long) : ReaderOrigin
+
+    /** The Everything view: every post, newest first, so Next is the next older post of any blog. */
+    data object Everything : ReaderOrigin
 }
 
 data class DigestPost(val id: Long, val title: String, val published: Long, val read: Boolean)
@@ -142,6 +145,15 @@ class RexRepository(
         }.executeAsList()
 
     /** The blog page's Filtered section: posts rules hide, newest first, each with the first rule made that hides it. */
+    /** The blogs Rex follows, for matching as a search is typed. */
+    fun searchBlogs(): List<BlogRef> = PostSearch.blogs(db)
+
+    /** Posts matching [query]: title matches, then text matches, each newest first. */
+    fun searchPosts(query: String, limit: Int, offset: Int = 0): List<FoundPost> = PostSearch.find(db, query, limit, offset)
+
+    /** The Everything view: every stored post, newest first. */
+    fun everything(limit: Int, offset: Int = 0): List<FoundPost> = PostSearch.everything(db, limit, offset)
+
     fun filteredPosts(feedId: Long): List<FilteredPost> {
         val rules = RuleEngine.rules(q).associateBy { it.id }
         return q.filteredEntries(feedId).executeAsList().mapNotNull { row ->
@@ -265,6 +277,10 @@ class RexRepository(
             val e = q.entryById(entryId).executeAsOneOrNull()
             if (e == null || e.feedId != origin.feedId) null
             else q.nextInBlog(origin.feedId, e.published, e.id).executeAsOneOrNull()
+        }
+        ReaderOrigin.Everything -> {
+            val e = q.entryById(entryId).executeAsOneOrNull()
+            if (e == null) null else q.nextInEverything(e.published, e.id).executeAsOneOrNull()
         }
     }
 

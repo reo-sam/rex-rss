@@ -31,6 +31,7 @@ CREATE TABLE Entry (
 );
 
 CREATE INDEX Entry_feed_published ON Entry(feedId, published DESC, id DESC);
+CREATE INDEX Entry_published ON Entry(published DESC, id DESC);
 
 -- Post bodies live apart so lists never read them
 CREATE TABLE EntryContent (
@@ -321,6 +322,13 @@ nextInBlog:
 SELECT id FROM Entry
 WHERE feedId = :feedId AND (published < :published OR (published = :published AND id < :id))
   AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
+ORDER BY published DESC, id DESC
+LIMIT 1;
+
+-- The reader's Next from the Everything view: the next older post of any blog, hidden ones included
+nextInEverything:
+SELECT id FROM Entry
+WHERE published < :published OR (published = :published AND id < :id)
 ORDER BY published DESC, id DESC
 LIMIT 1;
 
@@ -717,6 +725,29 @@ LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 WHERE Entry.id NOT IN (SELECT rowid FROM EntrySearch)
 ORDER BY Entry.published DESC
 LIMIT :limit;
+
+-- Search (M5): posts whose title or text matches, title matches first, each part newest first.
+-- :anywhere and :inTitle are FTS4 match expressions built by searchExpression().
+searchPosts:
+SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
+       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId,
+       CASE WHEN Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :inTitle) THEN 1 ELSE 0 END AS inTitle
+FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+WHERE Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :anywhere)
+ORDER BY inTitle DESC, Entry.published DESC, Entry.id DESC
+LIMIT :limit OFFSET :offset;
+
+-- The Everything view: every stored post, newest first, a page at a time
+everything:
+SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
+       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId
+FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+ORDER BY Entry.published DESC, Entry.id DESC
+LIMIT :limit OFFSET :offset;
+
+-- A post's indexed text, for a result's snippet
+searchText:
+SELECT body FROM EntrySearch WHERE rowid = ?;
 
 -- Rules (M5)
 

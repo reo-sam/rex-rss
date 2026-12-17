@@ -49,6 +49,11 @@ import androidx.compose.material3.Tab
 import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
 import io.github.reosam.rex.ui.FiltersScreen
+import io.github.reosam.rex.ui.SearchScreen
+import io.github.reosam.rex.ui.EverythingScreen
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import io.github.reosam.rex.ui.HidePostsLikeThis
 import io.github.reosam.rex.ui.LevelsScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
@@ -76,6 +81,9 @@ sealed interface Screen {
     /** Every rule ([feedId] null), or one blog's own. */
     data class Filters(val feedId: Long?) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
+    /** Search; [query] lives here so it is still there on coming back from a post. */
+    data class Search(val query: String = "") : Screen
+    data object Everything : Screen
 }
 
 /** The whole app: sign-in until a server is set, then Home and the screens it opens. */
@@ -95,6 +103,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         var textOptionsOpen by remember { mutableStateOf(false) }
         // The post "Hide posts like this…" was chosen from, while its sheet is open
         var hideFrom by remember { mutableStateOf<Long?>(null) }
+        var homeMenuOpen by remember { mutableStateOf(false) }
         val screen = stack.last()
 
         fun go(s: Screen) { stack.add(s) }
@@ -189,11 +198,22 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             }
                         }
                         if (screen == Screen.Home || screen == Screen.Digest) {
+                            BarIcon(RexIcons.Search, label = "Search", tag = "searchButton", onClick = { go(Screen.Search()) })
                             TextButton(onClick = { go(Screen.Levels) }, modifier = Modifier.testTag("levels")) {
                                 Text("Levels")
                             }
                             TextButton(onClick = { go(Screen.Settings) }, modifier = Modifier.testTag("settings")) {
                                 Text("Settings")
+                            }
+                            Box {
+                                BarIcon(RexIcons.More, label = "More", tag = "homeMenu", onClick = { homeMenuOpen = true })
+                                DropdownMenu(expanded = homeMenuOpen, onDismissRequest = { homeMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Everything") },
+                                        onClick = { homeMenuOpen = false; go(Screen.Everything) },
+                                        modifier = Modifier.testTag("everythingButton"),
+                                    )
+                                }
                             }
                         }
                     },
@@ -342,6 +362,16 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onOpenFilters = { go(Screen.Filters(screen.feedId)) },
                 )
                 is Screen.Filters -> FiltersScreen(rex, screen.feedId, inner, platform.postMenuHint)
+                is Screen.Search -> SearchScreen(
+                    rex = rex,
+                    query = screen.query,
+                    onQueryChange = { replaceTop(Screen.Search(it)) },
+                    onOpenBlog = { go(Screen.Blog(it)) },
+                    // Next goes on through the post's own blog
+                    onOpenPost = { id, feedId -> go(Screen.Reader(id, ReaderOrigin.Blog(feedId))) },
+                    modifier = inner,
+                )
+                Screen.Everything -> EverythingScreen(rex, onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Everything)) }, modifier = inner)
                 Screen.AddBlog -> AddBlogScreen(
                     rex = rex,
                     onAdded = { replaceTop(Screen.Blog(it)) },
@@ -382,4 +412,6 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     is Screen.Filters -> if (screen.feedId == null) "Filters"
         else "Filters: ${rex.repo.feed(screen.feedId)?.title.orEmpty()}"
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()
+    is Screen.Search -> "Search"
+    Screen.Everything -> "Everything"
 }

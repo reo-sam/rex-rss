@@ -1,6 +1,8 @@
 package io.github.reosam.rex
 
 import io.github.reosam.rex.data.SearchIndex
+import io.github.reosam.rex.data.ServerPost
+import io.github.reosam.rex.data.serverSearch
 import io.github.reosam.rex.data.SettingsTransfer
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
@@ -323,6 +325,25 @@ class RexApp(
             yield()
         }
     }
+
+    /**
+     * The server's own search for [query], keeping the posts Rex doesn't have. Null in phone-only mode,
+     * which has no server; throws when the server can't be reached.
+     */
+    suspend fun searchServer(query: String): List<ServerPost>? {
+        if (isPhoneOnly) return null
+        val source = source() ?: return null
+        return serverSearch(db, source, query)
+    }
+
+    /** Stores a post the server's search found, like any synced post, and returns its id. */
+    suspend fun keepServerPost(post: ServerPost): Long {
+        engine.keep(post.entry)
+        return post.entry.id
+    }
+
+    /** Whether posts stored before search existed are still being added to the index. */
+    val searchStillIndexing: Boolean get() = SearchIndex.backfillPending(db)
 
     /** Sends queued read status only. */
     suspend fun pushOutbox(): Int = tracked {

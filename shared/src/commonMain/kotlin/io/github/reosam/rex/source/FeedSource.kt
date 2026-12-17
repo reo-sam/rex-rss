@@ -37,6 +37,12 @@ interface FeedSource {
      * fetches it; its own copy of the post is left unchanged.
      */
     suspend fun fullArticle(entryId: Long): String
+
+    /**
+     * The server's own search: up to [limit] posts matching [text], newest first, which may include posts
+     * Rex no longer keeps. Null when the source has no search of its own, as in phone-only mode.
+     */
+    suspend fun search(text: String, limit: Int): List<RemoteEntry>? = null
 }
 
 data class RemoteAccount(val id: Long, val username: String)

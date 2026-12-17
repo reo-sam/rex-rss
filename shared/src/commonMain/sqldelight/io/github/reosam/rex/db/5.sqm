@@ -1,4 +1,5 @@
--- Version 5 to 6 (M5 step 1): tags, rules, dislikes, rule suggestions and the search index.
+-- Version 5 to 6 (M5): tags, rules, dislikes, rule suggestions, the search index, and an index on
+-- publication time for the Everything view.
 
 CREATE TABLE EntryTag (
     entryId INTEGER NOT NULL,
@@ -41,6 +42,8 @@ CREATE TABLE RuleSuggestion (
 CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
 
 CREATE VIRTUAL TABLE EntrySearch USING fts4(title, body, tokenize=unicode61 "remove_diacritics=1");
+
+CREATE INDEX Entry_published ON Entry(published DESC, id DESC);
 
 -- Posts already stored have no tags yet. With Miniflux the next sync pages through every post and takes
 -- their tags; in phone-only mode the next fetch of each blog asks for the whole feed (no validators), so

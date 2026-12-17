@@ -64,6 +64,12 @@ class SyncEngine(
         }
     }
 
+    /** Stores one post the server's search found, as a sync would, so it opens like any other. */
+    suspend fun keep(entry: RemoteEntry) = lock.withLock {
+        store(listOf(entry))
+        q.refreshLastPublished()
+    }
+
     /** Sends only the outboxes; used right after a post is opened, read or starred. */
     suspend fun pushOutbox(source: FeedSource): Int = lock.withLock { push(source) }
 

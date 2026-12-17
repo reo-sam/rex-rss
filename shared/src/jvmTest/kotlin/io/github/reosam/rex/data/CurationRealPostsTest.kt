@@ -117,6 +117,103 @@ class CurationRealPostsTest {
         }
     }
 
+    /**
+     * Step 5: for each post, searching a word from its title and the rarest word of its text both find it,
+     * each within a second. Words are the plain a-z and 0-9 ones, so the check doesn't hang on how a
+     * tokenizer treats accents; how many posts had none is counted.
+     */
+    @Test
+    fun searchFindsEveryPostByATitleWordAndByARareWordFromItsText() = runBlocking {
+        if (skip()) return@runBlocking
+        withKey { key ->
+            val db = synced(key)
+            val repo = RexRepository(db)
+            val q = db.rexQueries
+            val posts = q.allEntryIds().executeAsList().map { q.entryById(it).executeAsOne() }
+            assertEquals(443, posts.size, "posts")
+            val plain = Regex("[a-z0-9]+")
+            val bodies = posts.associate { p -> p.id to searchWords(q.searchText(p.id).executeAsOneOrNull()?.body.orEmpty()).toSet() }
+            val df = HashMap<String, Int>()
+            bodies.values.forEach { words -> words.forEach { df[it] = (df[it] ?: 0) + 1 } }
+            val problems = mutableListOf<String>()
+            var byTitle = 0
+            var byText = 0
+            var noTitleWord = 0
+            var noTextWord = 0
+            var slowest = 0L
+            fun finds(word: String, id: Long): Boolean {
+                val start = System.nanoTime()
+                // The finished word, as if typed and followed by a space
+                val found = repo.searchPosts("$word ", 100_000).any { it.id == id }
+                slowest = maxOf(slowest, (System.nanoTime() - start) / 1_000_000)
+                return found
+            }
+            for (p in posts) {
+                val titleWord = searchWords(p.title).filter { plain.matches(it) }.maxByOrNull { it.length }
+                if (titleWord == null) noTitleWord++
+                else if (finds(titleWord, p.id)) byTitle++
+                else problems += "post ${p.id}: not found by a word from its title"
+
+                val textWord = bodies.getValue(p.id).filter { it.length >= 4 && plain.matches(it) }
+                    .minWithOrNull(compareBy<String>({ df.getValue(it) }, { -it.length }, { it }))
+                if (textWord == null) noTextWord++
+                else if (finds(textWord, p.id)) byText++
+                else problems += "post ${p.id}: not found by a rare word from its text"
+            }
+            println("CurationRealPostsTest: search found $byTitle posts by a title word ($noTitleWord titles with no plain word), " +
+                "$byText by a rare text word ($noTextWord texts with none); slowest search $slowest ms")
+            if (problems.isNotEmpty()) {
+                problems.take(40).forEach { println("CurationRealPostsTest: $it") }
+                fail("${problems.size} problems; the first: ${problems.first()}")
+            }
+            assertTrue(slowest < 1000, "every search within a second ($slowest ms)")
+            assertTrue(byTitle > 400 && byText > 400, "nearly every post has a plain word to search for")
+        }
+    }
+
+    /**
+     * Step 5: Miniflux's own search, through Rex, returns posts the device was made to drop, and opening one
+     * stores it again. Ten posts are dropped, each with a word in its title that no other post has.
+     */
+    @Test
+    fun theServersSearchFindsPostsTheDeviceDropped() = runBlocking {
+        if (skip()) return@runBlocking
+        withKey { key ->
+            val db = synced(key)
+            val q = db.rexQueries
+            val source = MinifluxSource(server!!, key)
+            val engine = SyncEngine(db)
+            val posts = q.allEntryIds().executeAsList().map { q.entryById(it).executeAsOne() }
+            val plain = Regex("[a-z]{6,}")
+            val everywhere = HashMap<String, Int>()
+            for (p in posts) {
+                val words = (searchWords(p.title) + searchWords(q.searchText(p.id).executeAsOneOrNull()?.body.orEmpty())).toSet()
+                words.forEach { everywhere[it] = (everywhere[it] ?: 0) + 1 }
+            }
+            val chosen = posts.mapNotNull { p ->
+                searchWords(p.title).firstOrNull { plain.matches(it) && everywhere[it] == 1 }?.let { p.id to it }
+            }.take(10)
+            assertEquals(10, chosen.size, "posts with a word of their own in the title")
+            var found = 0
+            var stored = 0
+            for ((id, word) in chosen) {
+                q.deleteEntries(listOf(id))
+                q.deleteContents(listOf(id))
+                q.unindexEntry(id)
+                val answer = serverSearch(db, source, word)
+                val hit = answer?.firstOrNull { it.entry.id == id }
+                if (hit == null) { println("CurationRealPostsTest: post $id: the server's search didn't return it"); continue }
+                found++
+                engine.keep(hit.entry)
+                if (q.entryById(id).executeAsOneOrNull() != null && RexRepository(db).searchPosts("$word ", 50).any { it.id == id }) stored++
+                else println("CurationRealPostsTest: post $id: not stored again after opening")
+            }
+            println("CurationRealPostsTest: the server's search found $found of ${chosen.size} dropped posts, $stored stored again")
+            assertEquals(chosen.size, found, "dropped posts the server's search found")
+            assertEquals(chosen.size, stored, "dropped posts stored again")
+        }
+    }
+
     private suspend fun synced(key: String): RexDatabase {
         val db = jvmDatabase(null)
         SyncEngine(db).sync(MinifluxSource(server!!, key))
