@@ -65,12 +65,14 @@ fun DigestScreen(
         val current = list.first()
         LazyColumn(Modifier.fillMaxSize().testTag("digestList"), contentPadding = PaddingValues(vertical = 4.dp)) {
             item(key = "thisWeek") {
-                WeekHeader("This week, ${rex.repo.weekLabel(current.weekStart)}", Modifier.testTag("digestThisWeek"))
+                val period = rex.repo.digestPeriod
+                WeekHeader("${period.thisIssue.replaceFirstChar { it.uppercase() }}, ${rex.repo.weekLabel(current.weekStart)}",
+                    Modifier.testTag("digestThisWeek"))
             }
             if (current.blogs.isEmpty()) {
                 item(key = "thisWeekEmpty") {
                     Text(
-                        "Nothing from your Digest blogs yet this week.",
+                        "Nothing from your Digest blogs yet ${rex.repo.digestPeriod.thisIssue}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -99,7 +101,7 @@ fun DigestScreen(
                         Text(rex.repo.weekLabel(issue.weekStart), style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
-                                issue.blogs.isEmpty() -> "Nothing that week"
+                                issue.blogs.isEmpty() -> "Nothing in that issue"
                                 open -> "Hide"
                                 else -> "Show"
                             },

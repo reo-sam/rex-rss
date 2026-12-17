@@ -272,17 +272,26 @@ class RexRepository(
 
     // Digest
 
-    /** The Monday 00:00 that starts this week, in the phone's time zone. */
-    fun currentWeekStart(): Long = weekStartOf(now(), zoneId)
+    /** How often a Digest issue comes out: weekly (the default), every two weeks or monthly. */
+    var digestPeriod: DigestPeriod
+        get() = DigestPeriod.decode(value(KEY_DIGEST_PERIOD))
+        set(v) = putValue(KEY_DIGEST_PERIOD, v.key)
 
-    /** "8 to 14 Dec" for the week starting at [weekStart]. */
-    fun weekLabel(weekStart: Long): String = weekLabel(weekStart, zoneId)
+    /**
+     * The start of the current issue, in the phone's time zone: this week's Monday, every other Monday, or
+     * the 1st of the month, by [digestPeriod]. (The "week" names below predate the choice of period.)
+     */
+    fun currentWeekStart(): Long = issueStartOf(now(), digestPeriod, zoneId)
 
-    /** This week's issue first, then the [pastWeeks] before it, newest first; past weeks may be empty. */
+    /** "8 to 14 Dec", "8 to 21 Dec" or "December 2026" for the issue starting at [weekStart]. */
+    fun weekLabel(weekStart: Long): String = issueLabel(weekStart, digestPeriod, zoneId)
+
+    /** The current issue first, then the [pastWeeks] issues before it, newest first; past ones may be empty. */
     fun digest(pastWeeks: Int = DIGEST_PAST_WEEKS): List<DigestIssue> {
+        val period = digestPeriod
         val current = currentWeekStart()
-        val starts = (0..pastWeeks).map { addWeeks(current, -it, zoneId) }
-        val end = addWeeks(current, 1, zoneId)
+        val starts = (0..pastWeeks).map { addIssues(current, -it, period, zoneId) }
+        val end = addIssues(current, 1, period, zoneId)
         val rows = q.digestEntries(starts.last(), end).executeAsList()
         return starts.mapIndexed { i, start ->
             val weekEnd = if (i == 0) end else starts[i - 1]
@@ -290,9 +299,9 @@ class RexRepository(
         }
     }
 
-    /** One week's issue, for the reader's Next. */
+    /** One issue, for the reader's Next. */
     fun digestIssue(weekStart: Long): DigestIssue {
-        val end = addWeeks(weekStart, 1, zoneId)
+        val end = addIssues(weekStart, 1, digestPeriod, zoneId)
         return issue(weekStart, end, q.digestEntries(weekStart, end).executeAsList())
     }
 
@@ -427,6 +436,11 @@ class RexRepository(
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
         set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
 
+    /** The level a newly subscribed blog starts on; Shelf unless changed. Not a choice made by hand. */
+    var newBlogLevel: Level
+        get() = value(KEY_NEW_BLOG_LEVEL)?.toLongOrNull()?.let { Level.fromCode(it) } ?: Level.Shelf
+        set(v) = putValue(KEY_NEW_BLOG_LEVEL, v.code.toString())
+
     /** The reader's text size, typeface and line spacing, for every post. */
     var textOptions: TextOptions
         get() = TextOptions.decode(value(KEY_TEXT_OPTIONS))
@@ -453,6 +467,8 @@ class RexRepository(
 
     companion object {
         const val KEY_POSTS_PER_BLOG = "postsPerBlog"
+        const val KEY_DIGEST_PERIOD = "digestPeriod"
+        const val KEY_NEW_BLOG_LEVEL = "newBlogLevel"
         const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_THEME = "theme"
         const val KEY_SERVER_URL = "serverUrl"

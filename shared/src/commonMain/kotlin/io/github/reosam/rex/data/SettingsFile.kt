@@ -37,6 +37,10 @@ data class SettingsFile(
         /** "tight", "normal" or "loose". */
         val lineSpacing: String = "normal",
         val postsPerBlog: Int = 2,
+        /** The level newly subscribed blogs start on: "front", "shelf", "digest" or "quiet". */
+        val newBlogLevel: String = "shelf",
+        /** How often a Digest issue comes out: "weekly", "fortnightly" or "monthly". */
+        val digestPeriod: String = "weekly",
     )
 
     /** A blog's choices, found again on import by its feed address. */
@@ -123,7 +127,8 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         val file = SettingsFile(
             exportedAt = now(),
             server = server,
-            display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)], repo.postsPerBlog),
+            display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
+                repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),
             blogs = blogs,
             suggestions = q.exportDecidedSuggestions().executeAsList().mapNotNull { s ->
@@ -167,6 +172,8 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         )
         repo.theme = ThemeChoice.decode(d.theme)
         repo.postsPerBlog = d.postsPerBlog
+        repo.newBlogLevel = levelFrom(d.newBlogLevel) ?: Level.Shelf
+        repo.digestPeriod = DigestPeriod.decode(d.digestPeriod)
         db.transaction {
             for (b in file.blogs) {
                 val id = here[feedKey(b.feedUrl)] ?: continue

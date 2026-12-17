@@ -1,5 +1,7 @@
 package io.github.reosam.rex.sync
 
+import io.github.reosam.rex.data.Level
+import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_FULL_SYNC
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_END
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_ERROR
@@ -68,7 +70,19 @@ class SyncEngine(
         val feeds = source.feeds()
         db.transaction {
             categories.forEach { q.upsertCategory(it.id, it.title) }
+            // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
+            val known = q.allFeeds().executeAsList().map { it.id }.toSet()
+            val startLevel = q.getValue(RexRepository.KEY_NEW_BLOG_LEVEL).executeAsOneOrNull()?.toLongOrNull()
+                ?.let { Level.fromCode(it) } ?: Level.Shelf
             feeds.forEach { q.upsertFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.categoryId, it.id) }
+            if (startLevel != Level.Shelf) {
+                var front = q.maxFrontOrder().executeAsOne().maxOrder ?: -1L
+                for (f in feeds) {
+                    if (f.id in known || q.levelFor(f.id).executeAsOneOrNull() != null) continue
+                    val order = if (startLevel == Level.Front) ++front else 0L
+                    q.setLevel(f.id, startLevel.code, 0, order, now())
+                }
+            }
             q.markFeedsRemovedExcept(feeds.map { it.id })
         }
 

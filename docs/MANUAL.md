@@ -35,11 +35,11 @@ Rex keeps its own copy of each blog's recent post titles. Miniflux deletes old p
 
 ## Levels
 
-Every blog has one of four levels. New blogs start on Shelf.
+Every blog has one of four levels. New blogs start on Shelf, unless you choose another level in Settings.
 
 - **Front:** pinned at the top of Home, in your chosen order. For the few blogs you never want to miss.
 - **Shelf:** in Home's list, ordered by when each blog last posted. The default.
-- **Digest:** off Home. Its posts are collected each week into the Digest tab. For blogs you like but don't need to see daily, or that post a lot.
+- **Digest:** off Home. Its posts are collected into issues on the Digest tab, weekly unless you choose otherwise. For blogs you like but don't need to see daily, or that post a lot.
 - **Quiet:** off Home and out of the Digest. Its posts are only on the blog's own page. For blogs you keep for reference, or that have stopped posting.
 
 Open the Levels screen from Home's top bar. It shows the four levels as bands with their blogs.
@@ -71,7 +71,7 @@ Rules that keep suggestions honest:
 
 ## Digest
 
-The Digest tab, beside Home, holds a weekly issue of posts from your Digest blogs, grouped by blog. A week runs from Monday to Sunday in your phone's time zone. This week's issue fills in as posts arrive; the past 12 weeks are listed below it. There is no notification and no count. In the reader, Next walks through the issue in order.
+The Digest tab, beside Home, holds an issue of posts from your Digest blogs, grouped by blog. Issues come out weekly unless you choose every two weeks or monthly in Settings. A week runs from Monday to Sunday in your phone's time zone, two-week issues start every other Monday, and monthly ones on the 1st. The current issue fills in as posts arrive; the 12 issues before it are listed below. There is no notification and no count. In the reader, Next walks through the issue in order.
 
 ## A blog's page
 
@@ -131,6 +131,8 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 
 - **Server:** your Miniflux address and signed-in user. Change server or key from here.
 - **Posts per blog on Home:** two or three.
+- **New blogs start on:** the level a blog you subscribe to from now on starts on: Front, Shelf (the default), Digest or Quiet. Choose Quiet to have new subscriptions wait on their own pages, like bookmarks, until you move them. Rex can still suggest moving them later.
+- **Digest comes out:** weekly (the default), every two weeks, or monthly.
 - **Theme:** as in the Aa panel.
 - **Sync:** when Rex last synced, and Sync now.
 - **Move or back up:** export your settings to a file, or import one. See below.
@@ -145,7 +147,7 @@ Miniflux keeps your subscriptions, posts, and read and starred status, so every 
 
 - each blog's level, whether you set it by hand, and the order of Front
 - each blog's "Always load full article"
-- theme, font, text size, line spacing and posts per blog
+- theme, font, text size, line spacing and posts per blog, the level new blogs start on, and how often the Digest comes out
 - Rex's suggestions you accepted, dismissed or undid, so a dismissed one stays quiet on the new device
 - the posts you opened in Rex, and since when Rex has recorded them, so suggestions don't start their 30-day wait again
 

@@ -32,6 +32,8 @@ class SettingsFileTest {
         t.repo.textOptions = TextOptions(size = 4, font = ReaderFont.Atkinson, spacing = 2)
         t.repo.theme = ThemeChoice.Sepia
         t.repo.postsPerBlog = 3
+        t.repo.newBlogLevel = Level.Quiet
+        t.repo.digestPeriod = DigestPeriod.Monthly
         return t
     }
 
@@ -69,6 +71,8 @@ class SettingsFileTest {
         assertEquals(TextOptions(size = 4, font = ReaderFont.Atkinson, spacing = 2), pc.repo.textOptions)
         assertEquals(ThemeChoice.Sepia, pc.repo.theme)
         assertEquals(3, pc.repo.postsPerBlog)
+        assertEquals(Level.Quiet, pc.repo.newBlogLevel)
+        assertEquals(DigestPeriod.Monthly, pc.repo.digestPeriod)
         assertEquals(1, result.opensAdded)
         assertEquals(1, pc.repo.readEvents(501).size)
         // The phone started recording earlier, and that date is kept so suggestions needn't wait again

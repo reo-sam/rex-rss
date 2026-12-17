@@ -73,6 +73,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
         val scope = rememberCoroutineScope()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
+        var newBlogLevel by remember { mutableStateOf(rex.repo.newBlogLevel) }
+        var digestPeriod by remember { mutableStateOf(rex.repo.digestPeriod) }
         var textOptionsOpen by remember { mutableStateOf(false) }
         val screen = stack.last()
 
@@ -181,6 +183,10 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     username = rex.username.orEmpty(),
                     postsPerBlog = postsPerBlog,
                     onPostsPerBlog = { rex.repo.postsPerBlog = it; postsPerBlog = it },
+                    newBlogLevel = newBlogLevel,
+                    onNewBlogLevel = { rex.repo.newBlogLevel = it; newBlogLevel = it },
+                    digestPeriod = digestPeriod,
+                    onDigestPeriod = { rex.repo.digestPeriod = it; digestPeriod = it },
                     lastSync = rex.repo.lastSyncEnd,
                     now = rex.now(),
                     status = status,
@@ -192,7 +198,11 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onAbout = { go(Screen.About) },
                     onHelp = { go(Screen.Help) },
                     transfer = if (platform.canUseFiles) {
-                        { SettingsTransferSection(rex, platform, onImported = { postsPerBlog = rex.repo.postsPerBlog }) }
+                        { SettingsTransferSection(rex, platform, onImported = {
+                            postsPerBlog = rex.repo.postsPerBlog
+                            newBlogLevel = rex.repo.newBlogLevel
+                            digestPeriod = rex.repo.digestPeriod
+                        }) }
                     } else null,
                     onSignOut = {
                         platform.onSignedOut()

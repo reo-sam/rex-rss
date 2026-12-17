@@ -24,3 +24,15 @@ actual fun localDate(epochMillis: Long, zoneId: String?): Triple<Int, Int, Int> 
     val d = Instant.ofEpochMilli(epochMillis).atZone(zone(zoneId)).toLocalDate()
     return Triple(d.year, d.monthValue, d.dayOfMonth)
 }
+
+actual fun monthStartOf(epochMillis: Long, zoneId: String?): Long {
+    val z = zone(zoneId)
+    return Instant.ofEpochMilli(epochMillis).atZone(z).toLocalDate().withDayOfMonth(1)
+        .atStartOfDay(z).toInstant().toEpochMilli()
+}
+
+actual fun addMonths(monthStart: Long, months: Int, zoneId: String?): Long {
+    val z = zone(zoneId)
+    return Instant.ofEpochMilli(monthStart).atZone(z).toLocalDate().withDayOfMonth(1).plusMonths(months.toLong())
+        .atStartOfDay(z).toInstant().toEpochMilli()
+}

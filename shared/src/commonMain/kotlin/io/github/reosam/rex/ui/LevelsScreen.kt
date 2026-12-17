@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 private fun bandNote(level: Level) = when (level) {
     Level.Front -> "Pinned at the top of Home, in this order"
     Level.Shelf -> "On Home by when they last posted"
-    Level.Digest -> "Collected each week in Digest"
+    Level.Digest -> "Collected into the Digest"
     Level.Quiet -> "Only on the blog's page"
 }
 
