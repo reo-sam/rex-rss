@@ -47,6 +47,8 @@ fun BlogScreen(
     feedId: Long,
     onOpenPost: (Long) -> Unit,
     onOpenSite: (String) -> Unit,
+    /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
+    onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val feed = remember(feedId) { rex.repo.feed(feedId) }
@@ -123,6 +125,11 @@ fun BlogScreen(
                     Text("Always load full article", style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f))
                     Switch(checked = alwaysFull, onCheckedChange = null)
+                }
+                if (onUnsubscribe != null) {
+                    TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
+                        Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 if (posts.isEmpty() && exhausted) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)

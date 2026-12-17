@@ -15,6 +15,7 @@ import io.github.reosam.rex.data.FileSecretStore
 import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,15 +57,15 @@ fun main() {
 
         override val canUseFiles: Boolean get() = true
 
-        override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) {
-            val dialog = FileDialog(null as Frame?, "Export Rex settings", FileDialog.SAVE).apply { file = fileName }
+        override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Export ${kind.what}", FileDialog.SAVE).apply { file = fileName }
             dialog.isVisible = true
             val name = dialog.file ?: return done(false)
             done(runCatching { File(dialog.directory, name).writeText(text) }.isSuccess)
         }
 
-        override fun openFile(done: (String?) -> Unit) {
-            val dialog = FileDialog(null as Frame?, "Import Rex settings", FileDialog.LOAD).apply { file = "*.json" }
+        override fun openFile(kind: FileKind, done: (String?) -> Unit) {
+            val dialog = FileDialog(null as Frame?, "Import ${kind.what}", FileDialog.LOAD).apply { file = "*.${kind.extension}" }
             dialog.isVisible = true
             val name = dialog.file ?: return done(null)
             done(runCatching { File(dialog.directory, name).readText() }.getOrNull())

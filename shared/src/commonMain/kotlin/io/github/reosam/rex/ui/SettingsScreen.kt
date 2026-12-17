@@ -58,6 +58,8 @@ fun SettingsScreen(
     /** Phone-only mode: whether blogs are fetched on mobile data; null (and hidden) with Miniflux. */
     fetchOnMobileData: Boolean? = null,
     onFetchOnMobileData: (Boolean) -> Unit = {},
+    /** Phone-only mode: Add a blog and Import OPML, at the top. */
+    blogs: (@Composable () -> Unit)? = null,
     /** Export and import of settings, where the platform can save and open files. */
     transfer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -67,6 +69,10 @@ fun SettingsScreen(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (blogs != null) {
+            blogs()
+            HorizontalDivider()
+        }
         Section("Server") {
             Text(serverUrl, style = MaterialTheme.typography.bodyLarge)
             if (username.isNotEmpty()) Text("Signed in as $username", style = MaterialTheme.typography.bodySmall)

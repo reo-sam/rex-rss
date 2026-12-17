@@ -13,7 +13,8 @@ CREATE TABLE LocalFeed (
     failures INTEGER NOT NULL DEFAULT 0,
     failingSince INTEGER,
     lastError TEXT,
-    nextFetch INTEGER NOT NULL DEFAULT 0
+    nextFetch INTEGER NOT NULL DEFAULT 0,
+    removedAt INTEGER                         -- unsubscribed; deleted once Undo is no longer offered
 );
 
 CREATE TABLE LocalEntry (

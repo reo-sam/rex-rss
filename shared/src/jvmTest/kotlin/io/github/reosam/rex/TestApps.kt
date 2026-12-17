@@ -9,6 +9,7 @@ import io.github.reosam.rex.source.PageException
 import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.sync.FakeFeedSource
+import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 
 const val GOOD_KEY = "good-key"
@@ -54,6 +55,6 @@ class RecordingPlatform : RexPlatform {
     /** What the next "open a file" returns; null as if the person cancelled. */
     var fileToOpen: String? = null
     override val canUseFiles: Boolean get() = true
-    override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
-    override fun openFile(done: (String?) -> Unit) = done(fileToOpen)
+    override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
+    override fun openFile(kind: FileKind, done: (String?) -> Unit) = done(fileToOpen)
 }

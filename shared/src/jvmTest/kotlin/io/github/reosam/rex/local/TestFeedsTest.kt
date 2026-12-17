@@ -114,4 +114,25 @@ class TestFeedsTest {
         assertEquals(0, second.added + second.updated, "nothing new or changed")
         assertEquals(withValidators, second.notModified, "every feed that sent validators answered 304")
     }
+
+    @Test
+    fun importingTheTestDataOpmlGives41Blogs() {
+        if (dir == null) {
+            println("TestFeedsTest: REX_TEST_FEEDS not set, nothing to do")
+            return
+        }
+        val rex = io.github.reosam.rex.RexApp(jvmDatabase(null), io.github.reosam.rex.data.MemorySecretStore(), { 1_800_000_000_000L })
+        rex.startOnThisPhone()
+        val result = rex.importOpml(File(dir, "subscriptions.opml").readText())
+        println("TestFeedsTest: OPML import $result")
+        assertEquals(41, result.added, "blogs added")
+        assertEquals(0, result.skipped)
+        // Exported again, the same 41 feed addresses
+        val manifest = Json.parseToJsonElement(File(dir, "manifest.json").readText()).jsonObject
+        val expected = manifest["feeds"]!!.jsonArray.map { it.jsonObject["test_feed_url"]!!.jsonPrimitive.content }.toSet()
+        val exported = parseOpml(rex.exportOpml().encodeToByteArray()).map { it.feedUrl }.toSet()
+        assertEquals(41, exported.size)
+        assertEquals(expected, exported, "exported feed addresses match the manifest")
+        assertEquals(io.github.reosam.rex.RexApp.OpmlImport(0, 41), rex.importOpml(File(dir, "subscriptions.opml").readText()))
+    }
 }

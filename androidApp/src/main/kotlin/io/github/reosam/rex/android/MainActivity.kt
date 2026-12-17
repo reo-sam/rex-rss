@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import io.github.reosam.rex.App
+import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 
 class MainActivity : ComponentActivity() {
@@ -20,7 +21,7 @@ class MainActivity : ComponentActivity() {
     private var saveDone: ((Boolean) -> Unit)? = null
     private var openDone: ((String?) -> Unit)? = null
 
-    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    private fun written(uri: Uri?) {
         val text = saveText
         val ok = uri != null && text != null && runCatching {
             contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
@@ -28,6 +29,10 @@ class MainActivity : ComponentActivity() {
         saveDone?.invoke(ok)
         saveText = null; saveDone = null
     }
+
+    // One per file type, so the file keeps its .json or .opml ending
+    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument(FileKind.Settings.mimeType)) { written(it) }
+    private val createOpml = registerForActivityResult(ActivityResultContracts.CreateDocument(FileKind.Opml.mimeType)) { written(it) }
 
     private val openFileResult = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val text = uri?.let { u ->
@@ -83,15 +88,18 @@ class MainActivity : ComponentActivity() {
 
         override val canUseFiles: Boolean get() = true
 
-        override fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) {
+        override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
             saveText = text; saveDone = done
-            createFile.launch(fileName)
+            (if (kind == FileKind.Opml) createOpml else createFile).launch(fileName)
         }
 
-        override fun openFile(done: (String?) -> Unit) {
+        override fun openFile(kind: FileKind, done: (String?) -> Unit) {
             openDone = done
-            // Some file apps label JSON as plain text or as unknown, so all three are offered
-            openFileResult.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            // Some file apps label JSON and OPML as plain text, XML or unknown, so those are offered too
+            openFileResult.launch(when (kind) {
+                FileKind.Settings -> arrayOf("application/json", "text/plain", "application/octet-stream")
+                FileKind.Opml -> arrayOf("text/x-opml", "application/xml", "text/xml", "text/plain", "application/octet-stream")
+            })
         }
     }
 

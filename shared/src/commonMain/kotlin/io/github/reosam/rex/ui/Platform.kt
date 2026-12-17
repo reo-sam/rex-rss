@@ -39,10 +39,16 @@ interface RexPlatform {
     val canUseFiles: Boolean get() = false
 
     /** Asks where to save [text], offering [fileName]; [done] gets true once it is written. */
-    fun saveFile(fileName: String, text: String, done: (Boolean) -> Unit) = done(false)
+    fun saveFile(fileName: String, text: String, kind: FileKind = FileKind.Settings, done: (Boolean) -> Unit) = done(false)
 
     /** Asks for a file to open; [done] gets its text, or null if none was chosen or it couldn't be read. */
-    fun openFile(done: (String?) -> Unit) = done(null)
+    fun openFile(kind: FileKind = FileKind.Settings, done: (String?) -> Unit) = done(null)
+}
+
+/** What a saved or opened file holds, for the file picker's type and title. */
+enum class FileKind(val mimeType: String, val extension: String, val what: String) {
+    Settings("application/json", "json", "Rex settings"),
+    Opml("text/x-opml", "opml", "subscriptions"),
 }
 
 /** Back gesture or button. No-op where the platform has none. */

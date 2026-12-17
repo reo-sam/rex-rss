@@ -48,7 +48,7 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
             OutlinedButton(
                 onClick = {
                     message = null
-                    platform.openFile { text ->
+                    platform.openFile(FileKind.Settings) { text ->
                         if (text == null) return@openFile
                         try {
                             pending = rex.previewSettings(text)
@@ -60,6 +60,15 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                 modifier = Modifier.testTag("importSettings"),
             ) { Text("Import") }
         }
+        OutlinedButton(
+            onClick = {
+                message = null
+                platform.saveFile(rex.opmlFileName(), rex.exportOpml(), FileKind.Opml) { saved ->
+                    message = if (saved) "Subscriptions exported." else null
+                }
+            },
+            modifier = Modifier.testTag("exportOpml"),
+        ) { Text("Export subscriptions") }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("transferMessage")) }
     }
     pending?.let { p ->

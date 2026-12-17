@@ -145,7 +145,8 @@ CREATE TABLE LocalFeed (
     failures INTEGER NOT NULL DEFAULT 0,
     failingSince INTEGER,
     lastError TEXT,
-    nextFetch INTEGER NOT NULL DEFAULT 0
+    nextFetch INTEGER NOT NULL DEFAULT 0,
+    removedAt INTEGER                         -- unsubscribed; deleted once Undo is no longer offered
 );
 
 -- Phone-only mode: every post ever seen in a blog's feed, by the key that recognises it (GUID, link or a
@@ -472,7 +473,7 @@ insertLocalFeed:
 INSERT INTO LocalFeed(feedUrl, title, siteUrl, addedAt) VALUES (?, ?, ?, ?);
 
 localFeeds:
-SELECT * FROM LocalFeed ORDER BY id;
+SELECT * FROM LocalFeed WHERE removedAt IS NULL ORDER BY id;
 
 localFeedById:
 SELECT * FROM LocalFeed WHERE id = ?;
@@ -501,7 +502,7 @@ SELECT COUNT(*) FROM LocalEntry WHERE feedId = ? AND pruned = 0;
 
 -- Fetching: blogs whose backoff has run out (0 when the last fetch worked)
 localFeedsDue:
-SELECT * FROM LocalFeed WHERE nextFetch <= ? ORDER BY id;
+SELECT * FROM LocalFeed WHERE removedAt IS NULL AND nextFetch <= ? ORDER BY id;
 
 localFetchWorked:
 UPDATE LocalFeed SET etag = :etag, lastModified = :lastModified, lastFetched = :now, lastSuccess = :now,
@@ -552,6 +553,41 @@ SELECT COUNT(*) FROM Entry WHERE id > :afterId AND changedAt > :changedAfter;
 
 entryChangedAt:
 SELECT changedAt, serverGone FROM Entry WHERE id = ?;
+
+-- Unsubscribing in phone-only mode: hidden at once, deleted once Undo is no longer offered
+
+setLocalFeedRemoved:
+UPDATE LocalFeed SET removedAt = ? WHERE id = ?;
+
+localFeedsRemovedBefore:
+SELECT id FROM LocalFeed WHERE removedAt IS NOT NULL AND removedAt <= ?;
+
+setFeedRemoved:
+UPDATE Feed SET removed = ? WHERE id = ?;
+
+entryIdsOfFeed:
+SELECT id FROM Entry WHERE feedId = ?;
+
+deleteLocalFeed:
+DELETE FROM LocalFeed WHERE id = ?;
+deleteLocalEntriesOf:
+DELETE FROM LocalEntry WHERE feedId = ?;
+deleteFeed:
+DELETE FROM Feed WHERE id = ?;
+deleteLevelOf:
+DELETE FROM FeedLevel WHERE feedId = ?;
+deleteLevelChangesOf:
+DELETE FROM LevelChange WHERE feedId = ?;
+deleteReadEventsOf:
+DELETE FROM ReadEvent WHERE feedId = ?;
+deleteSuggestionsOf:
+DELETE FROM LevelSuggestion WHERE feedId = ?;
+deleteFeedSettingOf:
+DELETE FROM FeedSetting WHERE feedId = ?;
+
+-- Export OPML: every subscribed blog, either mode
+subscriptions:
+SELECT title, feedUrl, siteUrl FROM Feed WHERE removed = 0 AND feedUrl != '' ORDER BY title COLLATE NOCASE;
 
 -- Sign out
 

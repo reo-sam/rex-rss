@@ -14,7 +14,13 @@ import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_MODE
 import io.github.reosam.rex.data.RexRepository.Companion.MODE_LOCAL
+import io.github.reosam.rex.local.FeedDiscovery
 import io.github.reosam.rex.local.FeedFetcher
+import io.github.reosam.rex.local.FoundFeed
+import io.github.reosam.rex.local.LocalStore
+import io.github.reosam.rex.local.OpmlBlog
+import io.github.reosam.rex.local.parseOpml
+import io.github.reosam.rex.local.writeOpml
 import io.github.reosam.rex.local.LocalFetch
 import io.github.reosam.rex.local.feedUserAgent
 import io.github.reosam.rex.local.httpFeedFetcher
@@ -61,7 +67,9 @@ class RexApp(
     val repo = RexRepository(db, now = now)
     private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
-    private val localFetch by lazy { LocalFetch(db, feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)), now) }
+    private val fetcher by lazy { feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)) }
+    private val localFetch by lazy { LocalFetch(db, fetcher, now) }
+    private val discovery by lazy { FeedDiscovery(fetcher) }
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
 
@@ -143,8 +151,112 @@ class RexApp(
         _signedIn.value = false
     }
 
+    // Subscriptions
+
+    /** "Add a blog": the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
+    suspend fun findFeeds(address: String): List<FoundFeed> = discovery.discover(address)
+
+    /** The blog already subscribed at [feedUrl] in phone-only mode, if any. */
+    fun subscribedAt(feedUrl: String): Long? =
+        db.rexQueries.localFeedByUrl(feedUrl).executeAsOneOrNull()?.takeIf { it.removedAt == null }?.id
+
+    /**
+     * Subscribes to a feed found by [findFeeds] in phone-only mode, with the posts already fetched, and
+     * syncs so it appears on the "New blogs start on" level. Returns the blog's id.
+     */
+    suspend fun addBlog(found: FoundFeed): Long {
+        purgeUnsubscribed(now())
+        subscribedAt(found.url)?.let { return it }
+        val id = LocalStore(db, now).run {
+            val id = subscribe(found.url, found.title, found.feed.siteUrl)
+            store(id, found.feed)
+            id
+        }
+        localFetch.prune(id)
+        db.rexQueries.localFetchWorked(found.etag, found.lastModified, now(), id)
+        runCatching { sync() }
+        return id
+    }
+
+    data class OpmlImport(val added: Int, val skipped: Int)
+
+    /**
+     * Phone-only mode: subscribes to every blog in an OPML file that isn't subscribed yet. Fetching them
+     * is left to the next sync. Throws [io.github.reosam.rex.local.OpmlException] for a file that isn't OPML.
+     */
+    fun importOpml(text: String): OpmlImport {
+        val blogs = parseOpml(text.encodeToByteArray())
+        purgeUnsubscribed(now())
+        val store = LocalStore(db, now)
+        var added = 0
+        db.transaction {
+            for (b in blogs) {
+                if (subscribedAt(b.feedUrl) != null) continue
+                store.subscribe(b.feedUrl, b.title, b.siteUrl)
+                added++
+            }
+        }
+        return OpmlImport(added, blogs.size - added)
+    }
+
+    /** Every subscribed blog as OPML, in either mode; phone-only includes blogs not fetched yet. */
+    fun exportOpml(): String = writeOpml(
+        if (isPhoneOnly) {
+            db.rexQueries.localFeeds().executeAsList().map { OpmlBlog(it.feedUrl, it.title, it.siteUrl) }
+                .sortedBy { it.title.lowercase() }
+        } else {
+            db.rexQueries.subscriptions().executeAsList().map { OpmlBlog(it.feedUrl, it.title, it.siteUrl) }
+        },
+    )
+
+    /** rex-subscriptions-2026-12-17.opml, by the device's date. */
+    fun opmlFileName(): String {
+        val (y, m, d) = localDate(now(), null)
+        return "rex-subscriptions-$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}.opml"
+    }
+
+    /**
+     * Phone-only mode: hides the blog at once; its posts and level go once Undo is no longer offered.
+     * Returns the time to pass to [purgeUnsubscribed] then.
+     */
+    fun unsubscribe(feedId: Long): Long {
+        val at = now()
+        db.transaction {
+            db.rexQueries.setLocalFeedRemoved(at, feedId)
+            db.rexQueries.setFeedRemoved(1, feedId)
+        }
+        return at
+    }
+
+    fun undoUnsubscribe(feedId: Long) {
+        db.transaction {
+            db.rexQueries.setLocalFeedRemoved(null, feedId)
+            db.rexQueries.setFeedRemoved(0, feedId)
+        }
+    }
+
+    /** Deletes blogs unsubscribed at or before [before], with their posts, level and history. */
+    fun purgeUnsubscribed(before: Long = now() - UNDO_WINDOW_MS) {
+        val q = db.rexQueries
+        val gone = q.localFeedsRemovedBefore(before).executeAsList()
+        if (gone.isEmpty()) return
+        db.transaction {
+            for (feedId in gone) {
+                val ids = q.entryIdsOfFeed(feedId).executeAsList()
+                ids.chunked(500).forEach { chunk ->
+                    q.deleteEntries(chunk); q.deleteContents(chunk); q.deletePositions(chunk)
+                    q.deleteFullContents(chunk); q.deleteOutboxRows(chunk); q.deleteStarOutboxRows(chunk)
+                }
+                q.deleteLocalEntriesOf(feedId); q.deleteLocalFeed(feedId); q.deleteFeed(feedId)
+                q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
+                q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
+            }
+        }
+    }
+
     /** Full sync. Returns null when not signed in. Errors are kept for Settings and rethrown. */
     suspend fun sync(forceFull: Boolean = false): SyncReport? {
+        if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.value = _status.value.copy(running = true)
         return try {
@@ -191,6 +303,9 @@ class RexApp(
     }
 
     companion object {
+        /** How long Undo is offered after unsubscribing; a sync after that deletes the blog. */
+        const val UNDO_WINDOW_MS = 60L * 1000
+
         /** Opening the app syncs when the last sync is older than this. */
         const val STALE_AFTER_MS = 15L * 60 * 1000
     }
