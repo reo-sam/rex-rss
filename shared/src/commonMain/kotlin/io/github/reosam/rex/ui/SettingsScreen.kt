@@ -1,5 +1,7 @@
 package io.github.reosam.rex.ui
 
+import io.github.reosam.rex.data.DigestPeriod
+import io.github.reosam.rex.data.Level
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +37,10 @@ fun SettingsScreen(
     username: String,
     postsPerBlog: Int,
     onPostsPerBlog: (Int) -> Unit,
+    newBlogLevel: Level = Level.Shelf,
+    onNewBlogLevel: (Level) -> Unit = {},
+    digestPeriod: DigestPeriod = DigestPeriod.Weekly,
+    onDigestPeriod: (DigestPeriod) -> Unit = {},
     lastSync: Long?,
     now: Long,
     status: SyncStatus,
@@ -73,6 +79,40 @@ fun SettingsScreen(
                         onClick = { onPostsPerBlog(n) },
                         shape = SegmentedButtonDefaults.itemShape(i, 2),
                     ) { Text("$n") }
+                }
+            }
+        }
+        HorizontalDivider()
+        Section("New blogs start on") {
+            Text("Applies to blogs you subscribe to from now on. Quiet keeps them on their own pages until you move them.",
+                style = MaterialTheme.typography.bodySmall)
+            SingleChoiceSegmentedButtonRow(Modifier.testTag("newBlogLevel")) {
+                Level.entries.forEachIndexed { i, level ->
+                    SegmentedButton(
+                        selected = newBlogLevel == level,
+                        onClick = { onNewBlogLevel(level) },
+                        shape = SegmentedButtonDefaults.itemShape(i, Level.entries.size),
+                        modifier = Modifier.testTag("newBlogLevel-${level.name}"),
+                    ) { Text(level.label, maxLines = 1) }
+                }
+            }
+        }
+        HorizontalDivider()
+        Section("Digest comes out") {
+            SingleChoiceSegmentedButtonRow(Modifier.testTag("digestPeriod")) {
+                DigestPeriod.entries.forEachIndexed { i, period ->
+                    SegmentedButton(
+                        selected = digestPeriod == period,
+                        onClick = { onDigestPeriod(period) },
+                        shape = SegmentedButtonDefaults.itemShape(i, DigestPeriod.entries.size),
+                        modifier = Modifier.testTag("digestPeriod-${period.key}"),
+                    ) {
+                        Text(when (period) {
+                            DigestPeriod.Weekly -> "Weekly"
+                            DigestPeriod.Fortnightly -> "2 weeks"
+                            DigestPeriod.Monthly -> "Monthly"
+                        }, maxLines = 1)
+                    }
                 }
             }
         }

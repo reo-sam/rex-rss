@@ -146,4 +146,21 @@ class DigestTest {
         assertEquals(at("2026-12-14T00:00", "Asia/Kolkata"), d.repo.currentWeekStart())
         assertEquals("14 to 20 Dec", d.repo.weekLabel(d.repo.currentWeekStart()))
     }
+
+    @Test
+    fun fortnightsAndMonthsHaveFixedStartsAndLabels() {
+        val z = "UTC"
+        // Fortnights count from Monday 1 January 2024: 14 Dec 2026 is week 154, an even week, so it starts one
+        assertEquals(at("2026-12-14T00:00", z), issueStartOf(at("2026-12-20T23:00", z), DigestPeriod.Fortnightly, z))
+        assertEquals(at("2026-12-14T00:00", z), issueStartOf(at("2026-12-27T23:00", z), DigestPeriod.Fortnightly, z))
+        assertEquals(at("2026-12-28T00:00", z), issueStartOf(at("2026-12-28T00:00", z), DigestPeriod.Fortnightly, z))
+        assertEquals("14 to 27 Dec", issueLabel(at("2026-12-14T00:00", z), DigestPeriod.Fortnightly, z))
+        assertEquals("28 Dec to 10 Jan", issueLabel(at("2026-12-28T00:00", z), DigestPeriod.Fortnightly, z))
+        // Months start on the 1st, in the phone's zone
+        assertEquals(at("2026-12-01T00:00", "Asia/Kolkata"), issueStartOf(at("2026-12-31T23:00", "Asia/Kolkata"), DigestPeriod.Monthly, "Asia/Kolkata"))
+        assertEquals(at("2027-01-01T00:00", z), addIssues(at("2026-12-01T00:00", z), 1, DigestPeriod.Monthly, z))
+        assertEquals(at("2026-11-01T00:00", z), addIssues(at("2026-12-01T00:00", z), -1, DigestPeriod.Monthly, z))
+        assertEquals("December 2026", issueLabel(at("2026-12-01T00:00", z), DigestPeriod.Monthly, z))
+        assertEquals(DigestPeriod.Weekly, DigestPeriod.decode(null))
+    }
 }

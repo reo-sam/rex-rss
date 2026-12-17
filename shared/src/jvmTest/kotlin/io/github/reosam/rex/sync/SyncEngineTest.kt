@@ -178,4 +178,34 @@ class SyncEngineTest {
         sync.sync(server)
         assertNull(repo.home(2).firstOrNull { it.feedId == 3L })
     }
+
+    @Test
+    fun newBlogsStartOnTheChosenLevelAndKnownOnesStayPut() = runTest {
+        seed()
+        sync.sync(server)
+        // Blogs already here keep Shelf when the setting changes
+        repo.newBlogLevel = io.github.reosam.rex.data.Level.Quiet
+        server.addFeed(4, "Delta")
+        sync.sync(server)
+        assertEquals(io.github.reosam.rex.data.Level.Shelf, repo.level(1))
+        assertEquals(io.github.reosam.rex.data.Level.Quiet, repo.level(4))
+        // Not a choice made by hand, so it stays open to Rex's suggestions
+        assertEquals(0L, db.rexQueries.levelFor(4).executeAsOne().byHand)
+        // A blog moved by hand after that keeps its level on later syncs
+        repo.setLevel(4, io.github.reosam.rex.data.Level.Front)
+        sync.sync(server)
+        assertEquals(io.github.reosam.rex.data.Level.Front, repo.level(4))
+    }
+
+    @Test
+    fun newBlogsStartingOnFrontGoToTheEndOfFront() = runTest {
+        seed()
+        sync.sync(server)
+        repo.setLevel(1, io.github.reosam.rex.data.Level.Front)
+        repo.newBlogLevel = io.github.reosam.rex.data.Level.Front
+        server.addFeed(5, "Echo")
+        sync.sync(server)
+        val front = db.rexQueries.allLevels().executeAsList().filter { it.level == 0L }.sortedBy { it.frontOrder }.map { it.feedId }
+        assertEquals(listOf(1L, 5L), front)
+    }
 }
