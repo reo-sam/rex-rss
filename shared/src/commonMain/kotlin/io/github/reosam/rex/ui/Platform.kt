@@ -41,6 +41,9 @@ interface RexPlatform {
     /** How to fetch now from Home: pull down on a phone; the desktop points to Settings' Sync now. */
     val refreshHint: String get() = "pull down"
 
+    /** How a post's menu opens: a long press on a phone, a right click on the desktop. */
+    val postMenuHint: String get() = "long-press"
+
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 

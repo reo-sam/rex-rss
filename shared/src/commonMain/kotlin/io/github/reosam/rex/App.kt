@@ -48,6 +48,8 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
+import io.github.reosam.rex.ui.FiltersScreen
+import io.github.reosam.rex.ui.HidePostsLikeThis
 import io.github.reosam.rex.ui.LevelsScreen
 import io.github.reosam.rex.ui.PlatformBackHandler
 import io.github.reosam.rex.ui.ReaderScreen
@@ -71,6 +73,8 @@ sealed interface Screen {
     data object ChangeServer : Screen
     data object AddBlog : Screen
     data class Blog(val feedId: Long) : Screen
+    /** Every rule ([feedId] null), or one blog's own. */
+    data class Filters(val feedId: Long?) : Screen
     data class Reader(val entryId: Long, val origin: ReaderOrigin) : Screen
 }
 
@@ -89,6 +93,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
         var digestPeriod by remember { mutableStateOf(rex.repo.digestPeriod) }
         var fetchOnMobileData by remember { mutableStateOf(rex.repo.fetchOnMobileData) }
         var textOptionsOpen by remember { mutableStateOf(false) }
+        // The post "Hide posts like this…" was chosen from, while its sheet is open
+        var hideFrom by remember { mutableStateOf<Long?>(null) }
         val screen = stack.last()
 
         fun go(s: Screen) { stack.add(s) }
@@ -214,6 +220,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
                             onOpenBlog = { go(Screen.Blog(it)) },
                             refreshHint = platform.refreshHint,
+                            onHideLikeThis = { hideFrom = it },
                         )
                     } else {
                         DigestScreen(
@@ -242,6 +249,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onSyncNow = { syncNow() },
                     onChangeServer = { go(Screen.ChangeServer) },
                     onCrashReports = { go(Screen.CrashReports) },
+                    onFilters = { go(Screen.Filters(null)) },
                     theme = theme,
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
@@ -329,11 +337,31 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         }
                     } else null,
                     modifier = inner,
+                    onHideLikeThis = { hideFrom = it },
+                    onOpenFilters = { go(Screen.Filters(screen.feedId)) },
                 )
+                is Screen.Filters -> FiltersScreen(rex, screen.feedId, inner, platform.postMenuHint)
                 Screen.AddBlog -> AddBlogScreen(
                     rex = rex,
                     onAdded = { replaceTop(Screen.Blog(it)) },
                     modifier = inner,
+                )
+            }
+            hideFrom?.let { entryId ->
+                HidePostsLikeThis(
+                    rex = rex,
+                    entryId = entryId,
+                    onDismiss = { hideFrom = null },
+                    onHidden = { rule, hidden ->
+                        hideFrom = null
+                        scope.launch {
+                            val result = snackbar.showSnackbar(
+                                if (hidden == 1) "Hidden 1 post" else "Hidden $hidden posts",
+                                actionLabel = "Undo", duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) rex.repo.deleteRule(rule.id)
+                        }
+                    },
                 )
             }
         }
@@ -350,5 +378,7 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.ChangeServer -> "Server"
     Screen.AddBlog -> "Add a blog"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
+    is Screen.Filters -> if (screen.feedId == null) "Filters"
+        else "Filters: ${rex.repo.feed(screen.feedId)?.title.orEmpty()}"
     is Screen.Reader -> rex.repo.post(screen.entryId)?.feedTitle.orEmpty()
 }

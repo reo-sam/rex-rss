@@ -55,6 +55,10 @@ fun BlogScreen(
     /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
     onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** "Hide posts like this…" from a post's menu; null: no menu. */
+    onHideLikeThis: ((Long) -> Unit)? = null,
+    /** This blog's own rules, in Filters; null hides the row. */
+    onOpenFilters: (() -> Unit)? = null,
 ) {
     val feed = remember(feedId) { rex.repo.feed(feedId) }
     var posts by remember(feedId) { mutableStateOf<List<BlogPost>>(emptyList()) }
@@ -70,6 +74,7 @@ fun BlogScreen(
     var filtered by remember(feedId) { mutableStateOf<List<FilteredPost>>(emptyList()) }
     var filteredOpen by remember(feedId) { mutableStateOf(false) }
     var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
+    var ownRules by remember(feedId) { mutableStateOf(0) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -79,6 +84,7 @@ fun BlogScreen(
             posts = loaded
             fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
             filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
+            ownRules = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }
         }
     }
     val nearEnd by remember {
@@ -135,6 +141,20 @@ fun BlogScreen(
                         modifier = Modifier.weight(1f))
                     Switch(checked = alwaysFull, onCheckedChange = null)
                 }
+                if (onOpenFilters != null) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onOpenFilters).padding(vertical = 10.dp)
+                            .testTag("blogFilters"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Filters", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            when (ownRules) { 0 -> "None"; 1 -> "1 rule"; else -> "$ownRules rules" },
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("blogFiltersValue"),
+                        )
+                    }
+                }
                 if (onUnsubscribe != null) {
                     TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
@@ -146,7 +166,8 @@ fun BlogScreen(
             }
         }
         items(posts, key = { it.id }) { post ->
-            PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}")) {
+            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}"),
+                onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
             }
         }

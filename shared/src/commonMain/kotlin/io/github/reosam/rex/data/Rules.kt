@@ -155,3 +155,46 @@ object RuleEngine {
 
 fun io.github.reosam.rex.db.Rule.toRule() =
     Rule(id, feedId, RuleKind.fromCode(kind), value_, createdAt, fromSuggestion != 0L)
+
+/** What "Hide posts like this…" starts from: the post's blog, title, length and tags. */
+data class RuleSeed(val entryId: Long, val feedId: Long, val title: String, val wordCount: Long, val tags: List<String>)
+
+/**
+ * A post's length rounded to a number a person would write, for a rule that still hides that post:
+ * for "under", the next round number above it; for "over", the round number below it (null when there
+ * is none, or the post has no words to count).
+ */
+fun roundedLength(words: Long, under: Boolean): Long? {
+    if (words <= 0) return null
+    val step = when {
+        words < 200 -> 50L
+        words < 1_000 -> 100L
+        words < 5_000 -> 500L
+        else -> 1_000L
+    }
+    return if (under) (words / step + 1) * step
+    else ((words - 1) / step * step).takeIf { it > 0 }
+}
+
+/**
+ * The words of a title as they read, for choosing a phrase by tapping: split at spaces, with the
+ * punctuation around each word taken off. Words with no letter or digit (a dash, an ampersand) are left out.
+ */
+fun titleTokens(title: String): List<String> =
+    title.split(Regex("\\s+"))
+        .map { it.trim { c -> !c.isLetterOrDigit() } }
+        .filter { t -> t.any { it.isLetterOrDigit() } }
+
+/**
+ * Tapping a word of the title: the chosen words stay one run, since a phrase matches only as words in a row.
+ * A word next to the run joins it; a word at either end of it leaves; any other word starts a new run.
+ */
+fun tapTitleWord(run: IntRange?, at: Int): IntRange? = when {
+    run == null || run.isEmpty() -> at..at
+    at == run.first - 1 -> at..run.last
+    at == run.last + 1 -> run.first..at
+    at == run.first && at == run.last -> null
+    at == run.first -> (at + 1)..run.last
+    at == run.last -> run.first until at
+    else -> at..at
+}

@@ -176,4 +176,60 @@ class RulesTest {
         assertEquals(listOf(3L, 2L), repo.filteredPosts(1).map { it.post.id })
         assertEquals(listOf("title contains open thread", "tagged podcast"), repo.filteredPosts(1).map { it.rule.label })
     }
+
+    @Test
+    fun lengthsAreRoundedSoTheRuleStillHidesThePost() {
+        assertEquals(150L, roundedLength(120, under = true))
+        assertEquals(100L, roundedLength(120, under = false))
+        assertEquals(200L, roundedLength(150, under = true), "under 150 wouldn't hide a post of exactly 150")
+        assertEquals(100L, roundedLength(150, under = false))
+        assertEquals(50L, roundedLength(4, under = true))
+        assertNull(roundedLength(4, under = false), "over 0 would hide nearly everything")
+        assertEquals(3_500L, roundedLength(3_210, under = true))
+        assertEquals(3_000L, roundedLength(3_210, under = false))
+        assertEquals(12_000L, roundedLength(11_400, under = true))
+        assertNull(roundedLength(0, under = true), "a post with no words to count")
+        for (n in listOf(1L, 49, 50, 51, 199, 200, 999, 1_000, 4_999, 5_000, 20_001)) {
+            assertTrue(Rule(1, null, RuleKind.Under, roundedLength(n, true).toString()).matchesPost("x", n, emptyList()), "under, $n")
+            roundedLength(n, false)?.let { assertTrue(Rule(1, null, RuleKind.Over, it.toString()).matchesPost("x", n, emptyList()), "over, $n") }
+        }
+    }
+
+    @Test
+    fun titleWordsAreChosenAsOneRun() {
+        assertEquals(listOf("Open", "Thread", "42"), titleTokens("Open Thread #42"))
+        assertEquals(listOf("Links", "for", "December"), titleTokens("  Links — for December!"))
+        assertEquals(listOf("Don’t", "panic"), titleTokens("“Don’t panic”"))
+        var run: IntRange? = null
+        run = tapTitleWord(run, 1); assertEquals(1..1, run)
+        run = tapTitleWord(run, 2); assertEquals(1..2, run, "the next word joins")
+        run = tapTitleWord(run, 0); assertEquals(0..2, run, "so does the one before")
+        run = tapTitleWord(run, 2); assertEquals(0..1, run, "an end word leaves")
+        run = tapTitleWord(run, 0); assertEquals(1..1, run)
+        run = tapTitleWord(run, 4); assertEquals(4..4, run, "a word apart starts again")
+        run = tapTitleWord(run, 4); assertNull(run, "the last word leaves")
+        assertEquals(2..2, tapTitleWord(1..3, 2), "a word in the middle starts again")
+    }
+
+    @Test
+    fun filtersListEveryBlogRulesFirstThenEachBlogByName() = runTest {
+        val db = jvmDatabase(null)
+        val server = FakeFeedSource().apply { addFeed(1, "Zebra notes"); addFeed(2, "Aardvark weekly"); addEntry(10, 1, 1000) }
+        SyncEngine(db).sync(server)
+        val repo = RexRepository(db)
+        val z = repo.addRule(1, RuleKind.TitleContains, "zz").first
+        val every = repo.addRule(null, RuleKind.Under, "150").first
+        val a = repo.addRule(2, RuleKind.Tagged, "podcast").first
+        val z2 = repo.addRule(1, RuleKind.Over, "3000").first
+        assertEquals(
+            listOf<Pair<String?, List<Long>>>(null to listOf(every.id), "Aardvark weekly" to listOf(a.id), "Zebra notes" to listOf(z.id, z2.id)),
+            repo.rulesByBlog().map { (name, rules) -> name to rules.map { it.id } },
+        )
+        assertEquals(listOf<Pair<String?, List<Long>>>("Zebra notes" to listOf(z.id, z2.id)),
+            repo.rulesByBlog(1).map { (name, rules) -> name to rules.map { it.id } }, "a blog's own rules only")
+        val seed = repo.ruleSeed(10)!!
+        assertEquals(1L, seed.feedId)
+        assertEquals("Post 10", seed.title)
+        assertTrue(seed.wordCount > 0)
+    }
 }

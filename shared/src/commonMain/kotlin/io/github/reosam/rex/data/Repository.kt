@@ -176,6 +176,23 @@ class RexRepository(
 
     fun deleteRule(id: Long) = RuleEngine.delete(db, id)
 
+    /** What "Hide posts like this…" fills in from a post. */
+    fun ruleSeed(entryId: Long): RuleSeed? {
+        val e = q.entryById(entryId).executeAsOneOrNull() ?: return null
+        return RuleSeed(e.id, e.feedId, e.title, e.wordCount, q.tagsOf(entryId).executeAsList())
+    }
+
+    /** Every rule with its blog's name (null for every blog), every-blog rules first, then by blog name. */
+    fun rulesByBlog(feedId: Long? = null): List<Pair<String?, List<Rule>>> {
+        val all = rules().filter { feedId == null || it.feedId == feedId }
+        val names = all.mapNotNull { it.feedId }.distinct().associateWith { feed(it)?.title.orEmpty() }
+        val everyBlog = all.filter { it.feedId == null }
+        val byBlog = all.filter { it.feedId != null }.groupBy { it.feedId!! }
+            .entries.sortedWith(compareBy({ names[it.key]!!.lowercase() }, { it.key }))
+            .map { (id, rules) -> names[id] to rules }
+        return (if (everyBlog.isEmpty()) emptyList() else listOf(null to everyBlog)) + byBlog
+    }
+
     fun ruleChanges(): Flow<Unit> = combine(q.allRules().asFlow(), q.ruleHiddenCounts().asFlow()) { _, _ -> }
 
     fun post(id: Long): ReaderPost? {

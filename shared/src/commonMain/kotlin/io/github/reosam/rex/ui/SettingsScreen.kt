@@ -55,6 +55,8 @@ fun SettingsScreen(
     onChangeServer: () -> Unit,
     onSignOut: () -> Unit,
     onCrashReports: () -> Unit = {},
+    /** Settings → Filters, every rule; null hides it. */
+    onFilters: (() -> Unit)? = null,
     theme: ThemeChoice = ThemeChoice.System,
     onTheme: (ThemeChoice) -> Unit = {},
     onAbout: () -> Unit = {},
@@ -144,6 +146,14 @@ fun SettingsScreen(
             }
         }
         HorizontalDivider()
+        if (onFilters != null) {
+            Section("Filters") {
+                Text("Rules that hide posts, every blog's first. Hidden posts stay on their blog's page.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onFilters, modifier = Modifier.testTag("filtersButton")) { Text("Filters") }
+            }
+            HorizontalDivider()
+        }
         Section("Theme") {
             Text("For every screen, the reader and the status bar. Also in the reader's Aa sheet.",
                 style = MaterialTheme.typography.bodySmall)

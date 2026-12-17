@@ -2,6 +2,7 @@ package io.github.reosam.rex.ui
 
 import io.github.reosam.rex.data.EmptyHome
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** How to fetch now, for the empty Home: "pull down", or the desktop's pointer to Settings. */
     refreshHint: String = "pull down",
+    /** "Hide posts like this…" from a post's menu; null: no menu. */
+    onHideLikeThis: ((Long) -> Unit)? = null,
 ) {
     var blogs by remember { mutableStateOf<List<HomeBlog>?>(null) }
     var now by remember { mutableStateOf(rex.now()) }
@@ -89,7 +92,7 @@ fun HomeScreen(
                     modifier = Modifier.testTag("homeEmpty"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            else -> HomeList(list, now, onOpenPost, onOpenBlog)
+            else -> HomeList(list, now, onOpenPost, onOpenBlog, onHideLikeThis = onHideLikeThis)
         }
     }
 }
@@ -101,6 +104,7 @@ fun HomeList(
     onOpenPost: (Long) -> Unit,
     onOpenBlog: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onHideLikeThis: ((Long) -> Unit)? = null,
 ) {
     val cards = blogs.filter { it.section != HomeSection.Older }
     val older = blogs.filter { it.section == HomeSection.Older }
@@ -108,7 +112,7 @@ fun HomeList(
     var olderOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxSize().testTag("homeList"), contentPadding = PaddingValues(vertical = 4.dp)) {
         items(cards, key = { it.feedId }) { blog ->
-            BlogCard(blog, now, onOpenPost, onOpenBlog)
+            BlogCard(blog, now, onOpenPost, onOpenBlog, onHideLikeThis)
             // Front blogs are set apart from the recency list by a stronger line
             if (blog.feedId == lastFront && cards.last().feedId != lastFront) {
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp).testTag("frontEnd"), thickness = 2.dp,
@@ -154,7 +158,13 @@ private fun OlderRow(blog: HomeBlog, now: Long, onOpenBlog: (Long) -> Unit) {
 }
 
 @Composable
-private fun BlogCard(blog: HomeBlog, now: Long, onOpenPost: (Long) -> Unit, onOpenBlog: (Long) -> Unit) {
+private fun BlogCard(
+    blog: HomeBlog,
+    now: Long,
+    onOpenPost: (Long) -> Unit,
+    onOpenBlog: (Long) -> Unit,
+    onHideLikeThis: ((Long) -> Unit)?,
+) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("blog-${blog.feedId}")) {
         Row(
             Modifier.fillMaxWidth().clickable { onOpenBlog(blog.feedId) }.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -178,7 +188,8 @@ private fun BlogCard(blog: HomeBlog, now: Long, onOpenPost: (Long) -> Unit, onOp
             )
         }
         for (post in blog.posts) {
-            PostRow(post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}")) {
+            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}"),
+                onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
             }
         }
@@ -187,10 +198,20 @@ private fun BlogCard(blog: HomeBlog, now: Long, onOpenPost: (Long) -> Unit, onOp
 
 /** A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with the blog page. */
 @Composable
-fun PostRow(title: String, age: String, dimmed: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PostRow(
+    title: String,
+    age: String,
+    dimmed: Boolean,
+    modifier: Modifier = Modifier,
+    /** The post's menu, by long press or right click; null: none. */
+    onMenu: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val alpha = if (dimmed) READ_ALPHA else 1f
+    val clicks = if (onMenu == null) Modifier.clickable(onClick = onClick)
+    else Modifier.combinedClickable(onClick = onClick, onLongClick = onMenu).onSecondaryClick(onMenu)
     Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.fillMaxWidth().then(clicks).padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
     ) {
