@@ -32,4 +32,19 @@ class AboutTest {
         onNodeWithTag("licence-Literata").performScrollTo().performClick()
         onNodeWithText("SIL OPEN FONT LICENSE Version 1.1", substring = true).assertExists()
     }
+
+    @Test
+    fun aboutOffersTheSponsorPageAndOpensItInTheBrowser() = runComposeUiTest {
+        val rex = testApp()
+        runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY) }
+        val opened = mutableListOf<String>()
+        val platform = object : io.github.reosam.rex.ui.RexPlatform by RecordingPlatform() {
+            override fun openUrl(url: String) { opened += url }
+        }
+        setContent { App(rex, platform) }
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("aboutButton").performScrollTo().performClick()
+        onNodeWithTag("sponsor").performScrollTo().performClick()
+        kotlin.test.assertEquals(listOf("https://github.com/sponsors/reo-sam"), opened)
+    }
 }
