@@ -166,7 +166,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
-- **About Rex and its fonts:** the licences of the fonts and code Rex includes.
+- **About Rex and its fonts:** the licences of the fonts and code Rex includes, and a link to sponsor Rex on GitHub.
 - **Sign out** (Miniflux) or **Start over** (on this phone): Rex says what it will delete from the device and offers to export your settings first, then deletes it and goes back to the first screen. Signing out forgets the server and key and deletes Rex's copy of your posts, levels and reading positions; nothing changes on the server. Starting over also deletes the blogs you subscribe to.
 
 ## Moving to another device, and backups
@@ -215,3 +215,7 @@ Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Hom
 When something looks wrong, a useful report says what you did, what you expected and what happened, ideally with a screenshot. If Rex crashed, share the crash report from Settings. The design and the reasons behind it are in docs/SPEC.md in the repository, and each stage of work is described in docs/tasks/.
 
 Debug builds show, under the last line of a post, how long it took to open at your saved place ("Rendered in 320 ms"). It counts from the moment you open the post until the screen shows the place where you left off, or the top for a new post. Rex aims for half a second for a long post with many images. Release builds don't show it.
+
+## Supporting Rex
+
+Rex is free software and will stay free: no paid version, no advertising, nothing held back. If it's useful to you and you'd like to say thanks, Settings → About has a link to sponsor it on GitHub, once or monthly. Rex never asks, and nothing in the app changes either way.

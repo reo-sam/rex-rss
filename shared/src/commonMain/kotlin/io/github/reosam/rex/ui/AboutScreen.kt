@@ -38,6 +38,9 @@ val BUNDLED_FONTS = listOf(
         "Copyright 2010, 2012 Adobe Systems Incorporated, with Reserved Font Name 'Source'", "fonts/SourceCodePro-OFL.txt"),
 )
 
+/** Where thanks can go: the maintainer's GitHub Sponsors page. */
+const val SPONSOR_URL = "https://github.com/sponsors/reo-sam"
+
 /** Other people's work in Rex, and its licence. */
 private val CREDITS = listOf(
     "Gruvbox colours" to "Pavel Pertsev's Gruvbox palette, MIT licence",
@@ -58,6 +61,11 @@ fun AboutScreen(licenceText: (String) -> String?, openUrl: (String) -> Unit, mod
         Text("A reader for your Miniflux feeds. Free software under the GNU General Public License, version 3.",
             style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { openUrl("https://github.com/reo-sam/rex-rss") }) { Text("Source code") }
+        HorizontalDivider()
+        Text("Support Rex", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text("Rex is free and always will be. If it's useful to you and you'd like to say thanks, you can sponsor it on GitHub, once or monthly. Nothing changes in the app either way.",
+            style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { openUrl(SPONSOR_URL) }, modifier = Modifier.testTag("sponsor")) { Text("Sponsor on GitHub") }
         HorizontalDivider()
         Text("Fonts", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text("Bundled with Rex under the SIL Open Font License 1.1.", style = MaterialTheme.typography.bodySmall)
