@@ -1,5 +1,6 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.SettingsFileException
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,6 +111,9 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         platform.onSignedIn()
                         syncNow()
                     },
+                    checkSettings = { text ->
+                        try { rex.previewSettings(text); null } catch (e: SettingsFileException) { e.message }
+                    },
                     onStartOnPhone = { level, start ->
                         rex.startOnThisPhone(level)
                         newBlogLevel = level
@@ -119,6 +123,18 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             is PhoneStart.Opml -> {
                                 val r = runCatching { rex.importOpml(start.text) }.getOrNull()
                                 if (r != null) scope.launch { snackbar.showSnackbar(importMessage(r)) }
+                            }
+                            is PhoneStart.Settings -> {
+                                val r = runCatching { rex.importSettings(rex.previewSettings(start.text), subscribeMissing = true) }.getOrNull()
+                                newBlogLevel = rex.repo.newBlogLevel
+                                digestPeriod = rex.repo.digestPeriod
+                                postsPerBlog = rex.repo.postsPerBlog
+                                if (r != null) scope.launch {
+                                    snackbar.showSnackbar(
+                                        (if (r.subscribed == 1) "Added 1 blog" else "Added ${r.subscribed} blogs") +
+                                            " from your settings file, with their levels."
+                                    )
+                                }
                             }
                             PhoneStart.AddBlog -> stack.add(Screen.AddBlog)
                         }

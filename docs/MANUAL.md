@@ -35,6 +35,7 @@ The first sync copies your blogs and posts to the phone. After that Rex syncs in
 
 - **Add a blog** (also in Settings): type a blog's address or its feed's address. For a site, Rex looks for the feeds its pages point to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml). It shows each feed's title and newest post; if a site has several feeds, pick one. The new blog starts on the level you chose for new blogs.
 - **Import OPML** (also in Settings): an OPML file is the subscription list most feed readers export; in Miniflux it is under Feeds → Export. Rex adds every feed in it, including those inside folders (folders themselves aren't kept), skips blogs you already have, and says how many it added and skipped. Their posts arrive as they're fetched.
+- **Import Rex settings** (on the first screen, and in Settings → Move or back up): a settings file saved from Rex, on this device or another, with or without Miniflux. Rex subscribes to the blogs it lists and gives them their levels and choices. On the first screen, the file's own choice of where new blogs start is kept.
 - **Unsubscribe** is on each blog's page. The blog goes at once, and Undo brings it back for a few seconds; after that its posts and level are deleted from the phone.
 
 ### Fetching

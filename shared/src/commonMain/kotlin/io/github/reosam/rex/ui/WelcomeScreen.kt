@@ -33,6 +33,8 @@ import io.github.reosam.rex.local.parseOpml
 /** How "Start on this phone" begins: with an OPML file's blogs, or by adding one blog. */
 sealed interface PhoneStart {
     data class Opml(val text: String) : PhoneStart
+    /** A Rex settings file: its blogs, levels and choices, from this device or another. */
+    data class Settings(val text: String) : PhoneStart
     data object AddBlog : PhoneStart
 }
 
@@ -50,7 +52,8 @@ fun levelMeaning(level: Level): String = when (level) {
 
 /**
  * The first screen when Rex has no mode yet: "Use my Miniflux" (the sign-in) or "Start on this phone",
- * which asks for the level new blogs start on, then offers Import OPML or Add a blog.
+ * which asks for the level new blogs start on, then offers Import OPML, Import Rex settings or Add a blog.
+ * [checkSettings] says what is wrong with a chosen settings file, or null if Rex can use it.
  */
 @Composable
 fun WelcomeScreen(
@@ -59,6 +62,7 @@ fun WelcomeScreen(
     onSignIn: suspend (url: String, key: String) -> Unit,
     onStartOnPhone: (Level, PhoneStart) -> Unit,
     modifier: Modifier = Modifier,
+    checkSettings: (String) -> String? = { null },
 ) {
     var step by remember { mutableStateOf(0) } // 0 choose, 1 Miniflux, 2 level, 3 first blogs
     var level by remember { mutableStateOf(Level.Shelf) }
@@ -137,6 +141,20 @@ fun WelcomeScreen(
                             modifier = Modifier.fillMaxWidth().testTag("startImportOpml"),
                         ) { Text("Import OPML") }
                         Text("A subscription list exported from Miniflux or another feed reader.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = {
+                                error = null
+                                platform.openFile(FileKind.Settings) { text ->
+                                    if (text == null) return@openFile
+                                    val problem = checkSettings(text)
+                                    if (problem != null) error = problem else onStartOnPhone(level, PhoneStart.Settings(text))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("startImportSettings"),
+                        ) { Text("Import Rex settings") }
+                        Text("A settings file saved from Rex, here or on another device, with or without Miniflux: " +
+                            "your blogs, levels and choices come back. Its own choice of where new blogs start is kept.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick = { onStartOnPhone(level, PhoneStart.AddBlog) },

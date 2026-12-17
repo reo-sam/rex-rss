@@ -92,6 +92,38 @@ class ModeTest {
     }
 
     @Test
+    fun startOnThisPhoneFromASettingsFileBringsTheBlogsAndTheirLevels() = runComposeUiTest {
+        val rex = phoneRex()
+        val platform = RecordingPlatform()
+        setContent { App(rex, platform) }
+        onNodeWithTag("startOnPhone").performClick()
+        onNodeWithTag("startLevelNext").performClick()
+        platform.fileToOpen = "{\"hello\": 1}"
+        onNodeWithTag("startImportSettings").performClick()
+        onNodeWithTag("welcomeError").assertTextContains("This isn't a Rex settings file.")
+        assertFalse(rex.signedIn.value, "nothing starts until a good file is picked")
+
+        // A file saved in Miniflux mode: it lists the subscriptions, and One was on Front
+        val file = SettingsFile(
+            exportedAt = clock - 86_400_000L,
+            mode = SettingsFile.MODE_MINIFLUX,
+            subscriptions = listOf(SettingsFile.Subscription("https://one.example/feed", "One"),
+                SettingsFile.Subscription("https://two.example/feed", "Two")),
+            display = SettingsFile.Display(newBlogLevel = "digest"),
+            blogs = listOf(SettingsFile.Blog("https://one.example/feed", "One", level = "front", setByHand = true, frontOrder = 1)),
+        )
+        platform.fileToOpen = Json.encodeToString(SettingsFile.serializer(), file)
+        onNodeWithTag("startImportSettings").performClick()
+        waitUntil(timeoutMillis = 5_000) { rex.signedIn.value }
+        assertTrue(rex.isPhoneOnly)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Added 2 blogs from your settings file", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(Level.Front, rex.repo.level(rex.subscribedAt("https://one.example/feed")!!))
+        // The file's own choice of where new blogs start is kept
+        assertEquals(Level.Digest, rex.repo.newBlogLevel)
+        waitUntil(timeoutMillis = 5_000) { rex.repo.feed(rex.subscribedAt("https://two.example/feed")!!) != null }
+    }
+
+    @Test
     fun startOnThisPhoneWithAddABlogOpensIt() = runComposeUiTest {
         val rex = phoneRex()
         setContent { App(rex, RecordingPlatform()) }
