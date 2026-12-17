@@ -23,7 +23,14 @@ class LocalStore(
 
     /** Adds a blog by its feed address, or returns the id it already has. */
     fun subscribe(feedUrl: String, title: String, siteUrl: String = ""): Long = db.transactionWithResult {
-        q.localFeedByUrl(feedUrl).executeAsOneOrNull()?.id ?: run {
+        q.localFeedByUrl(feedUrl).executeAsOneOrNull()?.let { existing ->
+            // Unsubscribed but not yet deleted (Undo still offered): subscribing again brings it back
+            if (existing.removedAt != null) {
+                q.setLocalFeedRemoved(null, existing.id)
+                q.setFeedRemoved(0, existing.id)
+            }
+            existing.id
+        } ?: run {
             q.insertLocalFeed(feedUrl, title, siteUrl, now())
             q.lastInsertedId().executeAsOne()
         }

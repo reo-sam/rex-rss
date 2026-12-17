@@ -142,14 +142,21 @@ class RexRepository(
             e.starred != 0L, content)
     }
 
-    /** Changes read status here at once and queues it for Miniflux; the next sync sends it. */
+    /** Phone-only mode keeps read and starred here alone, with nothing to send. */
+    private val phoneOnly: Boolean get() = value(KEY_MODE) == MODE_LOCAL
+
+    /**
+     * Changes read status here at once and queues it for Miniflux; the next sync sends it. In phone-only
+     * mode it is only changed here.
+     */
     fun setRead(entryId: Long, read: Boolean) {
+        val local = phoneOnly
         db.transaction {
             val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
             val pending = q.outboxFor(entryId).executeAsOneOrNull()
             if ((current.read != 0L) == read && pending == null) return@transaction
             q.setRead(if (read) 1 else 0, entryId)
-            q.queueStatus(entryId, if (read) 1 else 0, now())
+            if (!local) q.queueStatus(entryId, if (read) 1 else 0, now())
         }
     }
 
@@ -173,14 +180,15 @@ class RexRepository(
         }
     }
 
-    /** Stars or unstars here at once and queues the wanted state for Miniflux; the next sync sends it. */
+    /** Stars or unstars here at once and queues the wanted state for Miniflux (not in phone-only mode). */
     fun setStarred(entryId: Long, starred: Boolean) {
+        val local = phoneOnly
         db.transaction {
             val current = q.entryById(entryId).executeAsOneOrNull() ?: return@transaction
             val pending = q.starOutboxFor(entryId).executeAsOneOrNull()
             if ((current.starred != 0L) == starred && pending == null) return@transaction
             q.setStarred(if (starred) 1 else 0, entryId)
-            q.queueStar(entryId, if (starred) 1 else 0, now())
+            if (!local) q.queueStar(entryId, if (starred) 1 else 0, now())
         }
     }
 

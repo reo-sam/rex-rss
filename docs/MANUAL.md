@@ -1,6 +1,6 @@
 # Rex manual
 
-Rex is a calm reader for the blogs you follow through Miniflux. This manual explains every screen and option, and why each works the way it does. The same text is in the app under Settings → Help.
+Rex is a calm reader for the blogs you follow, through your Miniflux server or on its own. This manual explains every screen and option, and why each works the way it does. The same text is in the app under Settings → Help.
 
 ## The ideas behind Rex
 
@@ -10,15 +10,42 @@ Most feed readers treat your subscriptions as an inbox: a pile of unread items w
 - **Blogs, not posts.** Home lists blogs, each showing its latest posts. A blog that posts ten times a day still takes one card, so frequency can't crowd out the writer who posts twice a year.
 - **Levels instead of folders.** Each blog has a level that decides how prominently it appears: pinned at the top, in the list, in a weekly digest, or kept quietly on its own page. Subscribing costs nothing, because a new blog can always go somewhere quiet.
 - **Nothing is hidden without a reason you can see.** Rex never silently drops a post. When Rex suggests a change, you see the suggestion and decide.
-- **Rex works with your Miniflux.** Your server fetches the feeds day and night; Rex shows them. Read and starred status stay in step with Miniflux's own web pages.
+- **Rex works with your Miniflux, or without a server.** With Miniflux, your server fetches the feeds day and night and Rex shows them; read and starred status stay in step with Miniflux's own web pages. Without one, Rex fetches every blog itself.
 
 ## Getting started
 
-Rex needs a Miniflux server. On first launch, enter its address and an API key. Create the key in Miniflux under Settings → API Keys, and name it "Rex" so you can revoke it on its own later. Rex checks the key before saving it.
+The first screen offers two ways to use Rex:
+
+- **Use my Miniflux:** your Miniflux server fetches the blogs, and Rex syncs with it. See below.
+- **Start on this phone:** no server. Rex fetches every blog itself. See "On this phone, without Miniflux" below.
+
+**Privacy:** with Miniflux, only your server fetches the blogs. On this phone, the phone fetches every blog itself, so each blog's server sees your phone's internet address, as it would if you visited the blog.
+
+### With Miniflux
+
+On "Use my Miniflux", enter your server's address and an API key. Create the key in Miniflux under Settings → API Keys, and name it "Rex" so you can revoke it on its own later. Rex checks the key before saving it.
 
 The key is stored encrypted on the phone. If your server's address starts with http:// rather than https:// and isn't on your home network or Tailscale, Rex warns you that the connection isn't encrypted.
 
 The first sync copies your blogs and posts to the phone. After that Rex syncs in the background about once an hour, when you open it, and when you pull down on Home.
+
+## On this phone, without Miniflux
+
+"Start on this phone" first asks which level blogs you add should start on (you can change it later in Settings, and move any blog), then offers to import an OPML file or add a blog.
+
+- **Add a blog** (also in Settings): type a blog's address or its feed's address. For a site, Rex looks for the feeds its pages point to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml). It shows each feed's title and newest post; if a site has several feeds, pick one. The new blog starts on the level you chose for new blogs.
+- **Import OPML** (also in Settings): an OPML file is the subscription list most feed readers export; in Miniflux it is under Feeds → Export. Rex adds every feed in it, including those inside folders (folders themselves aren't kept), skips blogs you already have, and says how many it added and skipped. Their posts arrive as they're fetched.
+- **Unsubscribe** is on each blog's page. The blog goes at once, and Undo brings it back for a few seconds; after that its posts and level are deleted from the phone.
+
+### Fetching
+
+Rex fetches each blog about once an hour in the background, when you open it after 15 minutes away, and when you pull down on Home. It asks each site only whether anything changed since last time, so most fetches are tiny, and it fetches at most six blogs at once. Each blog keeps its newest 200 posts, plus any you starred or opened.
+
+- **Fetch on mobile data** (Settings → Sync, on by default): turn it off to fetch only on Wi-Fi.
+- **When a blog can't be fetched**, its page says why and since when, such as "Couldn't fetch since 3 Mar: the site answered 404". Rex then tries it less often (after an hour, then six hours, then once a day) and goes back to hourly once it works. A blog that has moved for good is followed to its new address.
+- **Offline**, nothing is marked as failing; Rex tries again when the phone is back online.
+
+Read and starred stay on the phone. Full article goes straight to the post's page (see "Full article and paywalls").
 
 ## Home
 
@@ -114,7 +141,7 @@ A table wider than the screen keeps its columns and its text size; swipe it side
 
 ### Full article and paywalls
 
-Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
+Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page; on this phone, without Miniflux, Rex fetches it itself straight away. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
 
 ## Text and theme
 
@@ -129,21 +156,22 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 
 ## Settings
 
-- **Server:** your Miniflux address and signed-in user. Change server or key from here.
+- **Mode:** Miniflux, with your server's address, signed-in user and Change server or key; or On this phone.
+- **Blogs** (on this phone only): Add a blog and Import OPML.
 - **Posts per blog on Home:** two or three.
 - **New blogs start on:** the level a blog you subscribe to from now on starts on: Front, Shelf (the default), Digest or Quiet. Choose Quiet to have new subscriptions wait on their own pages, like bookmarks, until you move them. Rex can still suggest moving them later.
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
 - **Theme:** as in the Aa panel.
-- **Sync:** when Rex last synced, and Sync now.
-- **Move or back up:** export your settings to a file, or import one. See below.
+- **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
+- **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the licences of the fonts and code Rex includes.
-- **Sign out:** Rex forgets the server and key and deletes its copy of your posts and reading positions. Nothing changes on the server.
+- **Sign out** (Miniflux) or **Start over** (on this phone): Rex says what it will delete from the device and offers to export your settings first, then deletes it and goes back to the first screen. Signing out forgets the server and key and deletes Rex's copy of your posts, levels and reading positions; nothing changes on the server. Starting over also deletes the blogs you subscribe to.
 
 ## Moving to another device, and backups
 
-Miniflux keeps your subscriptions, posts, and read and starred status, so every device you sign in on has those already. What Miniflux doesn't keep is what you set in Rex. Settings → Move or back up saves that to a file:
+Miniflux keeps your subscriptions, posts, and read and starred status, so every device you sign in on has those already. What Miniflux doesn't keep is what you set in Rex. On this phone, without Miniflux, the file also lists the blogs you subscribe to (each feed's address and title). Settings → Move or back up saves that to a file:
 
 - each blog's level, whether you set it by hand, and the order of Front
 - each blog's "Always load full article"
@@ -162,6 +190,10 @@ The file never holds your API key: each device signs in with a key of its own, w
 - Theme, text settings and posts per blog are replaced.
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
 
+- On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
+
+**Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
+
 Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import.
 
 ## Crash reports
@@ -172,7 +204,7 @@ Nothing is ever sent automatically. Under Settings → Crash reports you can rea
 
 ## Privacy
 
-Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself.
+With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself.
 
 ## On Windows and Linux
 

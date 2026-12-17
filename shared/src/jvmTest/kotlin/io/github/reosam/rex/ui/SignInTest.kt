@@ -25,6 +25,7 @@ class SignInTest {
     fun wrongKeyIsExplainedAndNothingSaved() = runComposeUiTest {
         val rex = testApp()
         setContent { App(rex, RecordingPlatform()) }
+        onNodeWithTag("useMiniflux").performClick()
         onNodeWithTag("server").performTextInput("http://100.64.0.1:8080")
         onNodeWithTag("apiKey").performTextInput("wrong")
         onNodeWithTag("signIn").performClick()
@@ -38,6 +39,7 @@ class SignInTest {
     fun unreachableServerIsExplained() = runComposeUiTest {
         val rex = testApp()
         setContent { App(rex, RecordingPlatform()) }
+        onNodeWithTag("useMiniflux").performClick()
         onNodeWithTag("server").performTextInput("http://unreachable.lan")
         onNodeWithTag("apiKey").performTextInput(GOOD_KEY)
         onNodeWithTag("signIn").performClick()
@@ -50,6 +52,7 @@ class SignInTest {
         val rex = testApp()
         val platform = RecordingPlatform()
         setContent { App(rex, platform) }
+        onNodeWithTag("useMiniflux").performClick()
         onNodeWithTag("server").performTextInput("100.64.0.1:8080")
         onNodeWithTag("apiKey").performTextInput(GOOD_KEY)
         onNodeWithTag("signIn").performClick()
@@ -87,6 +90,6 @@ class SignInTest {
         assertFalse(rex.signedIn.value)
         assertEquals(0L, rex.db.rexQueries.entryCount().executeAsOne())
         assertEquals(1, platform.signedOut)
-        onNodeWithTag("signIn").assertExists()
+        onNodeWithTag("useMiniflux").assertExists()
     }
 }

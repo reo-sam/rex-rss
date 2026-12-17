@@ -21,8 +21,8 @@ class FakeFeedSource : FeedSource {
     val fullArticleCalls = mutableListOf<Long>()
     var clockSeconds = 1_000_000L
 
-    fun addFeed(id: Long, title: String = "Blog $id") {
-        feeds += RemoteFeed(id, title, "https://blog$id.example", "https://blog$id.example/feed", 1)
+    fun addFeed(id: Long, title: String = "Blog $id", feedUrl: String = "https://blog$id.example/feed") {
+        feeds += RemoteFeed(id, title, "https://blog$id.example", feedUrl, 1)
     }
 
     fun addEntry(id: Long, feedId: Long, published: Long, read: Boolean = false, starred: Boolean = false) {

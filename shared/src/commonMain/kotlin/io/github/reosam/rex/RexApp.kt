@@ -3,6 +3,7 @@ package io.github.reosam.rex
 import io.github.reosam.rex.data.SettingsTransfer
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
+import io.github.reosam.rex.data.Level
 import io.github.reosam.rex.data.localDate
 import io.github.reosam.rex.article.loadFullArticle
 import io.github.reosam.rex.data.CrashReports
@@ -90,13 +91,14 @@ class RexApp(
     /** Phone-only mode: Rex fetches the blogs itself, with no server. */
     val isPhoneOnly: Boolean get() = repo.value(KEY_MODE) == MODE_LOCAL
 
-    /** Starts phone-only mode on an empty device. */
-    fun startOnThisPhone() {
+    /** Starts phone-only mode on an empty device, with blogs added from now on starting on [newBlogLevel]. */
+    fun startOnThisPhone(newBlogLevel: Level? = null) {
         if (!isPhoneOnly) {
             secrets.clear()
             repo.clearAll()
         }
         repo.putValue(KEY_MODE, MODE_LOCAL)
+        if (newBlogLevel != null) repo.newBlogLevel = newBlogLevel
         _signedIn.value = true
     }
 
@@ -115,8 +117,9 @@ class RexApp(
     fun previewSettings(text: String): ImportPreview = transfer.preview(text)
 
     /** Applies a previewed settings file. */
-    fun importSettings(preview: ImportPreview): ImportResult {
-        val result = transfer.apply(preview)
+    fun importSettings(preview: ImportPreview, subscribeMissing: Boolean = true): ImportResult {
+        if (isPhoneOnly) purgeUnsubscribed(now())
+        val result = transfer.apply(preview, subscribeMissing)
         _theme.value = repo.theme
         return result
     }
@@ -136,14 +139,17 @@ class RexApp(
     suspend fun signIn(url: String, key: String) {
         val normalized = normalizeServerUrl(url)
         val account = sourceFactory(normalized, key.trim()).me()
-        if (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized) repo.clearAll()
+        if (isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized)) repo.clearAll()
         secrets.writeApiKey(key.trim())
         repo.putValue(KEY_SERVER_URL, normalized)
         repo.putValue(KEY_USERNAME, account.username)
         _signedIn.value = true
     }
 
-    /** Forgets the server and key and empties the local database. */
+    /**
+     * "Sign out" with Miniflux, "Start over" in phone-only mode: forgets the server and key, or the blogs,
+     * empties the local database and goes back to the first screen.
+     */
     fun signOut() {
         secrets.clear()
         repo.clearAll()
@@ -276,7 +282,7 @@ class RexApp(
     /**
      * Fetches [entryId]'s full article and keeps it locally: through the server, or on the phone when the
      * server can't load the page or gets less than the feed sent (see [loadFullArticle] in the article
-     * package). Throws when not signed in or when neither could load an article.
+     * package). Phone-only mode goes straight to the page. Throws when not signed in or when neither could load an article.
      */
     suspend fun loadFullArticle(entryId: Long): String {
         val source = source() ?: throw SourceException.Unreachable(null)
@@ -284,7 +290,7 @@ class RexApp(
         val result = loadFullArticle(
             feedContent = post?.content.orEmpty(),
             postUrl = post?.url.orEmpty(),
-            server = { source.fullArticle(entryId) },
+            server = if (isPhoneOnly) null else ({ source.fullArticle(entryId) }),
             fetchPage = pageFetcher::fetch,
         )
         repo.saveFullArticle(entryId, result.content)

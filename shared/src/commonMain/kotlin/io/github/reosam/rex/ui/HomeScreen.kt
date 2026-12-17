@@ -73,7 +73,11 @@ fun HomeScreen(
         when {
             list == null -> Unit
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(if (refreshing) "Fetching your blogs…" else "No blogs yet. Pull down to sync.",
+                Text(when {
+                    refreshing -> "Fetching your blogs…"
+                    rex.isPhoneOnly -> "No posts yet. Add a blog or import OPML in Settings, then pull down to fetch."
+                    else -> "No blogs yet. Pull down to sync."
+                },
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> HomeList(list, now, onOpenPost, onOpenBlog)

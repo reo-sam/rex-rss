@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,14 +31,22 @@ import io.github.reosam.rex.data.localDate
  * shows what would change and asks first. [onImported] lets the screen pick up the new values.
  */
 @Composable
-fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -> Unit) {
+fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -> Unit, onSubscribed: () -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<ImportPreview?>(null) }
+    var subscribeMissing by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Move or back up", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Text("A file with your levels, each blog's choices, text and theme, and the posts you've opened in Rex. " +
-            "It never holds your key, and nothing in it goes to Miniflux.",
-            style = MaterialTheme.typography.bodySmall)
+        Text(
+            if (rex.isPhoneOnly) {
+                "A file with the blogs you subscribe to, your levels, each blog's choices, text and theme, " +
+                    "and the posts you've opened in Rex."
+            } else {
+                "A file with your levels, each blog's choices, text and theme, and the posts you've opened in Rex. " +
+                    "It never holds your key, and nothing in it goes to Miniflux."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
@@ -52,6 +64,7 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                         if (text == null) return@openFile
                         try {
                             pending = rex.previewSettings(text)
+                            subscribeMissing = true
                         } catch (e: SettingsFileException) {
                             message = e.message
                         }
@@ -77,6 +90,7 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
             onDismissRequest = { pending = null },
             title = { Text("Import settings?") },
             text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(buildString {
                     append("From a file saved on $d ${MONTHS[m - 1]} $y. ")
                     append(when (p.blogsFound) {
@@ -86,16 +100,31 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                     })
                     append(" Text, theme and posts per blog are replaced. Blogs not in the file keep theirs.")
                 }, modifier = Modifier.testTag("importSummary"))
+                val missing = p.toSubscribe.size
+                if (missing > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(subscribeMissing, role = Role.Checkbox) { subscribeMissing = it }
+                            .testTag("subscribeMissing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = subscribeMissing, onCheckedChange = null)
+                        Text(if (missing == 1) "Also subscribe to the 1 blog in the file that this phone lacks"
+                            else "Also subscribe to the $missing blogs in the file that this phone lacks")
+                    }
+                }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val r = rex.importSettings(p)
+                    val r = rex.importSettings(p, subscribeMissing)
                     pending = null
                     message = buildString {
+                        if (r.subscribed > 0) append(if (r.subscribed == 1) "Subscribed to 1 blog. " else "Subscribed to ${r.subscribed} blogs. ")
                         append(if (r.blogsApplied == 1) "Imported settings for 1 blog." else "Imported settings for ${r.blogsApplied} blogs.")
                         if (r.blogsMissing > 0) append(if (r.blogsMissing == 1) " 1 blog in the file isn't subscribed here." else " ${r.blogsMissing} blogs in the file aren't subscribed here.")
                     }
                     onImported()
+                    if (r.subscribed > 0) onSubscribed()
                 }, modifier = Modifier.testTag("confirmImport")) { Text("Import") }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },

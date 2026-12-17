@@ -31,6 +31,10 @@ import io.github.reosam.rex.ui.BarIcon
 import io.github.reosam.rex.ui.AddBlogScreen
 import io.github.reosam.rex.ui.BlogScreen
 import io.github.reosam.rex.ui.BlogsSection
+import io.github.reosam.rex.ui.FileKind
+import io.github.reosam.rex.ui.PhoneStart
+import io.github.reosam.rex.ui.WelcomeScreen
+import io.github.reosam.rex.ui.importMessage
 import io.github.reosam.rex.ui.AboutScreen
 import io.github.reosam.rex.ui.HelpScreen
 import io.github.reosam.rex.ui.RexWordmark
@@ -97,11 +101,27 @@ fun App(rex: RexApp, platform: RexPlatform) {
 
         if (!signedIn) {
             Scaffold { padding ->
-                SignInScreen(
+                WelcomeScreen(
+                    platform = platform,
                     initialUrl = rex.serverUrl.orEmpty(),
                     onSignIn = { url, key ->
                         rex.signIn(url, key)
                         stack.clear(); stack.add(Screen.Home)
+                        platform.onSignedIn()
+                        syncNow()
+                    },
+                    onStartOnPhone = { level, start ->
+                        rex.startOnThisPhone(level)
+                        newBlogLevel = level
+                        fetchOnMobileData = rex.repo.fetchOnMobileData
+                        stack.clear(); stack.add(Screen.Home)
+                        when (start) {
+                            is PhoneStart.Opml -> {
+                                val r = runCatching { rex.importOpml(start.text) }.getOrNull()
+                                if (r != null) scope.launch { snackbar.showSnackbar(importMessage(r)) }
+                            }
+                            PhoneStart.AddBlog -> stack.add(Screen.AddBlog)
+                        }
                         platform.onSignedIn()
                         syncNow()
                     },
@@ -189,6 +209,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     }
                 }
                 Screen.Settings -> SettingsScreen(
+                    phoneOnly = rex.isPhoneOnly,
                     serverUrl = rex.serverUrl.orEmpty(),
                     username = rex.username.orEmpty(),
                     postsPerBlog = postsPerBlog,
@@ -221,7 +242,10 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             postsPerBlog = rex.repo.postsPerBlog
                             newBlogLevel = rex.repo.newBlogLevel
                             digestPeriod = rex.repo.digestPeriod
-                        }) }
+                        }, onSubscribed = { syncNow() }) }
+                    } else null,
+                    onExportFirst = if (platform.canUseFiles) {
+                        { done -> platform.saveFile(rex.settingsFileName(), rex.exportSettings(), FileKind.Settings, done) }
                     } else null,
                     onSignOut = {
                         platform.onSignedOut()

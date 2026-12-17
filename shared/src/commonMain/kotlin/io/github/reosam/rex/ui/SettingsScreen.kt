@@ -36,6 +36,8 @@ import io.github.reosam.rex.data.ageLabel
 
 @Composable
 fun SettingsScreen(
+    /** Phone-only mode: no server or key; "Start over" in place of "Sign out". */
+    phoneOnly: Boolean = false,
     serverUrl: String,
     username: String,
     postsPerBlog: Int,
@@ -62,9 +64,13 @@ fun SettingsScreen(
     blogs: (@Composable () -> Unit)? = null,
     /** Export and import of settings, where the platform can save and open files. */
     transfer: (@Composable () -> Unit)? = null,
+    /** Saves the settings file before signing out or starting over; null where files can't be saved. */
+    onExportFirst: (((Boolean) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
+    var exported by remember { mutableStateOf(false) }
+    val leave = if (phoneOnly) "Start over" else "Sign out"
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -73,14 +79,21 @@ fun SettingsScreen(
             blogs()
             HorizontalDivider()
         }
-        Section("Server") {
-            Text(serverUrl, style = MaterialTheme.typography.bodyLarge)
-            if (username.isNotEmpty()) Text("Signed in as $username", style = MaterialTheme.typography.bodySmall)
-            if (needsUnencryptedWarning(serverUrl)) {
-                Text("This address isn't encrypted.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error)
+        Section("Mode") {
+            if (phoneOnly) {
+                Text("On this phone", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("mode"))
+                Text("Rex fetches every blog itself, with no server. Each blog's server sees this device's internet address.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Miniflux", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("mode"))
+                Text(serverUrl, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("serverUrl"))
+                if (username.isNotEmpty()) Text("Signed in as $username", style = MaterialTheme.typography.bodySmall)
+                if (needsUnencryptedWarning(serverUrl)) {
+                    Text("This address isn't encrypted.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+                OutlinedButton(onClick = onChangeServer, modifier = Modifier.testTag("changeServer")) { Text("Change server or key") }
             }
-            OutlinedButton(onClick = onChangeServer) { Text("Change server or key") }
         }
         HorizontalDivider()
         Section("Posts per blog on Home") {
@@ -186,22 +199,47 @@ fun SettingsScreen(
             OutlinedButton(onClick = onAbout, modifier = Modifier.testTag("aboutButton")) { Text("About Rex and its fonts") }
         }
         HorizontalDivider()
-        Section("Sign out") {
-            Text("Removes the server, the key and every post stored on this device.",
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.testTag("signOut")) {
-                Text("Sign out")
+
+        Section(leave) {
+            Text(
+                if (phoneOnly) "Deletes every blog and post on this device and goes back to the first screen."
+                else "Removes the server, the key and every post stored on this device, and goes back to the first screen.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = { confirmSignOut = true; exported = false }, modifier = Modifier.testTag("signOut")) {
+                Text(leave)
             }
         }
     }
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out?") },
-            text = { Text("Rex forgets the server and key and deletes its copy of your posts and reading positions. Nothing changes on the server.") },
+            title = { Text("$leave?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (phoneOnly) {
+                            "Rex deletes from this device the blogs you subscribe to, their posts, your levels, each " +
+                                "blog's choices, reading positions and the posts you've opened. The settings file keeps " +
+                                "your subscriptions and levels."
+                        } else {
+                            "Rex forgets the server and key and deletes from this device its copy of your posts, your " +
+                                "levels, each blog's choices, reading positions and the posts you've opened. Nothing " +
+                                "changes on the server. The settings file keeps your levels."
+                        },
+                        modifier = Modifier.testTag("signOutText"),
+                    )
+                    if (onExportFirst != null) {
+                        OutlinedButton(
+                            onClick = { onExportFirst { exported = it } },
+                            modifier = Modifier.testTag("exportFirst"),
+                        ) { Text(if (exported) "Settings exported" else "Export settings first") }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { confirmSignOut = false; onSignOut() }, modifier = Modifier.testTag("confirmSignOut")) {
-                    Text("Sign out")
+                    Text(leave)
                 }
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
