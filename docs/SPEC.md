@@ -220,7 +220,7 @@ For agent work, each milestone starts from a short task file: goal, screens touc
 | Readers who rely on counts feel lost (reported of Current) | The Everything view (M5) and an optional per-level count, off by default |
 | Users abandon a reader that sends them to the browser (Fraidycat's problem) | Full in-app reading plus original-page fetch |
 | WebView rendering is slow or heavy on long posts | A template loaded once, JavaScript off, render budget checked in M3 (about 300 ms on reopening a post) |
-| Fetching on the phone drains the battery | Conditional requests, backoff for failing blogs, six fetches at once, WorkManager on unmetered or charging; an overnight battery check is still open |
+| Fetching on the phone drains the battery | Conditional requests, backoff for failing blogs, six fetches at once, an hourly WorkManager fetch that waits for Wi-Fi unless mobile data is allowed; an overnight battery check is still open |
 | Agent-written code becomes hard to maintain | Small milestones, task files, tests at each gate, human review of every merge |
 | Rex’s own state lives on one device | The settings file carries it between devices and modes |
 
