@@ -94,6 +94,24 @@ The top bar has the blog's name, which opens its page, and **Aa** for text and t
 
 Tapping the post's title at the top of the text also opens it in your browser. Links in posts open in your browser. Rex runs no scripts from posts, for your safety.
 
+### Footnotes and links within a post
+
+Tapping a footnote number opens the note in a sheet over the post, in the same theme and font. Swipe it down, press Back or tap above it to close it; the post stays where it was. Links in a note work as they do in the post. The notes are still at the foot of the post too, for reading straight through, and the arrow beside each one takes you back up to its number, with the Back chip. A few feeds leave the notes out of their copy of a post; there the number does nothing, and the full article button may bring the notes in.
+
+Other links to a place in the same post, such as a list of contents, take you there and show a **Back** chip at the top for a few seconds. Tapping it returns you to where you were.
+
+### Videos, audio and other embeds
+
+Rex runs no scripts from posts, so embedded players can't start inside the reader. Each one becomes a card instead: a YouTube video shows its picture with a play mark and opens in the YouTube app or your browser, at the same start time; Vimeo and SoundCloud cards open those sites or apps; anything else says where it comes from and opens in your browser. Audio and video files that a post includes directly play in the reader with their own controls, and never start by themselves.
+
+### Looking at images
+
+Tap an image to see it full screen. Pinch to zoom in and drag to look around, or double-tap to zoom in and out; tap once or press Back to close it. Charts and drawings with transparent backgrounds are shown on a white card, as on the blog, so they stay readable in dark themes. If an image can't be loaded, the viewer says so and offers to open it in your browser. Rex shows the largest version the post offers. An image that links to a larger picture opens that picture; an image that links to a page opens the page in your browser, as other links do.
+
+### Tables, code and expandable boxes
+
+A table wider than the screen keeps its columns and its text size; swipe it sideways to see the rest, while the post stays where it is. Code blocks scroll sideways the same way, inside their own box. Boxes that a post marks as expandable show a small arrow; tap the heading to open or close one.
+
 ### Full article and paywalls
 
 Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
@@ -161,3 +179,5 @@ Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Hom
 ## For testers and volunteers
 
 When something looks wrong, a useful report says what you did, what you expected and what happened, ideally with a screenshot. If Rex crashed, share the crash report from Settings. The design and the reasons behind it are in docs/SPEC.md in the repository, and each stage of work is described in docs/tasks/.
+
+Debug builds show, under the last line of a post, how long it took to open at your saved place ("Rendered in 320 ms"). It counts from the moment you open the post until the screen shows the place where you left off, or the top for a new post. Rex aims for half a second for a long post with many images. Release builds don't show it.

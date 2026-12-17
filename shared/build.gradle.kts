@@ -83,6 +83,8 @@ kotlin {
             api(libs.sqldelight.androidDriver)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.webkit)
+            // SVG images in the image viewer (Android draws every other format itself)
+            implementation(libs.androidsvg)
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }

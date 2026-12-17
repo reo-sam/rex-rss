@@ -2,13 +2,30 @@ package io.github.reosam.rex.ui
 
 import android.annotation.SuppressLint
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import io.github.reosam.rex.article.encodeRexPart
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -36,10 +53,12 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val saver = remember(state) { PositionSaver(state.savePosition) { SystemClock.elapsedRealtime() } }
-    val restorer = remember(state) { Restorer(state.initialFraction) }
+    val restorer = remember(state) { Restorer(state.initialFraction) { view -> drawnThen(view) { shown(state) } } }
     val backgroundArgb = background.toArgb()
     val fonts = remember(context) { fontLoader(context) }
     val baseUrl = state.post.url.ifBlank { "about:blank" }
+    val jumps = remember(state) { InPageJumps(baseUrl) }
+    var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
 
     val webView = remember(state) {
         WebView(context).apply {
@@ -62,14 +81,33 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
-                    // In-page anchors (footnotes, contents) stay in the reader; everything else opens the browser
-                    if (url.substringBefore('#') == baseUrl.substringBefore('#') && url.contains('#')) return false
-                    state.openLink(url)
+                    // A link to a place in the post: the WebView scrolls there itself, loading nothing.
+                    // The place it leaves is kept for the Back chip.
+                    if (url.substringBefore('#') == baseUrl.substringBefore('#') && url.contains('#')) {
+                        jumps.noted(view.scrollY)
+                        restorer.cancel()
+                        return false
+                    }
+                    // Footnotes open a sheet, images the viewer; everything else opens the browser
+                    routeReaderLink(url, state) { id -> restorer.cancel(); jumps.showAt(view, id, loadedHtml) }
                     return true
+                }
+
+                // Some WebViews scroll to a same-page link without asking shouldOverrideUrlLoading; the history
+                // entry it adds still shows the jump, and the place before it is where the finger came down
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    val y = jumps.touchY ?: return
+                    if (url != null && url.contains('#') && url.substringBefore('#') == baseUrl.substringBefore('#')) {
+                        jumps.touchY = null
+                        jumps.noted(y)
+                        restorer.cancel()
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     restorer.start(view)
+                    // No saved place: the post is shown once its first screen is drawn
+                    if (!restorer.active) drawnThen(view) { shown(state) }
                     // A short post ends on the first screen: the bar stays up
                     view.post { if (view.atEnd()) state.onScroll(0, true) }
                 }
@@ -80,8 +118,11 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 state.onScroll(scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))
             }
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) restorer.cancel()
+            setOnTouchListener { v, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    restorer.cancel()
+                    jumps.touchY = v.scrollY
+                }
                 false
             }
         }
@@ -89,7 +130,6 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
     // The page is loaded here, and loaded again when the text options or light/dark mode change: the
     // reader stays at the same place in the post while the new text lays out.
-    var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
     SideEffect {
         if (loadedHtml == html) return@SideEffect
         if (loadedHtml != null) {
@@ -118,19 +158,88 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         }
     }
 
-    AndroidView(factory = { webView }, modifier = modifier)
+    // A link in a note sheet that goes to a place in the post
+    LaunchedEffect(state.pendingJump) {
+        val id = state.pendingJump ?: return@LaunchedEffect
+        state.pendingJump = null
+        restorer.cancel()
+        jumps.showAt(webView, id, loadedHtml)
+    }
+    // The Back chip stays a few seconds after each jump
+    LaunchedEffect(jumps.count) {
+        if (jumps.count == 0) return@LaunchedEffect
+        delay(BACK_CHIP_MS)
+        jumps.backTo = null
+    }
+
+    Box(modifier) {
+        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        AnimatedVisibility(
+            visible = jumps.backTo != null,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+        ) {
+            Surface(
+                onClick = { jumps.goBack(webView) },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 4.dp,
+                modifier = Modifier.testTag("jumpBack"),
+            ) {
+                Text("Back", modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+            }
+        }
+    }
+}
+
+private const val BACK_CHIP_MS = 6_000L
+
+/**
+ * Jumps within the post, and the place to go Back to. A tapped link to a place in the post is a bare
+ * fragment the WebView scrolls to itself; this only notes where the reader was. Never `loadUrl` with the
+ * post's address: some WebViews fetch the blog's real page for that instead of scrolling.
+ */
+private class InPageJumps(baseUrl: String) {
+    private val page = baseUrl.substringBefore('#')
+    var backTo by mutableStateOf<Int?>(null)
+    var count by mutableStateOf(0)
+        private set
+    /** Where the page was when the finger last came down, for a jump the WebView makes on its own. */
+    var touchY: Int? = null
+
+    /** A jump is happening from [y]; Back goes to where the reader was before the first of a run of jumps. */
+    fun noted(y: Int) {
+        if (backTo == null) backTo = y
+        count++
+    }
+
+    /**
+     * Shows the post at [id] when the jump starts outside the page (a link in a note sheet): the same page
+     * is laid out again with the place in its base address, which the WebView scrolls to. Nothing is fetched.
+     */
+    fun showAt(view: WebView, id: String, html: String?) {
+        html ?: return
+        noted(view.scrollY)
+        view.loadDataWithBaseURL(page + "#" + encodeRexPart(id), html, "text/html", "utf-8", null)
+    }
+
+    fun goBack(view: WebView) {
+        backTo?.let { view.scrollTo(0, it) }
+        backTo = null
+    }
 }
 
 /**
  * Answers https://appassets.androidplatform.net/assets/fonts/ from the app's assets/fonts folder and
  * nothing else: requests outside that folder get no answer here and go to the network as before.
  */
-private fun fontLoader(context: android.content.Context): WebViewAssetLoader =
+internal fun fontLoader(context: android.content.Context): WebViewAssetLoader =
     WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
 
-private fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
+internal fun fontResponse(loader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
     if (!request.url.toString().startsWith(FONT_BASE_URL)) return null
     val response = loader.shouldInterceptRequest(request.url) ?: return null
     // The page's origin is the post's site, so the font is a cross-origin load and needs this header
@@ -145,12 +254,29 @@ private fun WebView.atEnd(): Boolean = scrollY + height >= contentPixels() - (8 
 
 private fun WebView.currentFraction(): Double = ReadingPosition.fraction(scrollY, contentPixels(), height)
 
+/** Records the render time and logs it (an id and a number), for timing on an emulator or a phone. */
+private fun shown(state: PostBodyState) {
+    if (state.renderMs != null) return
+    state.shown()
+    Log.i("RexRender", "post ${state.post.id} shown at its place in ${state.renderMs} ms")
+}
+
+/**
+ * Calls [then] once the WebView has drawn what it holds now. A visual-state callback needs no script: it
+ * comes when the frame with the current content reaches the screen.
+ */
+private fun drawnThen(view: WebView, then: () -> Unit) {
+    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+        override fun onComplete(requestId: Long) = then()
+    })
+}
+
 /**
  * Scrolls back to the saved place once the page has laid out. Images load late and push text down,
  * so it keeps re-aiming until the page height has held still for a moment, or until the reader touches
  * the screen.
  */
-private class Restorer(private var fraction: Double?) {
+private class Restorer(private var fraction: Double?, private val onPlaced: (WebView) -> Unit = {}) {
     var active = (fraction ?: 0.0) > 0.0
         private set
 
@@ -181,6 +307,7 @@ private class Restorer(private var fraction: Double?) {
     }
 
     private var target: WebView? = null
+    private var placed = false
     private val tick: Runnable = object : Runnable {
         override fun run() {
             val view = target ?: return
@@ -188,6 +315,11 @@ private class Restorer(private var fraction: Double?) {
             val height = view.contentPixels()
             val y = ReadingPosition.scrollYFor(fraction ?: 0.0, height, view.height)
             if (abs(view.scrollY - y) > 1) view.scrollTo(0, y)
+            // The first time the saved place is on screen, with the page laid out below it
+            if (!placed && height > view.height && abs(view.scrollY - y) <= 1) {
+                placed = true
+                onPlaced(view)
+            }
             stableChecks = if (height == lastHeight && height > view.height) stableChecks + 1 else 0
             lastHeight = height
             elapsed += STEP_MS
