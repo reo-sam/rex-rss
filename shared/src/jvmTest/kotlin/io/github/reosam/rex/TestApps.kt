@@ -36,7 +36,12 @@ fun testApp(
         }
     })
 
-class RecordingPlatform : RexPlatform {
+/** [desktop] makes it answer as the Windows and Linux app's platform does (see desktopApp's Main.kt). */
+class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
+    override val deviceName: String get() = if (desktop) "computer" else "phone"
+    override val hasMobileData: Boolean get() = !desktop
+    override val refreshHint: String get() = if (desktop) "use Sync now in Settings" else "pull down"
+    override val showsPostsInApp: Boolean get() = !desktop
     val opened = mutableListOf<String>()
     var signedIn = 0
     var signedOut = 0

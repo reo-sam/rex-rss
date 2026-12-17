@@ -37,8 +37,8 @@ sealed interface PhoneStart {
 }
 
 /** Said on the first screen and in the manual. */
-const val PRIVACY_NOTE = "With Miniflux, only your server fetches the blogs. On this phone, the phone fetches " +
-    "every blog itself, so each blog's server sees your phone's internet address."
+fun privacyNote(device: String = "phone") = "With Miniflux, only your server fetches the blogs. On this $device, " +
+    "the $device fetches every blog itself, so each blog's server sees your $device's internet address."
 
 /** What each level means, for the first screen's choice. */
 fun levelMeaning(level: Level): String = when (level) {
@@ -92,10 +92,10 @@ fun WelcomeScreen(
                     Text("Your Miniflux server fetches the blogs; Rex syncs with it.",
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth().testTag("startOnPhone")) {
-                        Text("Start on this phone")
+                        Text("Start on this ${platform.deviceName}")
                     }
                     Text("No server: Rex fetches each blog itself.", style = MaterialTheme.typography.bodySmall)
-                    Text(PRIVACY_NOTE, style = MaterialTheme.typography.bodySmall,
+                    Text(privacyNote(platform.deviceName), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("privacyNote"))
                 }
                 2 -> {

@@ -107,6 +107,46 @@ class ModeTest {
     }
 
     @Test
+    fun theDesktopHasTheSameFirstScreenWordedForAComputer() = runComposeUiTest {
+        val rex = phoneRex()
+        val platform = RecordingPlatform(desktop = true)
+        setContent { App(rex, platform) }
+        onNodeWithTag("startOnPhone").assertTextContains("Start on this computer")
+        onNodeWithTag("privacyNote").assertTextContains("each blog's server sees your computer's internet address", substring = true)
+        onNodeWithTag("useMiniflux").assertExists()
+        onNodeWithTag("startOnPhone").performClick()
+        onNodeWithTag("startLevelNext").performClick()
+        platform.fileToOpen = opml
+        onNodeWithTag("startImportOpml").performClick()
+        waitUntil(timeoutMillis = 5_000) { rex.signedIn.value }
+        assertTrue(rex.isPhoneOnly)
+        // The first sync fetches the blogs while the app is open
+        waitUntil(timeoutMillis = 5_000) { rex.repo.feed(rex.subscribedAt("https://two.example/feed")!!) != null }
+
+        // No mobile data to save on a computer, and the mode says where blogs are fetched
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("mode").assertTextContains("On this computer")
+        onNodeWithTag("fetchOnMobileData").assertDoesNotExist()
+
+        // Posts still open in the browser there
+        onNodeWithTag("back").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("One post")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("One post").performClick()
+        onNodeWithTag("openInBrowser").performClick()
+        assertEquals("https://One.example/1", platform.opened.single())
+    }
+
+    @Test
+    fun anEmptyDesktopHomePointsToSyncNow() = runComposeUiTest {
+        val rex = phoneRex()
+        rex.startOnThisPhone(Level.Shelf)
+        setContent { App(rex, RecordingPlatform(desktop = true)) }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodes(hasText("then use Sync now in Settings to fetch", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun startOverSaysWhatGoesOffersExportAndReturnsToTheFirstScreen() = runComposeUiTest {
         val rex = phoneRex()
         rex.startOnThisPhone(Level.Digest)

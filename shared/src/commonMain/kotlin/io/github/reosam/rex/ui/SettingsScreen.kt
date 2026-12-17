@@ -38,6 +38,8 @@ import io.github.reosam.rex.data.ageLabel
 fun SettingsScreen(
     /** Phone-only mode: no server or key; "Start over" in place of "Sign out". */
     phoneOnly: Boolean = false,
+    /** "phone", or "computer" on the desktop, for "On this phone". */
+    deviceName: String = "phone",
     serverUrl: String,
     username: String,
     postsPerBlog: Int,
@@ -81,7 +83,7 @@ fun SettingsScreen(
         }
         Section("Mode") {
             if (phoneOnly) {
-                Text("On this phone", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("mode"))
+                Text("On this $deviceName", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("mode"))
                 Text("Rex fetches every blog itself, with no server. Each blog's server sees this device's internet address.",
                     style = MaterialTheme.typography.bodySmall)
             } else {

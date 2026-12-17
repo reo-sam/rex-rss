@@ -108,8 +108,8 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = subscribeMissing, onCheckedChange = null)
-                        Text(if (missing == 1) "Also subscribe to the 1 blog in the file that this phone lacks"
-                            else "Also subscribe to the $missing blogs in the file that this phone lacks")
+                        Text(if (missing == 1) "Also subscribe to the 1 blog in the file that this ${platform.deviceName} lacks"
+                            else "Also subscribe to the $missing blogs in the file that this ${platform.deviceName} lacks")
                     }
                 }
                 }

@@ -197,6 +197,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             onRefresh = { syncNow() },
                             onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Home)) },
                             onOpenBlog = { go(Screen.Blog(it)) },
+                            refreshHint = platform.refreshHint,
                         )
                     } else {
                         DigestScreen(
@@ -210,6 +211,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                 }
                 Screen.Settings -> SettingsScreen(
                     phoneOnly = rex.isPhoneOnly,
+                    deviceName = platform.deviceName,
                     serverUrl = rex.serverUrl.orEmpty(),
                     username = rex.username.orEmpty(),
                     postsPerBlog = postsPerBlog,
@@ -228,7 +230,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onTheme = rex::setTheme,
                     onAbout = { go(Screen.About) },
                     onHelp = { go(Screen.Help) },
-                    fetchOnMobileData = if (rex.isPhoneOnly) fetchOnMobileData else null,
+                    fetchOnMobileData = if (rex.isPhoneOnly && platform.hasMobileData) fetchOnMobileData else null,
                     onFetchOnMobileData = {
                         rex.repo.fetchOnMobileData = it
                         fetchOnMobileData = it

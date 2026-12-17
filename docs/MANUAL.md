@@ -208,7 +208,7 @@ With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a f
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser, so the reader's Full article button isn't shown there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser, so the reader's Full article button isn't shown there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
 ## For testers and volunteers
 

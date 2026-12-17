@@ -58,6 +58,8 @@ fun HomeScreen(
     onOpenPost: (Long) -> Unit,
     onOpenBlog: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** How to fetch now, for the empty Home: "pull down", or the desktop's pointer to Settings. */
+    refreshHint: String = "pull down",
 ) {
     var blogs by remember { mutableStateOf<List<HomeBlog>?>(null) }
     var now by remember { mutableStateOf(rex.now()) }
@@ -75,8 +77,8 @@ fun HomeScreen(
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(when {
                     refreshing -> "Fetching your blogs…"
-                    rex.isPhoneOnly -> "No posts yet. Add a blog or import OPML in Settings, then pull down to fetch."
-                    else -> "No blogs yet. Pull down to sync."
+                    rex.isPhoneOnly -> "No posts yet. Add a blog or import OPML in Settings, then $refreshHint to fetch."
+                    else -> "No blogs yet. ${refreshHint.replaceFirstChar { it.uppercase() }} to sync."
                 },
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

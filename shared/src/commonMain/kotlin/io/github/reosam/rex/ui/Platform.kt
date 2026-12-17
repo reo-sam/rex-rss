@@ -32,6 +32,15 @@ interface RexPlatform {
     /** Phone-only mode's "Fetch on mobile data" changed: the background schedule follows it. */
     fun fetchingRulesChanged() {}
 
+    /** What the user calls this device in "Start on this phone" and the like: "phone", or "computer" on the desktop. */
+    val deviceName: String get() = "phone"
+
+    /** False where there's no mobile data to save (the desktop), which hides "Fetch on mobile data". */
+    val hasMobileData: Boolean get() = true
+
+    /** How to fetch now from Home: pull down on a phone; the desktop points to Settings' Sync now. */
+    val refreshHint: String get() = "pull down"
+
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 
