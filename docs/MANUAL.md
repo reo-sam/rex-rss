@@ -196,6 +196,10 @@ The file never holds your API key: each device signs in with a key of its own, w
 
 Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import.
 
+## Updates
+
+Rex doesn't check for new versions itself. Each release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases). On Android, [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss) can watch that page, tell you when a new version is out and install it; your blogs, levels and settings are kept across updates.
+
 ## Crash reports
 
 If Rex crashes, it writes a short report on the phone: the time, Rex's version, Android's version, the phone model, and where in Rex's code it failed. It never records post text, links, blog names, your server's address or your key, and it leaves out error messages because they can contain such things. Rex keeps the last 20.

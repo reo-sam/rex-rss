@@ -56,7 +56,7 @@ class HelpTest {
         onNodeWithTag("helpButton").performScrollTo().performClick()
         onNodeWithText("Rex is a calm reader", substring = true).assertIsDisplayed()
         onNodeWithTag("helpContents-The ideas behind Rex").assertIsDisplayed()
-        onNodeWithTag("helpContents-Privacy").performClick()
+        onNodeWithTag("helpContents-Privacy").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("Rex talks only to your Miniflux server", substring = true).assertIsDisplayed()
     }

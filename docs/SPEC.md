@@ -44,7 +44,7 @@ Rex is a native app for Android 10 or later, with Windows and Linux builds from 
 - **Sources:** everything goes through one `FeedSource` interface with two implementations: the Miniflux REST API with an API key, and on-device fetching of RSS, Atom and JSON Feed with conditional requests. FreshRSS (Google Reader API) could be a third.
 - **Source of truth:** with Miniflux, the server owns feeds, entries and read status, and Rex writes read and starred back so its web pages agree. On its own, the device owns everything. Either way Rex owns levels, rules, ratings and reading positions; a settings file carries them, and the subscription list, between devices and modes.
 - **Licence:** GPL-3.0, so anyone who distributes a modified version must publish its source.
-- **Distribution:** GitHub releases (0.1 to 0.3 so far: a signed APK, a Windows installer and a Debian package), F-Droid in M6, Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
+- **Distribution:** GitHub releases (0.1 to 0.3 so far: a signed APK, a Windows installer and a Debian package), which Obtainium can follow for updates; F-Droid requested after M5; Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
 
 **Not planned for now:** iOS and Mac (set aside: no Mac, and Current already serves Miniflux users there); syncing Rex’s own state across devices (the settings file copies it, and Miniflux keeps posts and read status in step); discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.
 
@@ -120,7 +120,7 @@ If a followed blog starts sending raw LaTeX, maths comes in as one small step (e
 
 ## Listening
 
-Rex reads posts aloud with the phone's own text-to-speech engine, the one Librera and similar readers use. It is planned as its own milestone (M7), after filters and search and the F-Droid release, and is free, not a paid tier.
+Rex reads posts aloud with the phone's own text-to-speech engine, the one Librera and similar readers use. It is planned as its own milestone (M6), right after filters and search, and is free, not a paid tier.
 
 - **Speech:** Android's built-in text-to-speech service, with whichever engine and voice the user has installed (Google, Samsung, RHVoice and others). No cloud voices and no cost per word.
 - **Text:** taken from the version on screen (feed or full article), paragraph by paragraph. Headings, lists and image captions are spoken; tables, code and maths are skipped with a short spoken note; footnotes are skipped unless chosen.
@@ -205,9 +205,9 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M5 Filters and search.** The filtered section with a reason on every hidden post; the three rule kinds, per blog or global; thumbs-down in the reader; rules suggested from three disliked posts that share a phrase, tag or length band; search over titles and text of every stored post, in both modes, shown in the Everything view. *Gate:* after a week of normal use, recurring noise (open threads, paywall teasers) no longer reaches Home, every hidden post can be found with its reason, and search answers in under a second over the owner's posts.
-2. **M6 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and an F-Droid submission. *Gate:* F-Droid builds the app from source.
-3. **M7 Listening.** Text-to-speech as described under Listening.
+1. **M5 Filters and search.** The filtered section with a reason on every hidden post; the three rule kinds, per blog or global; thumbs-down in the reader; rules suggested from three disliked posts that share a phrase, tag or length band; search over titles and text of every stored post, and with Miniflux also through the server’s own search, which reaches posts no longer kept on the device; results show in the Everything view. *Gate:* after a week of normal use, recurring noise (open threads, paywall teasers) no longer reaches Home, every hidden post can be found with its reason, and search answers in under a second over the owner's posts.
+2. **M6 Listening.** Text-to-speech as described under Listening. The F-Droid request is filed when M5 ships, so it waits in the review queue while Listening is built, and asks for a reproducible build: F-Droid then publishes the APK signed with Rex’s own key, and a copy installed from GitHub or Obtainium updates from F-Droid too. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
+3. **M7 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
 4. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
@@ -227,7 +227,7 @@ For agent work, each milestone starts from a short task file: goal, screens touc
 - [x] Check that no app on Play, F-Droid or GitHub already uses the name Rex RSS
 - [x] Donation link: GitHub Sponsors, shown on the About screen; Rex stays free everywhere, with every feature
 - [x] Digest period: one global setting, weekly, fortnightly or monthly
-- [ ] Should search in Miniflux mode also ask the server, to reach posts older than those kept on the device?
+- [x] Search with Miniflux: Rex also asks the server, so older posts are found
 
 ## Sources
 
