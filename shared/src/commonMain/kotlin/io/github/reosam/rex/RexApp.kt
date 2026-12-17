@@ -35,7 +35,13 @@ import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
@@ -150,11 +156,31 @@ class RexApp(
      * "Sign out" with Miniflux, "Start over" in phone-only mode: forgets the server and key, or the blogs,
      * empties the local database and goes back to the first screen.
      */
-    fun signOut() {
+    suspend fun signOut() {
+        // A fetch still running (a long first import, say) would otherwise write its blogs back into the
+        // emptied database: stop every tracked job and wait for it to end before clearing anything.
+        val jobs = workLock.withLock { work.toList() }
+        jobs.forEach { it.cancel() }
+        jobs.forEach { it.join() }
         secrets.clear()
         repo.clearAll()
         _status.value = SyncStatus()
         _signedIn.value = false
+    }
+
+    /** Syncs, fetches and blog additions running now, so [signOut] can stop them first. */
+    private val work = mutableSetOf<Job>()
+    private val workLock = Mutex()
+
+    /** Runs [block] as tracked work: [signOut] cancels it and waits for it before clearing the database. */
+    private suspend fun <T> tracked(block: suspend () -> T): T = coroutineScope {
+        val job = coroutineContext[Job]!!
+        workLock.withLock { work += job }
+        try {
+            block()
+        } finally {
+            withContext(NonCancellable) { workLock.withLock { work -= job } }
+        }
     }
 
     // Subscriptions
@@ -170,7 +196,9 @@ class RexApp(
      * Subscribes to a feed found by [findFeeds] in phone-only mode, with the posts already fetched, and
      * syncs so it appears on the "New blogs start on" level. Returns the blog's id.
      */
-    suspend fun addBlog(found: FoundFeed): Long {
+    suspend fun addBlog(found: FoundFeed): Long = tracked { addBlogNow(found) }
+
+    private suspend fun addBlogNow(found: FoundFeed): Long {
         purgeUnsubscribed(now())
         subscribedAt(found.url)?.let { return it }
         val id = LocalStore(db, now).run {
@@ -261,7 +289,9 @@ class RexApp(
     }
 
     /** Full sync. Returns null when not signed in. Errors are kept for Settings and rethrown. */
-    suspend fun sync(forceFull: Boolean = false): SyncReport? {
+    suspend fun sync(forceFull: Boolean = false): SyncReport? = tracked { syncNow(forceFull) }
+
+    private suspend fun syncNow(forceFull: Boolean): SyncReport? {
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.value = _status.value.copy(running = true)
@@ -274,9 +304,9 @@ class RexApp(
     }
 
     /** Sends queued read status only. */
-    suspend fun pushOutbox(): Int {
-        val source = source() ?: return 0
-        return engine.pushOutbox(source)
+    suspend fun pushOutbox(): Int = tracked {
+        val source = source() ?: return@tracked 0
+        engine.pushOutbox(source)
     }
 
     /**

@@ -251,8 +251,10 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     } else null,
                     onSignOut = {
                         platform.onSignedOut()
-                        rex.signOut()
-                        stack.clear(); stack.add(Screen.Home)
+                        scope.launch {
+                            rex.signOut()
+                            stack.clear(); stack.add(Screen.Home)
+                        }
                     },
                     modifier = inner,
                 )
