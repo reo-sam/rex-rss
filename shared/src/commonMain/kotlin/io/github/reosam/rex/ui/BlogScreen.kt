@@ -32,6 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.BlogPost
+import io.github.reosam.rex.data.FilteredPost
+import io.github.reosam.rex.data.Rule
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AssistChip
 import io.github.reosam.rex.data.ageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -62,6 +67,9 @@ fun BlogScreen(
     var levelMenuOpen by remember(feedId) { mutableStateOf(false) }
     // Phone-only mode: why the blog isn't being fetched, if it isn't; refreshed with its posts
     var fetchProblem by remember(feedId) { mutableStateOf(rex.repo.fetchProblem(feedId)) }
+    var filtered by remember(feedId) { mutableStateOf<List<FilteredPost>>(emptyList()) }
+    var filteredOpen by remember(feedId) { mutableStateOf(false) }
+    var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -70,6 +78,7 @@ fun BlogScreen(
             exhausted = loaded.size < wanted
             posts = loaded
             fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
+            filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
         }
     }
     val nearEnd by remember {
@@ -131,7 +140,7 @@ fun BlogScreen(
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                if (posts.isEmpty() && exhausted) {
+                if (posts.isEmpty() && exhausted && filtered.isEmpty()) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -140,6 +149,42 @@ fun BlogScreen(
             PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}")) {
                 onOpenPost(post.id)
             }
+        }
+        // Posts rules hide: at the foot of the list, once every other post is loaded
+        if (filtered.isNotEmpty() && exhausted) {
+            item(key = "filteredHeader") {
+                Row(
+                    Modifier.fillMaxWidth().clickable { filteredOpen = !filteredOpen }
+                        .padding(horizontal = 16.dp, vertical = 12.dp).testTag("filteredHeader"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Filtered", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(
+                        if (filteredOpen) "Hide" else "${filtered.size} ${if (filtered.size == 1) "post" else "posts"}",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("filteredCount"),
+                    )
+                }
+            }
+            if (filteredOpen) {
+                items(filtered, key = { "f-${it.post.id}" }) { f ->
+                    FilteredRow(f, ageLabel(now, f.post.published), onOpen = { onOpenPost(f.post.id) },
+                        onRule = { editing = f.rule })
+                }
+            }
+        }
+    }
+    editing?.let { rule -> EditRule(rex, rule, onDismiss = { editing = null }, blogFeedId = feedId) }
+}
+
+/** A hidden post on the blog page, with a chip naming the rule that hid it; the chip opens the rule. */
+@Composable
+fun FilteredRow(f: FilteredPost, age: String, onOpen: () -> Unit, onRule: () -> Unit) {
+    Column(Modifier.testTag("filteredPost-${f.post.id}")) {
+        PostRow(f.post.title, age, f.post.read, onClick = onOpen)
+        Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
+            AssistChip(onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
+            Spacer(Modifier.width(8.dp))
         }
     }
 }

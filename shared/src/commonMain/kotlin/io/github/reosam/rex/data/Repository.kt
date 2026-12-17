@@ -16,7 +16,7 @@ data class HomeBlog(
     val feedId: Long,
     val title: String,
     val siteUrl: String,
-    /** Newest post, including posts Miniflux has deleted; null when the blog has none. */
+    /** Newest post no rule hides, including posts Miniflux has deleted; null when the blog has none. */
     val lastPublished: Long?,
     val posts: List<HomePost>,
     /** Front (pinned), the recency list, or the collapsed Older section. */
@@ -30,6 +30,9 @@ data class BlogPost(
     val read: Boolean,
     val serverGone: Boolean,
 )
+
+/** A post on a blog page's Filtered section and the rule that hides it. */
+data class FilteredPost(val post: BlogPost, val rule: Rule)
 
 data class ReaderPost(
     val id: Long,
@@ -92,7 +95,7 @@ class RexRepository(
             val rows = q.feedsWithLevels().executeAsList()
             val front = rows.filter { it.level == Level.Front.code }.sortedBy { it.frontOrder }
             val shelf = rows.filter { it.level == Level.Shelf.code }
-            val (recent, older) = shelf.partition { it.lastPublished != null && n - it.lastPublished < OLDER_AFTER_MS }
+            val (recent, older) = shelf.partition { it.lastShown != null && n - it.lastShown < OLDER_AFTER_MS }
 
             fun latest(feedId: Long, count: Long, dimOld: Boolean) =
                 q.latestPosts(feedId, count) { id, title, published, read ->
@@ -109,21 +112,22 @@ class RexRepository(
                     .take((postsPerBlog - pinned.size).coerceAtLeast(0))
                 // Which posts: every unopened one of the last 30 days, then the newest. In what order: newest
                 // first, always; unopened ones first put old posts above new ones and read as a sorting error.
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
             } + recent.map { f ->
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Recent)
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit, dimOld = true), HomeSection.Recent)
             } + older.map { f ->
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Older)
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit, dimOld = true), HomeSection.Older)
             }
         }
     }
 
     /** Emits whenever feeds or posts change, so Home redraws after a sync or after reading. */
     fun homeChanges(): Flow<Unit> =
-        combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow()) { _, _ -> }
+        combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow(), q.allRules().asFlow()) { _, _, _ -> }
 
     fun blogChanges(feedId: Long): Flow<Unit> =
-        combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow()) { _, _, _ -> }
+        combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow(),
+            q.allRules().asFlow()) { _, _, _, _ -> }
 
     /** Emits whenever a level, a blog or a suggestion changes, so the Levels screen redraws. */
     fun levelChanges(): Flow<Unit> =
@@ -135,6 +139,44 @@ class RexRepository(
         q.blogEntries(feedId, limit.toLong(), offset.toLong()) { id, _, title, published, read, gone ->
             BlogPost(id, title, published, read != 0L, gone != 0L)
         }.executeAsList()
+
+    /** The blog page's Filtered section: posts rules hide, newest first, each with the first rule made that hides it. */
+    fun filteredPosts(feedId: Long): List<FilteredPost> {
+        val rules = RuleEngine.rules(q).associateBy { it.id }
+        return q.filteredEntries(feedId).executeAsList().mapNotNull { row ->
+            val rule = row.ruleId?.let { rules[it] } ?: return@mapNotNull null
+            FilteredPost(BlogPost(row.id, row.title, row.published, row.read != 0L, row.serverGone != 0L), rule)
+        }
+    }
+
+    fun filteredCount(feedId: Long): Int = q.filteredCount(feedId).executeAsOne().toInt()
+
+    /** The first rule made that hides [entryId], or null when none does. */
+    fun hidingRule(entryId: Long): Rule? =
+        q.hidingRule(entryId).executeAsOneOrNull()?.ruleId?.let { q.ruleById(it).executeAsOneOrNull()?.toRule() }
+
+    // Rules
+
+    fun rules(): List<Rule> = RuleEngine.rules(q)
+
+    fun rule(id: Long): Rule? = q.ruleById(id).executeAsOneOrNull()?.toRule()
+
+    /** How many posts each rule hides, by rule id. */
+    fun ruleCounts(): Map<Long, Int> = q.ruleHiddenCounts().executeAsList().associate { it.ruleId to it.posts.toInt() }
+
+    /** How many stored posts a rule would hide, before it is saved. */
+    fun wouldHide(feedId: Long?, kind: RuleKind, value: String): Int =
+        RuleEngine.matching(q, Rule(0, feedId, kind, value.trim())).size
+
+    /** Saves a rule; returns it and how many posts it hides now. */
+    fun addRule(feedId: Long?, kind: RuleKind, value: String, fromSuggestion: Boolean = false): Pair<Rule, Int> =
+        RuleEngine.add(db, feedId, kind, value, now(), fromSuggestion)
+
+    fun updateRule(id: Long, feedId: Long?, kind: RuleKind, value: String) = RuleEngine.update(db, id, feedId, kind, value)
+
+    fun deleteRule(id: Long) = RuleEngine.delete(db, id)
+
+    fun ruleChanges(): Flow<Unit> = combine(q.allRules().asFlow(), q.ruleHiddenCounts().asFlow()) { _, _ -> }
 
     fun post(id: Long): ReaderPost? {
         val e = q.entryById(id).executeAsOneOrNull() ?: return null

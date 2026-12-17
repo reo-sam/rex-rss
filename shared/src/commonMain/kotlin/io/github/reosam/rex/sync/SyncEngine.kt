@@ -6,6 +6,7 @@ import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_FULL_SYNC
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_END
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_ERROR
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_START
+import io.github.reosam.rex.data.RuleEngine
 import io.github.reosam.rex.data.SearchIndex
 import io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL
 import io.github.reosam.rex.data.setTags
@@ -212,23 +213,31 @@ class SyncEngine(
     private fun store(entries: List<RemoteEntry>, allTags: Boolean = false) {
         if (entries.isEmpty()) return
         db.transaction {
+            val rules = RuleEngine.rules(q)
             for (e in entries) {
                 // Already here as it is (changed_after's margin, or phone-only mode reading its own posts back)
                 val have = q.entryChangedAt(e.id).executeAsOneOrNull()
                 if (have != null && have.changedAt == e.changedAt && have.serverGone == 0L) {
-                    if (allTags && e.tags != null) q.setTags(e.id, e.tags)
+                    if (allTags && e.tags != null) {
+                        q.setTags(e.id, e.tags)
+                        if (rules.any { it.kind == io.github.reosam.rex.data.RuleKind.Tagged }) {
+                            RuleEngine.refresh(q, rules, e.id, e.feedId, e.title, wordCount(e.content).toLong(), e.tags)
+                        }
+                    }
                     continue
                 }
                 val queued = q.outboxFor(e.id).executeAsOneOrNull()
                 val read = queued?.read ?: if (e.read) 1L else 0L
                 val starred = q.starOutboxFor(e.id).executeAsOneOrNull()?.starred ?: if (e.starred) 1L else 0L
+                val words = wordCount(e.content).toLong()
                 q.upsertEntry(
                     e.id, e.feedId, e.title, e.url, e.author, e.published, e.changedAt,
-                    wordCount(e.content).toLong(), read, starred,
+                    words, read, starred,
                 )
                 q.upsertContent(e.id, e.content)
                 if (e.tags != null) q.setTags(e.id, e.tags)
                 SearchIndex.index(q, e.id, e.title, e.content, q.fullContentFor(e.id).executeAsOneOrNull()?.content)
+                RuleEngine.refresh(q, rules, e.id, e.feedId, e.title, words, e.tags)
             }
         }
     }

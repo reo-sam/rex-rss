@@ -285,7 +285,7 @@ SELECT COUNT(*) FROM Entry WHERE serverGone = 1;
 -- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
 latestPosts:
 SELECT id, title, published, read FROM Entry
-WHERE feedId = :feedId
+WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :postsPerBlog;
 
@@ -293,17 +293,34 @@ LIMIT :postsPerBlog;
 entryChangeMarker:
 SELECT COUNT(*), SUM(read) FROM Entry;
 
--- Blog page: every post, newest first, a page at a time
+-- Blog page: every post no rule hides, newest first, a page at a time
 blogEntries:
 SELECT id, feedId, title, published, read, serverGone FROM Entry
-WHERE feedId = :feedId
+WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :limit OFFSET :offset;
+
+-- Blog page's Filtered section: the posts rules hide, newest first, each with the first rule made that hides it
+filteredEntries:
+SELECT Entry.id, Entry.title, Entry.published, Entry.read, Entry.serverGone, MIN(EntryHidden.ruleId) AS ruleId
+FROM Entry JOIN EntryHidden ON EntryHidden.entryId = Entry.id
+WHERE Entry.feedId = :feedId
+GROUP BY Entry.id
+ORDER BY Entry.published DESC, Entry.id DESC;
+
+filteredCount:
+SELECT COUNT(DISTINCT EntryHidden.entryId) FROM EntryHidden JOIN Entry ON Entry.id = EntryHidden.entryId
+WHERE Entry.feedId = ?;
+
+-- The first rule made that hides a post, or none
+hidingRule:
+SELECT MIN(ruleId) AS ruleId FROM EntryHidden WHERE entryId = ?;
 
 -- The reader's Next from a blog page: the next older post of the same blog
 nextInBlog:
 SELECT id FROM Entry
 WHERE feedId = :feedId AND (published < :published OR (published = :published AND id < :id))
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT 1;
 
@@ -391,18 +408,24 @@ levelChangesFor:
 SELECT * FROM LevelChange WHERE feedId = ? ORDER BY id;
 
 -- Every blog with its level (Shelf when it has none), for Home and the Levels screen
+-- lastShown: the newest post no rule hides, so a blog doesn't rise on Home for a hidden post. One or two
+-- index steps per blog.
 feedsWithLevels:
 SELECT Feed.id, Feed.title, Feed.siteUrl, Feed.lastPublished,
        COALESCE(FeedLevel.level, 1) AS level, COALESCE(FeedLevel.frontOrder, 0) AS frontOrder,
-       COALESCE(FeedLevel.byHand, 0) AS byHand
+       COALESCE(FeedLevel.byHand, 0) AS byHand,
+       (SELECT MAX(shown.published) FROM (SELECT e.published FROM Entry e WHERE e.feedId = Feed.id
+          AND NOT EXISTS (SELECT 1 FROM EntryHidden h WHERE h.entryId = e.id)
+          ORDER BY e.published DESC, e.id DESC LIMIT 1) shown) AS lastShown
 FROM Feed LEFT JOIN FeedLevel ON FeedLevel.feedId = Feed.id
 WHERE Feed.removed = 0
-ORDER BY Feed.lastPublished IS NULL, Feed.lastPublished DESC, Feed.title COLLATE NOCASE;
+ORDER BY lastShown IS NULL, lastShown DESC, Feed.title COLLATE NOCASE;
 
 -- A Front blog's posts not yet read and newer than :since, which stay at the top of its card
 unreadSince:
 SELECT id, title, published, read FROM Entry
 WHERE feedId = :feedId AND read = 0 AND published >= :since
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :max;
 
@@ -413,6 +436,7 @@ FROM FeedLevel
 JOIN Feed ON Feed.id = FeedLevel.feedId
 JOIN Entry ON Entry.feedId = FeedLevel.feedId
 WHERE FeedLevel.level = 2 AND Feed.removed = 0 AND Entry.published >= :from AND Entry.published < :to
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY Entry.published DESC, Entry.id DESC;
 
 -- Posts Rex opened
@@ -693,6 +717,54 @@ LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 WHERE Entry.id NOT IN (SELECT rowid FROM EntrySearch)
 ORDER BY Entry.published DESC
 LIMIT :limit;
+
+-- Rules (M5)
+
+allRules:
+SELECT * FROM Rule ORDER BY id;
+
+ruleById:
+SELECT * FROM Rule WHERE id = ?;
+
+rulesOfFeed:
+SELECT * FROM Rule WHERE feedId = ? ORDER BY id;
+
+insertRule:
+INSERT INTO Rule(feedId, kind, value, createdAt, fromSuggestion) VALUES (?, ?, ?, ?, ?);
+
+updateRule:
+UPDATE Rule SET feedId = ?, kind = ?, value = ? WHERE id = ?;
+
+deleteRule:
+DELETE FROM Rule WHERE id = ?;
+
+-- How many posts each rule hides
+-- For tests that shape posts
+updateWordCount:
+UPDATE Entry SET wordCount = ? WHERE id = ?;
+
+countHiddenBy:
+SELECT COUNT(*) FROM EntryHidden WHERE ruleId = ?;
+
+ruleHiddenCounts:
+SELECT ruleId, COUNT(*) AS posts FROM EntryHidden GROUP BY ruleId;
+
+hide:
+INSERT OR IGNORE INTO EntryHidden(entryId, ruleId) VALUES (?, ?);
+
+unhideRule:
+DELETE FROM EntryHidden WHERE ruleId = ?;
+
+unhideEntry:
+DELETE FROM EntryHidden WHERE entryId = ?;
+
+-- What rule matching needs of each post in a rule's reach (one blog, or every blog when :feedId is null)
+ruleCandidates:
+SELECT id, title, wordCount FROM Entry WHERE :feedId IS NULL OR feedId = :feedId;
+
+tagsInReach:
+SELECT EntryTag.entryId, EntryTag.tag FROM EntryTag JOIN Entry ON Entry.id = EntryTag.entryId
+WHERE :feedId IS NULL OR Entry.feedId = :feedId;
 
 -- Dislikes, rules and their effects: cleared with their posts
 

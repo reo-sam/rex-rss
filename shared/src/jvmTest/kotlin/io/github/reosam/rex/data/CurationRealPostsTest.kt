@@ -75,6 +75,48 @@ class CurationRealPostsTest {
         }
     }
 
+    /**
+     * Step 2: for each post, a rule on its title's first word hides it, and hides exactly the posts whose
+     * titles hold that word as a whole word (checked here with a separate pattern, not Rex's matcher).
+     */
+    @Test
+    fun aRuleOnEachTitlesFirstWordHidesExactlyThePostsWithThatWord() = runBlocking {
+        if (skip()) return@runBlocking
+        withKey { key ->
+            val db = synced(key)
+            val repo = RexRepository(db)
+            val q = db.rexQueries
+            val posts = q.allEntryIds().executeAsList().map { q.entryById(it).executeAsOne() }
+            assertEquals(443, posts.size, "posts")
+            val problems = mutableListOf<String>()
+            var checked = 0
+            var noWord = 0
+            for (p in posts) {
+                val word = matchWords(p.title).firstOrNull()
+                if (word == null) { noWord++; continue }
+                val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(word) + "(?![\\p{L}\\p{N}])")
+                val expected = posts.filter { pattern.containsMatchIn(it.title.lowercase().replace(Regex("['\u2019\u02BC]"), "")) }
+                    .map { it.id }.toSet()
+                val (rule, hidden) = repo.addRule(null, RuleKind.TitleContains, word)
+                val got = posts.map { it.id }.filter { id -> q.hidingRule(id).executeAsOne().ruleId == rule.id }.toSet()
+                if (p.id !in got) problems += "post ${p.id}: not hidden by a rule on its own first word"
+                if (got != expected) problems += "post ${p.id}: the rule hid ${got.size} posts, ${expected.size} hold the word (${(got - expected).size} extra, ${(expected - got).size} missed)"
+                if (hidden != got.size) problems += "post ${p.id}: reported $hidden hidden, ${got.size} hidden"
+                // Home never shows a post the rule hides
+                val shown = repo.home(1000).flatMap { b -> b.posts.map { it.id } }.toSet()
+                if (shown.any { it in got }) problems += "post ${p.id}: a hidden post still on Home"
+                repo.deleteRule(rule.id)
+                checked++
+            }
+            println("CurationRealPostsTest: rules checked for $checked posts, $noWord titles with no word")
+            if (problems.isNotEmpty()) {
+                problems.take(40).forEach { println("CurationRealPostsTest: $it") }
+                fail("${problems.size} problems; the first: ${problems.first()}")
+            }
+            assertEquals(0L, q.ruleHiddenCounts().executeAsList().size.toLong(), "every rule's posts back")
+        }
+    }
+
     private suspend fun synced(key: String): RexDatabase {
         val db = jvmDatabase(null)
         SyncEngine(db).sync(MinifluxSource(server!!, key))
