@@ -56,7 +56,7 @@ actual fun ImageViewer(
     val view = remember(url) {
         WebView(context).apply {
             val main = android.os.Handler(android.os.Looper.getMainLooper())
-            fun note(line: String) = main.post { if (report.size < 12) report += line }
+            fun note(line: String) { main.post { if (report.size < 12) report += line } }
             setBackgroundColor(runCatching { AndroidColor.parseColor(background) }.getOrDefault(AndroidColor.BLACK))
             settings.apply {
                 javaScriptEnabled = false
@@ -85,7 +85,7 @@ actual fun ImageViewer(
                     return null
                 }
 
-                override fun onPageFinished(view: WebView, url: String?) = note("page finished")
+                override fun onPageFinished(view: WebView, url: String?) { note("page finished") }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     note("error ${error.errorCode} (${error.description}) for ${if (request.isForMainFrame) "the page" else "the image"}")
