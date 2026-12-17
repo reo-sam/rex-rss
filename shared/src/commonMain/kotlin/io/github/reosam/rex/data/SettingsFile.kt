@@ -10,8 +10,10 @@ import kotlinx.serialization.json.Json
 
 /**
  * Rex's settings as a JSON file, to move them to another device or keep a backup. The file holds what
- * Miniflux doesn't: levels, per-blog choices, text and theme, suggestion history and the record of
- * posts opened in Rex. It never holds the API key, and nothing in it is sent to Miniflux.
+ * Miniflux doesn't: levels, per-blog choices, text and theme, suggestion history, the record of posts
+ * opened in Rex, and (from 0.4) rules, thumbs-downs and answered rule suggestions. It never holds the API
+ * key, and nothing in it is sent to Miniflux. Version 1 throughout: the newer fields are optional, so
+ * files from 0.3 still import.
  */
 @Serializable
 data class SettingsFile(
@@ -31,6 +33,9 @@ data class SettingsFile(
     val blogs: List<Blog> = emptyList(),
     val suggestions: List<Suggestion> = emptyList(),
     val opens: List<Open> = emptyList(),
+    val rules: List<FileRule> = emptyList(),
+    val dislikes: List<FileDislike> = emptyList(),
+    val ruleSuggestions: List<FileRuleSuggestion> = emptyList(),
 ) {
     @Serializable
     data class Display(
@@ -86,6 +91,35 @@ data class SettingsFile(
         val timeSpent: Long = 0,
     )
 
+    /** A rule. [feedUrl] null: a rule for every blog. */
+    @Serializable
+    data class FileRule(
+        val feedUrl: String? = null,
+        /** For the reader of the file only. */
+        val blog: String = "",
+        /** "title" (the title contains [value]), "under" or "over" (word counts), or "tag". */
+        val kind: String,
+        val value: String,
+        val createdAt: Long = 0,
+        val fromSuggestion: Boolean = false,
+    )
+
+    /** A post given a thumbs-down, found again by its link within its blog. */
+    @Serializable
+    data class FileDislike(val feedUrl: String, val postUrl: String, val at: Long)
+
+    /** A rule suggestion already answered, so it isn't offered again. */
+    @Serializable
+    data class FileRuleSuggestion(
+        val feedUrl: String,
+        val kind: String,
+        val value: String,
+        val createdAt: Long,
+        /** "accepted" or "declined". */
+        val state: String,
+        val decidedAt: Long? = null,
+    )
+
     companion object {
         const val FORMAT = "rex-settings"
         const val VERSION = 1
@@ -106,10 +140,19 @@ data class ImportPreview(
      * here, which the import can subscribe to. Always empty with Miniflux, where levels alone apply.
      */
     val toSubscribe: List<SettingsFile.Subscription> = emptyList(),
+    /** Rules in the file that aren't here yet and have their blog here (or are for every blog). */
+    val rulesToAdd: Int = 0,
 )
 
 /** What an import did. */
-data class ImportResult(val blogsApplied: Int, val blogsMissing: Int, val opensAdded: Int, val subscribed: Int = 0)
+data class ImportResult(
+    val blogsApplied: Int,
+    val blogsMissing: Int,
+    val opensAdded: Int,
+    val subscribed: Int = 0,
+    val rulesAdded: Int = 0,
+    val dislikesAdded: Int = 0,
+)
 
 /** A file that isn't a Rex settings file, or is from a newer Rex. */
 class SettingsFileException(message: String) : Exception(message)
@@ -119,6 +162,11 @@ private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDe
 private val LEVEL_NAMES = mapOf(Level.Front to "front", Level.Shelf to "shelf", Level.Digest to "digest", Level.Quiet to "quiet")
 private val STATE_NAMES = mapOf(1L to "accepted", 2L to "dismissed", 3L to "undone")
 private val SPACING = listOf("tight", "normal", "loose")
+
+private val RULE_KINDS = mapOf(RuleKind.TitleContains to "title", RuleKind.Under to "under", RuleKind.Over to "over", RuleKind.Tagged to "tag")
+private val RULE_SUGGESTION_STATES = mapOf(1L to "accepted", 2L to "declined")
+
+private fun ruleKindFrom(name: String): RuleKind? = RULE_KINDS.entries.firstOrNull { it.value == name }?.key
 
 private fun levelName(code: Long) = LEVEL_NAMES.getValue(Level.fromCode(code))
 private fun levelFrom(name: String): Level? = LEVEL_NAMES.entries.firstOrNull { it.value == name }?.key
@@ -155,6 +203,18 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 STATE_NAMES[s.state]?.let { SettingsFile.Suggestion(s.feedUrl, levelName(s.fromLevel), levelName(s.toLevel), s.createdAt, it, s.decidedAt) }
             },
             opens = q.exportOpens().executeAsList().map { SettingsFile.Open(it.feedUrl, it.url, it.opened, it.furthest, it.timeSpent) },
+            rules = q.exportRules().executeAsList().mapNotNull { r ->
+                // A blog rule whose blog is gone has nowhere to go
+                if (r.feedId != null && r.feedUrl == null) return@mapNotNull null
+                SettingsFile.FileRule(r.feedUrl, r.title.orEmpty(), RULE_KINDS.getValue(RuleKind.fromCode(r.kind)), r.value_,
+                    r.createdAt, r.fromSuggestion != 0L)
+            },
+            dislikes = q.exportDislikes().executeAsList().map { SettingsFile.FileDislike(it.feedUrl, it.url, it.at) },
+            ruleSuggestions = q.exportRuleSuggestions().executeAsList().mapNotNull { s ->
+                RULE_SUGGESTION_STATES[s.state]?.let {
+                    SettingsFile.FileRuleSuggestion(s.feedUrl, RULE_KINDS.getValue(RuleKind.fromCode(s.kind)), s.value_, s.createdAt, it, s.decidedAt)
+                }
+            },
         )
         return json.encodeToString(SettingsFile.serializer(), file)
     }
@@ -175,7 +235,25 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         val missingKeys = toSubscribe.map { feedKey(it.feedUrl) }.toSet()
         val found = file.blogs.count { feedKey(it.feedUrl) in here }
         val canFind = file.blogs.count { feedKey(it.feedUrl) in missingKeys }
-        return ImportPreview(file, found, file.blogs.size - found - canFind, toSubscribe)
+        val rules = newRules(file, here + missingKeys.associateWith { -1L }).size
+        return ImportPreview(file, found, file.blogs.size - found - canFind, toSubscribe, rules)
+    }
+
+    /**
+     * The file's rules that would be added: valid ones whose blog is subscribed here ([here], by feed key) or
+     * that are for every blog, and that aren't here already (same blog, kind and value, whatever the case).
+     */
+    private fun newRules(file: SettingsFile, here: Map<String, Long>): List<Triple<Long?, RuleKind, SettingsFile.FileRule>> {
+        val existing = RuleEngine.rules(q).map { Triple(it.feedId, it.kind, it.value.trim().lowercase()) }.toMutableSet()
+        val out = mutableListOf<Triple<Long?, RuleKind, SettingsFile.FileRule>>()
+        for (r in file.rules) {
+            val kind = ruleKindFrom(r.kind) ?: continue
+            if (r.value.isBlank()) continue
+            if (kind == RuleKind.Under || kind == RuleKind.Over) { if (r.value.trim().toLongOrNull()?.takeIf { it > 0 } == null) continue }
+            val feedId = if (r.feedUrl == null) null else (here[feedKey(r.feedUrl)] ?: continue)
+            if (existing.add(Triple(feedId, kind, r.value.trim().lowercase()))) out += Triple(feedId, kind, r)
+        }
+        return out
     }
 
     /**
@@ -242,7 +320,32 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             val earliest = listOfNotNull(mine, theirs).minOrNull()
             if (earliest != null) repo.putValue(RexRepository.KEY_IN_USE_SINCE, earliest.toString())
         }
-        return ImportResult(applied, file.blogs.size - applied, opensAdded, subscribedCount)
+        // Rules are added, never deleted or changed; each hides its posts as it arrives
+        var rulesAdded = 0
+        for ((feedId, kind, r) in newRules(file, here)) {
+            RuleEngine.add(db, feedId, kind, r.value, r.createdAt.takeIf { it > 0 } ?: now(), r.fromSuggestion)
+            rulesAdded++
+        }
+        var dislikesAdded = 0
+        db.transaction {
+            for (d in file.dislikes) {
+                val feedId = here[feedKey(d.feedUrl)] ?: continue
+                val entryId = q.entryIdByUrl(feedId, d.postUrl).executeAsOneOrNull() ?: continue
+                if (q.isDisliked(entryId).executeAsOne() == 0L) {
+                    q.addDislike(entryId, d.at)
+                    dislikesAdded++
+                }
+            }
+            for (s in file.ruleSuggestions) {
+                val feedId = here[feedKey(s.feedUrl)] ?: continue
+                val kind = ruleKindFrom(s.kind) ?: continue
+                val state = RULE_SUGGESTION_STATES.entries.firstOrNull { it.value == s.state }?.key ?: continue
+                if (q.ruleSuggestionExists(feedId, kind.code, s.value).executeAsOne() == 0L) {
+                    q.importRuleSuggestion(feedId, kind.code, s.value, s.createdAt, state, s.decidedAt)
+                }
+            }
+        }
+        return ImportResult(applied, file.blogs.size - applied, opensAdded, subscribedCount, rulesAdded, dislikesAdded)
     }
 
     /** Blogs subscribed here by feed address: the synced ones, and in phone-only mode those not yet fetched. */

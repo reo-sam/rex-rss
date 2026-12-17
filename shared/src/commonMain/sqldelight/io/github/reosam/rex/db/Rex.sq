@@ -536,6 +536,30 @@ SELECT Feed.feedUrl, Entry.url, ReadEvent.opened, ReadEvent.furthest, ReadEvent.
 FROM ReadEvent JOIN Feed ON Feed.id = ReadEvent.feedId JOIN Entry ON Entry.id = ReadEvent.entryId
 ORDER BY ReadEvent.id;
 
+-- The settings file's rules (M5): every-blog rules have no blog
+exportRules:
+SELECT Rule.feedId, Rule.kind, Rule.value, Rule.createdAt, Rule.fromSuggestion, Feed.feedUrl, Feed.title
+FROM Rule LEFT JOIN Feed ON Feed.id = Rule.feedId
+ORDER BY Rule.id;
+
+exportDislikes:
+SELECT Feed.feedUrl, Entry.url, Dislike.at
+FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId JOIN Feed ON Feed.id = Entry.feedId
+ORDER BY Dislike.at, Dislike.entryId;
+
+-- Answered rule suggestions only: a waiting one is worked out afresh from the dislikes
+exportRuleSuggestions:
+SELECT Feed.feedUrl, RuleSuggestion.kind, RuleSuggestion.value, RuleSuggestion.createdAt, RuleSuggestion.state, RuleSuggestion.decidedAt
+FROM RuleSuggestion JOIN Feed ON Feed.id = RuleSuggestion.feedId
+WHERE RuleSuggestion.state != 0
+ORDER BY RuleSuggestion.id;
+
+importRuleSuggestion:
+INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
+
+ruleSuggestionExists:
+SELECT COUNT(*) FROM RuleSuggestion WHERE feedId = ? AND kind = ? AND value = ? COLLATE NOCASE AND state != 0;
+
 subscribedFeedUrls:
 SELECT id, feedUrl FROM Feed WHERE removed = 0;
 
