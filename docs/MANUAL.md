@@ -8,7 +8,7 @@ Most feed readers treat your subscriptions as an inbox: a pile of unread items w
 
 - **No unread counts.** There is no number anywhere: not on Home, not on the app's icon, not in notifications. A count turns reading into clearing a backlog. You see how recent things are instead.
 - **Blogs, not posts.** Home lists blogs, each showing its latest posts. A blog that posts ten times a day still takes one card, so frequency can't crowd out the writer who posts twice a year.
-- **Levels instead of folders.** Each blog has a level that decides how prominently it appears: pinned at the top, in the list, in a weekly digest, or kept quietly on its own page. Subscribing costs nothing, because a new blog can always go somewhere quiet.
+- **Levels instead of folders.** Each blog has a level that decides how prominently it appears: pinned at the top, in the list, in a digest that comes out weekly or monthly, or kept quietly on its own page. Subscribing costs nothing, because a new blog can always go somewhere quiet.
 - **Nothing is hidden without a reason you can see.** Rex never silently drops a post. When Rex suggests a change, you see the suggestion and decide.
 - **Rex works with your Miniflux, or without a server.** With Miniflux, your server fetches the feeds day and night and Rex shows them; read and starred status stay in step with Miniflux's own web pages. Without one, Rex fetches every blog itself.
 
@@ -31,9 +31,9 @@ The first sync copies your blogs and posts to the phone. After that Rex syncs in
 
 ## On this phone, without Miniflux
 
-"Start on this phone" first asks which level blogs you add should start on (you can change it later in Settings, and move any blog), then offers to import an OPML file or add a blog.
+"Start on this phone" first asks which level blogs you add should start on (you can change it later in Settings, and move any blog), then offers three ways to begin: import an OPML file, import a Rex settings file, or add a blog.
 
-- **Add a blog** (also in Settings): type a blog's address or its feed's address. For a site, Rex looks for the feeds its pages point to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml). It shows each feed's title and newest post; if a site has several feeds, pick one. The new blog starts on the level you chose for new blogs.
+- **Add a blog** (also in Settings): type a blog's address or its feed's address. For a site, Rex looks for the feeds its pages point to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml). It shows each feed's title and newest post; if a site has several feeds, pick one. The new blog starts on the level you chose for new blogs. If you type a bare domain, such as oneusefulthing.org, and it doesn't answer, Rex also tries its www. form.
 - **Import OPML** (also in Settings): an OPML file is the subscription list most feed readers export; in Miniflux it is under Feeds → Export. Rex adds every feed in it, including those inside folders (folders themselves aren't kept), skips blogs you already have, and says how many it added and skipped. Their posts arrive as they're fetched.
 - **Import Rex settings** (on the first screen, and in Settings → Move or back up): a settings file saved from Rex, on this device or another, with or without Miniflux. Rex subscribes to the blogs it lists and gives them their levels and choices. On the first screen, the file's own choice of where new blogs start is kept.
 - **Unsubscribe** is on each blog's page. The blog goes at once, and Undo brings it back for a few seconds; after that its posts and level are deleted from the phone.
@@ -57,7 +57,7 @@ Home lists your blogs, most recently updated first. Under each blog are its late
 - Posts on Shelf blogs dim after a week, whether you read them or not.
 - **Front** blogs are pinned above everything else, in the order you set. A Front blog's card keeps every post from the last 30 days that you haven't opened, however many there are, beside its newest posts, so nothing from those blogs slips past. The card is always newest first.
 - **Older**, at the foot of Home, collects Shelf blogs that haven't posted for 30 days, one line each. Tap it to open or close it. When such a blog posts again, it returns to the list by itself.
-- Digest and Quiet blogs don't appear on Home.
+- Digest and Quiet blogs don't appear on Home. If every blog you have is on Digest or Quiet, Home says "All is quiet here" and points you to Levels.
 
 Rex keeps its own copy of each blog's recent post titles. Miniflux deletes old posts after a while, and without that copy a quiet blog would show an empty card.
 
@@ -115,7 +115,7 @@ The reader opens where you left off. Rex saves your place every few seconds and 
 The top bar has the blog's name, which opens its page, and **Aa** for text and theme. The bar at the bottom hides as you scroll down and comes back when you scroll up or reach the end. Long-press any icon to see its name.
 
 - **Read:** a filled circle when read, empty when unread. Opening a post marks it read; tap to mark it unread again.
-- **Star:** stars the post in Miniflux too.
+- **Star:** marks the post to keep. With Miniflux it is starred there too; on this phone the star stays on the phone, and starred posts are never deleted.
 - **Next:** opens the next post in the list you came from: the next title down Home, the next older post on a blog's page, or the next post in a Digest issue.
 - **Full article:** switches between what the feed sent and the full article from the blog's site.
 - **Share:** Android's share sheet, which also opens the post in your browser.
@@ -184,13 +184,12 @@ The file never holds your API key: each device signs in with a key of its own, w
 
 **Export** asks where to save the file, named for the day, such as rex-settings-2026-12-16.json. On Android the choice includes Drive, OneDrive or Dropbox if their apps are installed. Rex has no cloud service of its own; the file is yours to move however you like, and an old one is a backup.
 
-**Import** on the other device after signing in and the first sync. Rex reads the file, tells you what it will change, and asks before changing anything:
+**Import** on the other device: in Settings → Move or back up after signing in and the first sync, or on the first screen with "Start on this phone", then "Import Rex settings". From Settings, Rex reads the file, tells you what it will change, and asks before changing anything:
 
 - Blogs are found by their feed address, so a file still applies if you rebuild your Miniflux server.
 - Each blog in the file that is subscribed here takes the file's level and choices. Blogs not in the file keep theirs; blogs in the file that aren't subscribed here are skipped.
 - Theme, text settings and posts per blog are replaced.
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
-
 - On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
 
 **Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
