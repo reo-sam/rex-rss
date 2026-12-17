@@ -135,6 +135,16 @@ class SuggestionsTest {
         assertNotNull(t.repo.toggleDislike(3).second)
     }
 
+    /** The thumbs-down sits at the end of the post, so the disliked posts were mostly read to the end. */
+    @Test
+    fun dislikedPostsReadToTheEndStillBringASuggestion() = runTest {
+        val t = setup()
+        for (id in 1L..3) t.repo.updateReadEvent(t.repo.recordOpen(id)!!, 1.0, 20_000)
+        t.clock[0] += 60_000
+        t.repo.toggleDislike(1); t.repo.toggleDislike(2)
+        assertNotNull(t.repo.toggleDislike(3).second)
+    }
+
     @Test
     fun quietWhenTheRuleWouldHideMostOfTheBlogsRecentPosts() = runTest {
         val t = setup()

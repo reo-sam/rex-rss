@@ -40,8 +40,9 @@ val STOP_WORDS: Set<String> = setOf(
 /**
  * Rules suggested from thumbs-downs. After a thumbs-down, a blog's disliked posts from the last 180 days are
  * looked at; when three or more share a title phrase, a tag or a length, one rule is offered, unless it would
- * hide a post read to the end in the last 180 days, or more than half of the blog's posts from the last 90 days,
- * or the same suggestion was offered before.
+ * hide a post read to the end in the last 180 days (other than the disliked posts themselves, which the
+ * thumbs-down at their end means were scrolled to the end), or more than half of the blog's posts from the
+ * last 90 days, or the same suggestion was offered before.
  */
 object SuggestionFinder {
     const val DAY = 86_400_000L
@@ -133,11 +134,14 @@ object SuggestionFinder {
             DislikedPost(it.id, it.title, it.wordCount, q.tagsOf(it.id).executeAsList())
         }
 
-    /** Whether [rule] passes the checks: it hides no post read to the end lately, nor most of the blog's recent posts. */
-    fun allowed(q: RexQueries, feedId: Long, rule: Rule, now: Long): Boolean {
+    /**
+     * Whether [rule] passes the checks: it hides no post read to the end lately, nor most of the blog's recent
+     * posts. The [disliked] posts don't count as read: reaching the thumbs-down means reaching the end.
+     */
+    fun allowed(q: RexQueries, feedId: Long, rule: Rule, now: Long, disliked: Set<Long> = emptySet()): Boolean {
         val hides = RuleEngine.matching(q, rule).toSet()
         val readToEnd = q.readToEnd(feedId, now - LOOK_BACK_DAYS * DAY).executeAsList()
-        if (readToEnd.any { it in hides }) return false
+        if (readToEnd.any { it in hides && it !in disliked }) return false
         val recent = q.postsSince(feedId, now - RECENT_DAYS * DAY).executeAsList()
         return recent.count { it in hides } * 2 <= recent.size
     }
@@ -154,11 +158,14 @@ object SuggestionFinder {
     }
 
     /** The first suggestion for [feedId] that passes every check, or null. Doesn't store it. */
-    fun find(q: RexQueries, feedId: Long, now: Long): SuggestedRule? =
-        candidates(disliked(q, feedId, now)).firstOrNull { c ->
+    fun find(q: RexQueries, feedId: Long, now: Long): SuggestedRule? {
+        val disliked = disliked(q, feedId, now)
+        val ids = disliked.map { it.id }.toSet()
+        return candidates(disliked).firstOrNull { c ->
             !offeredBefore(q, feedId, c.kind, c.value) &&
-                allowed(q, feedId, Rule(0, feedId, c.kind, c.value), now)
+                allowed(q, feedId, Rule(0, feedId, c.kind, c.value), now, ids)
         }
+    }
 
     /**
      * After a thumbs-down on a post of [feedId]: the suggestion waiting for that blog, or a new one if the

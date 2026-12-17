@@ -316,15 +316,23 @@ class RexApp(
     }
 
     /**
-     * Adds posts stored before the search index existed to it, a batch at a time, after the first sync
-     * once Rex is updated. Search works meanwhile, over the posts already in.
+     * Adds posts stored before the search index existed to it, a batch at a time: when Rex is opened after
+     * an update, and after each sync until it's done. Search works meanwhile, over the posts already in.
      */
     private suspend fun indexBackfill() {
-        while (SearchIndex.backfillPending(db)) {
-            if (SearchIndex.backfill(db) == 0) break
-            yield()
+        if (backfilling) return
+        backfilling = true
+        try {
+            // Small batches with a yield between, so the screen keeps drawing while an update indexes
+            while (SearchIndex.backfillPending(db)) {
+                if (SearchIndex.backfill(db, batch = 50) == 0) break
+                yield()
+            }
+        } finally {
+            backfilling = false
         }
     }
+    private var backfilling = false
 
     /**
      * The server's own search for [query], keeping the posts Rex doesn't have. Null in phone-only mode,
@@ -369,8 +377,13 @@ class RexApp(
         return result.content
     }
 
-    /** Syncs when signed in and the last sync is over 15 minutes old: called when the app is opened. */
+    /**
+     * Called when the app is opened: finishes indexing posts stored before an update, then syncs when signed
+     * in and the last sync is over 15 minutes old.
+     */
     suspend fun syncIfStale() {
+        // Right after an update, index the posts already stored, without waiting for the next sync
+        runCatching { indexBackfill() }
         if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
     }
 

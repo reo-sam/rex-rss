@@ -115,6 +115,27 @@ class SearchTest {
         assertEquals(emptyList(), repo.searchPosts("\"-", 50))
     }
 
+    /** After an update, opening Rex indexes the posts it already had, without waiting for a sync. */
+    @Test
+    fun openingRexAfterAnUpdateIndexesOlderPostsWithoutASync() = kotlinx.coroutines.runBlocking {
+        val server = FakeFeedSource()
+        server.addFeed(1, "Alice's blog")
+        for (i in 1L..120) server.addEntry(i, 1, published = 1_700_000_000_000L + i, title = "Post $i", content = "<p>word$i</p>")
+        val rex = io.github.reosam.rex.testApp(server)
+        rex.signIn("http://100.64.0.1", io.github.reosam.rex.GOOD_KEY)
+        rex.sync()
+        // As migration 5 leaves a database from 0.3: no index yet, and the backfill waiting
+        rex.db.rexQueries.clearSearch()
+        rex.db.rexQueries.putValue(SearchIndex.KEY_SEARCH_BACKFILL, "1")
+        assertTrue(rex.searchStillIndexing)
+        val syncs = server.queries.size
+        rex.syncIfStale()
+        assertEquals(syncs, server.queries.size, "the last sync is fresh, so no sync")
+        assertEquals(false, rex.searchStillIndexing)
+        assertEquals(120L, rex.db.rexQueries.indexedCount().executeAsOne())
+        assertEquals(listOf(77L), PostSearch.find(rex.db, "word77", 10).map { it.id })
+    }
+
     @Test
     fun everythingIsEveryPostNewestFirstHiddenOnesIncluded() = runTest {
         val (_, repo) = db()
