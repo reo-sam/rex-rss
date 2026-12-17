@@ -35,10 +35,11 @@ class PostRewriteTest {
         assertFalse(note.contains("↩"))
         val links = hrefs(r.body)
         assertTrue("rex-note:fn%3A1" in links && "rex-note:fn%3A2" in links)
-        // The notes stay at the foot of the post; their back-links jump up to the reference
+        // The notes stay at the foot of the post; their back-links scroll up to the reference in place,
+        // as a bare fragment the WebView handles without loading anything
         assertTrue(r.body.contains("""<li id="fn:1">"""))
-        assertTrue("rex-jump:fnref%3A1" in links)
-        assertFalse(links.any { it.startsWith("#") })
+        assertTrue("#fnref%3A1" in links)
+        assertFalse(links.any { it.startsWith("rex-jump:") })
     }
 
     @Test
@@ -75,7 +76,7 @@ class PostRewriteTest {
         assertEquals("<p>Second note,</p><p>in two parts.</p>", r.notes.getValue("footnote-2").html)
         assertEquals("2", r.notes.getValue("footnote-2").label)
         // The numbers at the foot jump back up
-        assertTrue("rex-jump:footnote-anchor-1" in hrefs(r.body))
+        assertTrue("#footnote-anchor-1" in hrefs(r.body))
     }
 
     @Test
@@ -106,7 +107,8 @@ class PostRewriteTest {
             """<h2 id="part-2">Two</h2><h2 id="part-3">Three</h2>""" +
             """<a href="https://other.example/#part-2">elsewhere</a> <a href="/about">about</a> <a href="#nowhere">gone</a>"""
         val links = hrefs(rewritePost(html, base).body)
-        assertEquals(listOf("rex-jump:part-2", "rex-jump:part-3", "https://other.example/#part-2", "/about", "#nowhere"), links)
+        // Same-page links, written either way, become bare fragments: the WebView scrolls, nothing loads
+        assertEquals(listOf("#part-2", "#part-3", "https://other.example/#part-2", "/about", "#nowhere"), links)
     }
 
     @Test
@@ -241,5 +243,16 @@ class PostRewriteTest {
         }
         assertEquals("fn%3A1", encodeRexPart("fn:1"))
         assertEquals("100%", decodeRexPart("100%"))
+    }
+
+    @Test
+    fun aLinkInANoteToAPlaceInThePostIsLeftForRexToHandle() {
+        val html = """<h2 id="method">Method</h2><p>A<sup><a href="#fn:1">1</a></sup></p>""" +
+            """<ol><li id="fn:1">As in <a href="#method">the method</a>.</li></ol>"""
+        val r = rewritePost(html, base)
+        // The sheet is a page of its own, so the note's copy can't scroll the post by itself
+        assertTrue("rex-jump:method" in hrefs(r.notes.getValue("fn:1").html))
+        // At the foot of the post, the same link scrolls in place
+        assertTrue("#method" in hrefs(r.body))
     }
 }

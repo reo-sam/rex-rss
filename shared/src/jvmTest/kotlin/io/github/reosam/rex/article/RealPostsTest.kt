@@ -81,7 +81,8 @@ class RealPostsTest {
         if (notes.isNotEmpty()) count("posts with footnote sheets", 1)
         count("footnote references rewritten", notes.size)
         count("notes found", out.notes.size)
-        count("links within a post rewritten to jumps", after.select("a[href^=$JUMP_SCHEME]").size)
+        count("links within a post that scroll in place", after.select("a[href^=#]").size)
+        if (after.select("a[href^=$JUMP_SCHEME]").isNotEmpty()) problems += "post ${p.id}: a rex-jump link in the post itself"
 
         // A reference whose note isn't in the post at all (some feeds leave the notes out of their copy)
         // stays an ordinary link, as the task says; every other one must open a sheet.

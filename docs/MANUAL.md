@@ -96,7 +96,7 @@ Tapping the post's title at the top of the text also opens it in your browser. L
 
 ### Footnotes and links within a post
 
-Tapping a footnote number opens the note in a sheet over the post, in the same theme and font. Swipe it down, press Back or tap above it to close it; the post stays where it was. Links in a note work as they do in the post. The notes are still at the foot of the post too, for reading straight through. A few feeds leave the notes out of their copy of a post; there the number does nothing, and the full article button may bring the notes in.
+Tapping a footnote number opens the note in a sheet over the post, in the same theme and font. Swipe it down, press Back or tap above it to close it; the post stays where it was. Links in a note work as they do in the post. The notes are still at the foot of the post too, for reading straight through, and the arrow beside each one takes you back up to its number, with the Back chip. A few feeds leave the notes out of their copy of a post; there the number does nothing, and the full article button may bring the notes in.
 
 Other links to a place in the same post, such as a list of contents, take you there and show a **Back** chip at the top for a few seconds. Tapping it returns you to where you were.
 

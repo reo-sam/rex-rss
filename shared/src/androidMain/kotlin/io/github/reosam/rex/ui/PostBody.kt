@@ -58,6 +58,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val fonts = remember(context) { fontLoader(context) }
     val baseUrl = state.post.url.ifBlank { "about:blank" }
     val jumps = remember(state) { InPageJumps(baseUrl) }
+    var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
 
     val webView = remember(state) {
         WebView(context).apply {
@@ -80,11 +81,27 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
-                    // A same-page anchor that the rewriting left alone (its target is missing) stays put
-                    if (url.substringBefore('#') == baseUrl.substringBefore('#') && url.contains('#')) return false
-                    // Footnotes open a sheet, links within the post jump there; everything else opens the browser
-                    routeReaderLink(url, state) { id -> jumps.jump(view, id); restorer.cancel() }
+                    // A link to a place in the post: the WebView scrolls there itself, loading nothing.
+                    // The place it leaves is kept for the Back chip.
+                    if (url.substringBefore('#') == baseUrl.substringBefore('#') && url.contains('#')) {
+                        jumps.noted(view.scrollY)
+                        restorer.cancel()
+                        return false
+                    }
+                    // Footnotes open a sheet, images the viewer; everything else opens the browser
+                    routeReaderLink(url, state) { id -> restorer.cancel(); jumps.showAt(view, id, loadedHtml) }
                     return true
+                }
+
+                // Some WebViews scroll to a same-page link without asking shouldOverrideUrlLoading; the history
+                // entry it adds still shows the jump, and the place before it is where the finger came down
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    val y = jumps.touchY ?: return
+                    if (url != null && url.contains('#') && url.substringBefore('#') == baseUrl.substringBefore('#')) {
+                        jumps.touchY = null
+                        jumps.noted(y)
+                        restorer.cancel()
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -101,8 +118,11 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 state.onScroll(scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))
             }
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) restorer.cancel()
+            setOnTouchListener { v, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    restorer.cancel()
+                    jumps.touchY = v.scrollY
+                }
                 false
             }
         }
@@ -110,7 +130,6 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
     // The page is loaded here, and loaded again when the text options or light/dark mode change: the
     // reader stays at the same place in the post while the new text lays out.
-    var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
     SideEffect {
         if (loadedHtml == html) return@SideEffect
         if (loadedHtml != null) {
@@ -144,7 +163,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         val id = state.pendingJump ?: return@LaunchedEffect
         state.pendingJump = null
         restorer.cancel()
-        jumps.jump(webView, id)
+        jumps.showAt(webView, id, loadedHtml)
     }
     // The Back chip stays a few seconds after each jump
     LaunchedEffect(jumps.count) {
@@ -177,21 +196,32 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 private const val BACK_CHIP_MS = 6_000L
 
 /**
- * Jumps within the post. The page was loaded with the post's own address as its base, so loading that
- * address with a fragment is a same-document navigation: the page scrolls, nothing is fetched. The place
- * before the jump is kept for the Back chip.
+ * Jumps within the post, and the place to go Back to. A tapped link to a place in the post is a bare
+ * fragment the WebView scrolls to itself; this only notes where the reader was. Never `loadUrl` with the
+ * post's address: some WebViews fetch the blog's real page for that instead of scrolling.
  */
 private class InPageJumps(baseUrl: String) {
     private val page = baseUrl.substringBefore('#')
     var backTo by mutableStateOf<Int?>(null)
     var count by mutableStateOf(0)
         private set
+    /** Where the page was when the finger last came down, for a jump the WebView makes on its own. */
+    var touchY: Int? = null
 
-    fun jump(view: WebView, id: String) {
-        // Back goes to where the reader was before the first of a run of jumps
-        if (backTo == null) backTo = view.scrollY
+    /** A jump is happening from [y]; Back goes to where the reader was before the first of a run of jumps. */
+    fun noted(y: Int) {
+        if (backTo == null) backTo = y
         count++
-        view.loadUrl(page + "#" + encodeRexPart(id))
+    }
+
+    /**
+     * Shows the post at [id] when the jump starts outside the page (a link in a note sheet): the same page
+     * is laid out again with the place in its base address, which the WebView scrolls to. Nothing is fetched.
+     */
+    fun showAt(view: WebView, id: String, html: String?) {
+        html ?: return
+        noted(view.scrollY)
+        view.loadDataWithBaseURL(page + "#" + encodeRexPart(id), html, "text/html", "utf-8", null)
     }
 
     fun goBack(view: WebView) {

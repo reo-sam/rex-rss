@@ -22,7 +22,7 @@ internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPos
     doc.outputSettings().prettyPrint(false)
     val page = SamePage(baseUrl)
     val notes = Footnotes(doc, page).find()
-    rewriteLinks(doc.body(), doc, page, notes.keys)
+    rewriteLinks(doc.body(), doc, page, notes.keys, inNote = false)
     imagesToViewer(doc.body())
     embedsToCards(doc.body())
     tablesToScrollBoxes(doc.body())
@@ -50,15 +50,16 @@ private fun Document.target(id: String): Element? =
     getElementById(id) ?: getElementsByAttributeValue("name", id).firstOrNull()
 
 /**
- * Points footnote references at `rex-note:` and every other link to a place in the post at `rex-jump:`,
- * in the post itself and in the copies of the notes.
+ * Points footnote references at `rex-note:`. Other links to a place in the post become a bare `#id` in the
+ * post itself, so the WebView scrolls there on its own without loading anything; in the copies of the notes,
+ * which the sheet shows as a page of their own, they become `rex-jump:` for Rex to handle.
  */
-private fun rewriteLinks(root: Element, doc: Document, page: SamePage, noteIds: Set<String>) {
+private fun rewriteLinks(root: Element, doc: Document, page: SamePage, noteIds: Set<String>, inNote: Boolean) {
     for (a in root.select("a[href]")) {
         val id = page.fragment(a.attr("href")) ?: continue
         when {
             id in noteIds -> a.attr("href", NOTE_SCHEME + encodeRexPart(id))
-            doc.target(id) != null -> a.attr("href", JUMP_SCHEME + encodeRexPart(id))
+            doc.target(id) != null -> a.attr("href", if (inNote) JUMP_SCHEME + encodeRexPart(id) else "#" + encodeRexPart(id))
             else -> continue // nothing to go to: left as it came
         }
         a.removeAttr("target")
@@ -92,7 +93,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
         // Links inside the notes go where they go in the post: another note, or a place in the post
         return boxes.mapValues { (_, v) ->
             val (label, box) = v
-            rewriteLinks(box, doc, page, boxes.keys)
+            rewriteLinks(box, doc, page, boxes.keys, inNote = true)
             imagesToViewer(box)
             tablesToScrollBoxes(box)
             PostNote(label, box.html().trim())

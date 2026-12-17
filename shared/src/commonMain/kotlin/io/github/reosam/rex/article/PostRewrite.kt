@@ -8,7 +8,7 @@ data class PostNote(val label: String, val html: String)
 
 /**
  * A post body made ready for the reader, whose WebView runs no script: footnote references point at
- * `rex-note:` addresses, links within the post at `rex-jump:`. [notes] holds each footnote by its id.
+ * `rex-note:` addresses; links within the post become bare `#id` (in a note's copy, `rex-jump:`). [notes] holds each footnote by its id.
  */
 data class RewrittenPost(val body: String, val notes: Map<String, PostNote> = emptyMap())
 
