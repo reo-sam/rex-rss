@@ -289,7 +289,14 @@ fun ReaderScreen(
             )
         }
         viewImage?.let { url ->
-            ImageViewer(url = url, baseUrl = post.url.ifBlank { "about:blank" }, background = palette.reader.background, onDismiss = { viewImage = null })
+            ImageViewer(
+                url = url,
+                baseUrl = post.url.ifBlank { "about:blank" },
+                background = palette.reader.background,
+                onDismiss = { viewImage = null },
+                onOpenInBrowser = { viewImage = null; platform.openUrl(it) },
+                showReport = platform.isDebugBuild,
+            )
         }
         if (showTextOptions) {
             val theme by rex.theme.collectAsState()

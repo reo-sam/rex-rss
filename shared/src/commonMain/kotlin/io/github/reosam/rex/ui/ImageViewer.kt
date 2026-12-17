@@ -28,7 +28,15 @@ internal fun imageViewerHtml(url: String, background: String = "#000"): String {
 
 /**
  * An image full screen on the reader's background ([background], a CSS colour), with pinch-to-zoom and
- * panning. Back or a tap on the image closes it.
+ * panning. Back or a tap on the image closes it. If the image can't be loaded it says so and offers
+ * [onOpenInBrowser]. With [showReport] (debug builds) it lists what happened while loading, at the top.
  */
 @Composable
-expect fun ImageViewer(url: String, baseUrl: String, background: String, onDismiss: () -> Unit)
+expect fun ImageViewer(
+    url: String,
+    baseUrl: String,
+    background: String,
+    onDismiss: () -> Unit,
+    onOpenInBrowser: (String) -> Unit = {},
+    showReport: Boolean = false,
+)
