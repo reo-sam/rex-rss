@@ -1,5 +1,6 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.article.srcsetCandidates
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.safety.Cleaner
@@ -100,9 +101,16 @@ private fun absolute(url: String, base: String): String {
     return resolve(u, base)
 }
 
+/**
+ * A srcset with each address made absolute, parsed as the HTML standard says. Not split at every comma:
+ * image addresses can hold commas (Substack's do), and a split there broke every image in such posts.
+ */
 private fun srcset(value: String, base: String): String =
-    value.split(',').mapNotNull { part ->
-        val bits = part.trim().split(Regex("\\s+"), limit = 2)
-        val url = absolute(bits[0], base).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        if (bits.size > 1) "$url ${bits[1]}" else url
+    srcsetCandidates(value).mapNotNull { c ->
+        val url = absolute(c.url, base).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        when {
+            c.width != null -> "$url ${c.width}w"
+            c.density != null -> "$url ${c.density.toString().removeSuffix(".0")}x"
+            else -> url
+        }
     }.joinToString(", ")
