@@ -212,7 +212,10 @@ class RexRepository(
 
     /** Keeps a fetched full article, shown from now on. */
     fun saveFullArticle(entryId: Long, content: String) {
-        q.saveFullContent(entryId, content, now(), 1)
+        db.transaction {
+            q.saveFullContent(entryId, content, now(), 1)
+            SearchIndex.reindex(q, entryId)
+        }
     }
 
     /** Which version the post was last read in, so it reopens in the same one. */
@@ -496,6 +499,7 @@ class RexRepository(
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
             q.clearLocalFeeds(); q.clearLocalEntries()
+            q.clearTags(); q.clearSearch(); q.clearHidden(); q.clearDislikes(); q.clearRules(); q.clearRuleSuggestions()
         }
     }
 

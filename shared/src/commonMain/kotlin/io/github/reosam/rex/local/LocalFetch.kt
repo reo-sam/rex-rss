@@ -171,6 +171,10 @@ class LocalFetch(
                 q.deleteFullContents(chunk)
                 q.deleteOutboxRows(chunk)
                 q.deleteStarOutboxRows(chunk)
+                q.deleteTagsIn(chunk)
+                q.unindexEntries(chunk)
+                q.deleteHiddenIn(chunk)
+                q.deleteDislikesIn(chunk)
                 q.markLocalEntriesPruned(chunk)
             }
         }

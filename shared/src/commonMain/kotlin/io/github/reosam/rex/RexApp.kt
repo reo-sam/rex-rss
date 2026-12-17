@@ -1,5 +1,6 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.SearchIndex
 import io.github.reosam.rex.data.SettingsTransfer
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
@@ -35,6 +36,7 @@ import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
@@ -280,10 +283,12 @@ class RexApp(
                 ids.chunked(500).forEach { chunk ->
                     q.deleteEntries(chunk); q.deleteContents(chunk); q.deletePositions(chunk)
                     q.deleteFullContents(chunk); q.deleteOutboxRows(chunk); q.deleteStarOutboxRows(chunk)
+                    q.deleteTagsIn(chunk); q.unindexEntries(chunk); q.deleteHiddenIn(chunk); q.deleteDislikesIn(chunk)
                 }
                 q.deleteLocalEntriesOf(feedId); q.deleteLocalFeed(feedId); q.deleteFeed(feedId)
                 q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
                 q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
+                q.deleteRulesOf(feedId); q.deleteRuleSuggestionsOf(feedId)
             }
         }
     }
@@ -295,11 +300,27 @@ class RexApp(
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.value = _status.value.copy(running = true)
-        return try {
+        val report = try {
             engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _status.value = SyncStatus(running = false, lastError = e.message)
+            indexBackfill()
             throw e
+        }
+        indexBackfill()
+        return report
+    }
+
+    /**
+     * Adds posts stored before the search index existed to it, a batch at a time, after the first sync
+     * once Rex is updated. Search works meanwhile, over the posts already in.
+     */
+    private suspend fun indexBackfill() {
+        while (SearchIndex.backfillPending(db)) {
+            if (SearchIndex.backfill(db) == 0) break
+            yield()
         }
     }
 

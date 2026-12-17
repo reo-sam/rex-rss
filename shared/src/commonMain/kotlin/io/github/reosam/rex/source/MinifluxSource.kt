@@ -202,6 +202,7 @@ private data class EntryJson(
     @SerialName("changed_at") val changedAt: String = "",
     val content: String = "",
     val starred: Boolean = false,
+    val tags: List<String>? = null,
 ) {
     fun toRemote() = RemoteEntry(
         id = id,
@@ -214,6 +215,7 @@ private data class EntryJson(
         content = content,
         read = status == "read",
         starred = starred,
+        tags = tags.orEmpty(),
     )
 }
 

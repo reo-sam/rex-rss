@@ -1,5 +1,6 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.data.cleanTags
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -86,7 +87,8 @@ private fun rssItem(item: Element, base: String, feedAuthor: String): ParsedEntr
         ?: feedAuthor
     val rawTitle = item.child("title")?.wholeText().orEmpty()
     val dateText = item.child("pubDate")?.wholeText() ?: item.child("date")?.wholeText()
-    return entry(guid, link, plainTitle(rawTitle), author, published, rawContent, link.ifEmpty { base }, dateText)
+    val tags = item.children().filter { it.local() == "category" || it.local() == "subject" }.map { it.wholeText() }
+    return entry(guid, link, plainTitle(rawTitle), author, published, rawContent, link.ifEmpty { base }, dateText, tags)
 }
 
 /** "jo@example.com (Jo Bloggs)" is Jo Bloggs; a bare address stays as it is. */
@@ -116,7 +118,8 @@ private fun parseAtom(root: Element, url: String): ParsedFeed {
             ?: ""
         val author = atomAuthor(e) ?: e.child("source")?.let(::atomAuthor) ?: feedAuthor
         val dateText = e.child("published")?.wholeText() ?: e.child("updated")?.wholeText()
-        entry(id, link, atomText(e.child("title")), author, published, content, link.ifEmpty { entryBase }, dateText)
+        val tags = e.children().filter { it.local() == "category" }.map { it.attr("term").ifBlank { it.attr("label") } }
+        entry(id, link, atomText(e.child("title")), author, published, content, link.ifEmpty { entryBase }, dateText, tags)
     }
     return ParsedFeed(FeedFormat.Atom, feedTitle, site, uniqueKeys(entries))
 }
@@ -181,8 +184,9 @@ private fun parseJsonFeed(text: String, url: String): ParsedFeed {
             ?: item.str("summary")?.let(::textToHtml)
             ?: ""
         val author = jsonAuthor(item) ?: feedAuthor
+        val tags = (item["tags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         entry(id, link, plainTitle(item.str("title").orEmpty()), author, published, content, link.ifEmpty { base },
-            item.str("date_published"))
+            item.str("date_published"), tags)
     }
     return ParsedFeed(FeedFormat.JsonFeed, collapse(root.str("title").orEmpty()),
         resolve(root.str("home_page_url").orEmpty(), base), uniqueKeys(entries))
@@ -207,7 +211,7 @@ private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
  */
 private fun entry(
     guid: String, link: String, title: String, author: String, published: Long?,
-    rawContent: String, contentBase: String, dateText: String?,
+    rawContent: String, contentBase: String, dateText: String?, tags: List<String> = emptyList(),
 ): ParsedEntry {
     val key = when {
         guid.isNotEmpty() -> "guid:$guid"
@@ -218,7 +222,7 @@ private fun entry(
     val shownTitle = title.ifEmpty {
         collapse(Jsoup.parse(content).text()).let { if (it.length > 100) it.take(100).trimEnd() + "…" else it }
     }.ifEmpty { link }
-    return ParsedEntry(key, shownTitle, link, collapse(author), published, content)
+    return ParsedEntry(key, shownTitle, link, collapse(author), published, content, cleanTags(tags))
 }
 
 /** A feed that lists the same post twice keeps the first. */

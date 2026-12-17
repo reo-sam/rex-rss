@@ -25,9 +25,12 @@ class FakeFeedSource : FeedSource {
         feeds += RemoteFeed(id, title, "https://blog$id.example", feedUrl, 1)
     }
 
-    fun addEntry(id: Long, feedId: Long, published: Long, read: Boolean = false, starred: Boolean = false) {
-        entries[id] = RemoteEntry(id, feedId, "Post $id", "https://blog$feedId.example/$id", "", published,
-            clockSeconds * 1000, "<p>Words in post $id</p>", read, starred)
+    fun addEntry(
+        id: Long, feedId: Long, published: Long, read: Boolean = false, starred: Boolean = false,
+        tags: List<String> = emptyList(), title: String = "Post $id",
+    ) {
+        entries[id] = RemoteEntry(id, feedId, title, "https://blog$feedId.example/$id", "", published,
+            clockSeconds * 1000, "<p>Words in post $id</p>", read, starred, tags)
     }
 
     private fun check() { if (offline) throw SourceException.Unreachable(null) }

@@ -31,6 +31,8 @@ data class ParsedEntry(
     val published: Long?,
     /** Cleaned HTML: the full content where the feed has it, else the summary. */
     val content: String,
+    /** The post's categories or tags as the feed gives them. */
+    val tags: List<String> = emptyList(),
 )
 
 /** The address answered, but with something that isn't RSS, Atom or a JSON Feed. */

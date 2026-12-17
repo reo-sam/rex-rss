@@ -64,6 +64,11 @@ data class RemoteEntry(
     val content: String,
     val read: Boolean,
     val starred: Boolean,
+    /**
+     * The post's tags as the server reports them (Miniflux takes them from the feed's categories).
+     * Null when the source keeps its own tags apart, as phone-only mode does, so a sync leaves them be.
+     */
+    val tags: List<String>? = null,
 )
 
 /**

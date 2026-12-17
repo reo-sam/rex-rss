@@ -59,7 +59,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(5L, RexDatabase.Schema.version)
+        assertEquals(6L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -79,5 +79,57 @@ class MigrationTest {
         assertEquals(0, db.rexQueries.localFeeds().executeAsList().size)
         val id = io.github.reosam.rex.local.LocalStore(db).subscribe("https://b.example/feed", "b.example")
         assertEquals("https://b.example/feed", db.rexQueries.localFeedById(id).executeAsOne().feedUrl)
+    }
+
+    /** The owner's phone has M4's database (schema 5); M5 must add tags, rules and search without losing anything. */
+    @Test
+    fun anM4DatabaseGetsTheNewTablesAndItsPostsBecomeSearchable() {
+        val file = Files.createTempFile("rex-v5", ".db").toFile().also { it.delete(); it.deleteOnExit() }
+        val v5 = javaClass.getResource("/schema-v5.sql")!!.readText()
+        DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { st ->
+                v5.lines().joinToString("\n") { it.substringBefore("--") }
+                    .split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { st.execute(it) }
+                st.execute("INSERT INTO Feed(id, title, siteUrl, feedUrl) VALUES (1, 'Blog', '', 'https://b.example/feed')")
+                st.execute("INSERT INTO Entry(id, feedId, title, url, published, changedAt) VALUES (5, 1, 'Dynamos at dusk', '', 1, 1)")
+                st.execute("INSERT INTO EntryContent(entryId, content) VALUES (5, '<p>A note on <b>café</b> wiring &amp; quokkas.</p>')")
+                st.execute("INSERT INTO Entry(id, feedId, title, url, published, changedAt) VALUES (6, 1, 'Second', '', 2, 2)")
+                st.execute("INSERT INTO EntryContent(entryId, content) VALUES (6, '<p>Short.</p>')")
+                st.execute("INSERT INTO FullContent(entryId, content, fetchedAt) VALUES (6, '<p>Only the full article mentions zebus.</p>', 1)")
+                st.execute("INSERT INTO LocalFeed(id, feedUrl, title, addedAt, etag, lastModified) VALUES (1, 'https://b.example/feed', 'Blog', 1, 'W/\"x\"', 'Mon')")
+                st.execute("PRAGMA user_version = 5")
+            }
+        }
+
+        val db = jvmDatabase(file.path)
+        val q = db.rexQueries
+        assertEquals(6L, RexDatabase.Schema.version)
+        assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
+        })
+        // Old posts get their tags from the next sync (Miniflux) or the next whole fetch (phone-only)
+        assertEquals("1", q.getValue(SearchIndex.KEY_TAGS_BACKFILL).executeAsOneOrNull())
+        val local = q.localFeedById(1).executeAsOne()
+        assertEquals(null, local.etag)
+        assertEquals(null, local.lastModified)
+        // and are added to the search index in the background
+        assertEquals(true, SearchIndex.backfillPending(db))
+        assertEquals(0L, q.indexedCount().executeAsOne())
+        assertEquals(2, SearchIndex.backfill(db))
+        assertEquals(0, SearchIndex.backfill(db))
+        assertEquals(false, SearchIndex.backfillPending(db))
+        fun search(words: String) = DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.prepareStatement("SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH ? ORDER BY rowid").use { st ->
+                st.setString(1, words)
+                st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getLong(1)) } }
+            }
+        }
+        assertEquals(listOf(5L), search("dynamos"))
+        assertEquals(listOf(5L), search("quokkas"))
+        assertEquals(listOf(5L), search("cafe"), "accents are ignored")
+        assertEquals(listOf(6L), search("zebus"), "the full article's text is searched too")
+        // The new tables work
+        q.setTags(5, listOf(" Physics ", "physics", "", "Long   read"))
+        assertEquals(listOf("Long read", "Physics"), q.tagsOf(5).executeAsList())
     }
 }

@@ -163,6 +163,58 @@ CREATE TABLE LocalEntry (
 
 CREATE UNIQUE INDEX LocalEntry_feed_key ON LocalEntry(feedId, key);
 
+-- Filters and search (M5). Tags each post carries, from Miniflux or from the feed itself, as written
+-- (trimmed), one row per tag; compared case-insensitively.
+CREATE TABLE EntryTag (
+    entryId INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    PRIMARY KEY (entryId, tag)
+);
+
+-- Rules that hide posts in Rex (never on the server). `feedId` null: every blog. kind: 0 title contains a
+-- phrase, 1 under N words, 2 over N words, 3 tagged. `value` is the phrase, the number or the tag.
+CREATE TABLE Rule (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    fromSuggestion INTEGER NOT NULL DEFAULT 0
+);
+
+-- Which rule hides which post, kept up to date as posts arrive and rules change, so lists leave hidden
+-- posts out with one lookup instead of running the rules.
+CREATE TABLE EntryHidden (
+    entryId INTEGER NOT NULL,
+    ruleId INTEGER NOT NULL,
+    PRIMARY KEY (entryId, ruleId)
+);
+
+CREATE INDEX EntryHidden_rule ON EntryHidden(ruleId);
+
+-- Thumbs-down in the reader: "Not for me". Hides nothing by itself.
+CREATE TABLE Dislike (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL
+);
+
+-- Rules suggested from dislikes. kind and value as in Rule. state: 0 waiting, 1 accepted, 2 declined.
+CREATE TABLE RuleSuggestion (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    decidedAt INTEGER
+);
+
+CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
+
+-- Search: each post's title and plain text (with its full article's text when there is one), rowid = the
+-- post's id. FTS4, because Android 10's SQLite has no FTS5.
+CREATE VIRTUAL TABLE EntrySearch USING fts4(title, body, tokenize=unicode61 "remove_diacritics=1");
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -423,6 +475,9 @@ SELECT value FROM KeyValue WHERE key = ?;
 putValue:
 INSERT OR REPLACE INTO KeyValue(key, value) VALUES (?, ?);
 
+deleteValue:
+DELETE FROM KeyValue WHERE key = ?;
+
 -- Settings file (export and import). Blogs are matched by feed address, posts by their link within a blog,
 -- so a file still applies after the Miniflux server is rebuilt and its numbers change.
 
@@ -584,6 +639,83 @@ deleteSuggestionsOf:
 DELETE FROM LevelSuggestion WHERE feedId = ?;
 deleteFeedSettingOf:
 DELETE FROM FeedSetting WHERE feedId = ?;
+
+-- Tags (M5)
+
+deleteTagsOf:
+DELETE FROM EntryTag WHERE entryId = ?;
+
+insertTag:
+INSERT OR IGNORE INTO EntryTag(entryId, tag) VALUES (?, ?);
+
+tagsOf:
+SELECT tag FROM EntryTag WHERE entryId = ? ORDER BY tag COLLATE NOCASE;
+
+-- Every tag on a blog's posts, for the rule editor
+tagsOfFeed:
+SELECT tag, COUNT(*) AS posts FROM EntryTag JOIN Entry ON Entry.id = EntryTag.entryId
+WHERE Entry.feedId = ?
+GROUP BY tag COLLATE NOCASE
+ORDER BY posts DESC, tag COLLATE NOCASE;
+
+deleteTagsIn:
+DELETE FROM EntryTag WHERE entryId IN ?;
+
+clearTags:
+DELETE FROM EntryTag;
+
+-- Search index (M5). rowid is the post's id.
+
+indexEntry:
+INSERT INTO EntrySearch(rowid, title, body) VALUES (?, ?, ?);
+
+unindexEntry:
+DELETE FROM EntrySearch WHERE rowid = ?;
+
+unindexEntries:
+DELETE FROM EntrySearch WHERE rowid IN ?;
+
+clearSearch:
+DELETE FROM EntrySearch;
+
+isIndexed:
+SELECT COUNT(*) FROM EntrySearch WHERE rowid = ?;
+
+indexedCount:
+SELECT COUNT(*) FROM EntrySearch;
+
+-- Posts not yet in the index, a batch at a time, newest first so recent posts are searchable soonest
+unindexedEntries:
+SELECT Entry.id, Entry.title, COALESCE(EntryContent.content, '') AS content, FullContent.content AS fullContent
+FROM Entry
+LEFT JOIN EntryContent ON EntryContent.entryId = Entry.id
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.id NOT IN (SELECT rowid FROM EntrySearch)
+ORDER BY Entry.published DESC
+LIMIT :limit;
+
+-- Dislikes, rules and their effects: cleared with their posts
+
+deleteHiddenIn:
+DELETE FROM EntryHidden WHERE entryId IN ?;
+
+deleteDislikesIn:
+DELETE FROM Dislike WHERE entryId IN ?;
+
+deleteRulesOf:
+DELETE FROM Rule WHERE feedId = ?;
+
+deleteRuleSuggestionsOf:
+DELETE FROM RuleSuggestion WHERE feedId = ?;
+
+clearHidden:
+DELETE FROM EntryHidden;
+clearDislikes:
+DELETE FROM Dislike;
+clearRules:
+DELETE FROM Rule;
+clearRuleSuggestions:
+DELETE FROM RuleSuggestion;
 
 -- Export OPML: every subscribed blog, either mode
 subscriptions:

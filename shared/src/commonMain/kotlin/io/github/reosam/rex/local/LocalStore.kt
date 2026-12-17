@@ -1,5 +1,7 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.data.SearchIndex
+import io.github.reosam.rex.data.setTags
 import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
 import kotlin.time.Clock
@@ -59,14 +61,23 @@ class LocalStore(
                         q.upsertEntry(id, feedId, e.title, e.url, e.author, e.published ?: n, n,
                             wordCount(e.content).toLong(), 0, 0)
                         q.upsertContent(id, e.content)
+                        q.setTags(id, e.tags)
+                        SearchIndex.index(q, id, e.title, e.content)
                         added++
                     }
-                    known.pruned != 0L || known.hash == hash -> unchanged++
+                    known.pruned != 0L -> unchanged++
+                    known.hash == hash -> {
+                        // Tags aren't part of the hash: posts stored before Rex kept tags get theirs here
+                        q.setTags(known.entryId, e.tags)
+                        unchanged++
+                    }
                     else -> {
                         val published = e.published ?: q.entryById(known.entryId).executeAsOneOrNull()?.published ?: known.firstSeen
                         q.updateEntryText(e.title, e.url, e.author, published, n, wordCount(e.content).toLong(), known.entryId)
                         q.upsertContent(known.entryId, e.content)
                         q.setLocalEntryHash(hash, known.entryId)
+                        q.setTags(known.entryId, e.tags)
+                        SearchIndex.reindex(q, known.entryId)
                         updated++
                     }
                 }

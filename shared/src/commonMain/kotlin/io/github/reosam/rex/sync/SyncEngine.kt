@@ -6,6 +6,9 @@ import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_FULL_SYNC
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_END
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_ERROR
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_LAST_SYNC_START
+import io.github.reosam.rex.data.SearchIndex
+import io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL
+import io.github.reosam.rex.data.setTags
 import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.source.EntryQuery
@@ -100,7 +103,10 @@ class SyncEngine(
         val lastFull = q.getValue(KEY_LAST_FULL_SYNC).executeAsOneOrNull()?.toLongOrNull()
         val lastStart = q.getValue(KEY_LAST_SYNC_START).executeAsOneOrNull()?.toLongOrNull()
         val empty = q.entryCount().executeAsOne() == 0L
-        val full = forceFull || empty || lastFull == null || lastStart == null || start - lastFull > FULL_SYNC_EVERY_MS
+        // Posts stored before Rex kept tags get theirs from one walk through every post
+        val tagsBackfill = q.getValue(KEY_TAGS_BACKFILL).executeAsOneOrNull() != null
+        val full = forceFull || empty || tagsBackfill || lastFull == null || lastStart == null ||
+            start - lastFull > FULL_SYNC_EVERY_MS
 
         var fetched = 0
         var gone = 0
@@ -109,7 +115,7 @@ class SyncEngine(
             var after = 0L
             while (true) {
                 val page = source.entries(EntryQuery(afterEntryId = after))
-                store(page.entries)
+                store(page.entries, tagsBackfill)
                 page.entries.forEach { seen += it.id }
                 fetched += page.entries.size
                 if (page.entries.size < EntryQuery.MAX_PAGE) break
@@ -121,6 +127,7 @@ class SyncEngine(
                 }
             }
             q.putValue(KEY_LAST_FULL_SYNC, start.toString())
+            if (tagsBackfill) q.deleteValue(KEY_TAGS_BACKFILL)
         } else {
             // New posts
             var after = q.maxEntryId().executeAsOne().maxId ?: 0L
@@ -197,13 +204,21 @@ class SyncEngine(
         return sent
     }
 
-    private fun store(entries: List<RemoteEntry>) {
+    /**
+     * Writes posts, their tags (when the source reports them) and their search index entries.
+     * [allTags]: rewrite the tags even of posts that haven't changed, to fill in tags for posts stored
+     * before Rex kept them.
+     */
+    private fun store(entries: List<RemoteEntry>, allTags: Boolean = false) {
         if (entries.isEmpty()) return
         db.transaction {
             for (e in entries) {
                 // Already here as it is (changed_after's margin, or phone-only mode reading its own posts back)
                 val have = q.entryChangedAt(e.id).executeAsOneOrNull()
-                if (have != null && have.changedAt == e.changedAt && have.serverGone == 0L) continue
+                if (have != null && have.changedAt == e.changedAt && have.serverGone == 0L) {
+                    if (allTags && e.tags != null) q.setTags(e.id, e.tags)
+                    continue
+                }
                 val queued = q.outboxFor(e.id).executeAsOneOrNull()
                 val read = queued?.read ?: if (e.read) 1L else 0L
                 val starred = q.starOutboxFor(e.id).executeAsOneOrNull()?.starred ?: if (e.starred) 1L else 0L
@@ -212,6 +227,8 @@ class SyncEngine(
                     wordCount(e.content).toLong(), read, starred,
                 )
                 q.upsertContent(e.id, e.content)
+                if (e.tags != null) q.setTags(e.id, e.tags)
+                SearchIndex.index(q, e.id, e.title, e.content, q.fullContentFor(e.id).executeAsOneOrNull()?.content)
             }
         }
     }
