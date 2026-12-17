@@ -82,8 +82,8 @@ class RexRepository(
     /**
      * Home, top to bottom: Front blogs in their dragged order, then Shelf blogs by when they last published,
      * then Shelf blogs with no post for 30 days (the Older section). Digest and Quiet blogs are not on Home.
-     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's unread posts of the last 30 days
-     * come first, however many.
+     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's card also keeps every unread post
+     * of the last 30 days, however many, and lists them all newest first.
      */
     fun home(postsPerBlog: Int): List<HomeBlog> {
         val limit = postsPerBlog.toLong()
@@ -107,7 +107,9 @@ class RexRepository(
                 val rest = latest(f.id, limit + pinned.size, dimOld = false)
                     .filter { it.id !in pinnedIds }
                     .take((postsPerBlog - pinned.size).coerceAtLeast(0))
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, pinned + rest, HomeSection.Front)
+                // Which posts: every unopened one of the last 30 days, then the newest. In what order: newest
+                // first, always; unopened ones first put old posts above new ones and read as a sorting error.
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
             } + recent.map { f ->
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastPublished, latest(f.id, limit, dimOld = true), HomeSection.Recent)
             } + older.map { f ->
