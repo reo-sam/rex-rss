@@ -444,6 +444,13 @@ class RexRepository(
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
         set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
 
+    /** Why Home is empty: no blogs yet, every blog on Digest or Quiet, or blogs on Home with no posts yet. */
+    fun emptyHomeReason(): EmptyHome {
+        val feeds = q.allFeeds().executeAsList().filter { it.removed == 0L }
+        if (feeds.isEmpty()) return EmptyHome.NoBlogs
+        return if (feeds.all { level(it.id) == Level.Digest || level(it.id) == Level.Quiet }) EmptyHome.AllAway else EmptyHome.NoPostsYet
+    }
+
     /** The level a newly subscribed blog starts on; Shelf unless changed. Not a choice made by hand. */
     var newBlogLevel: Level
         get() = value(KEY_NEW_BLOG_LEVEL)?.toLongOrNull()?.let { Level.fromCode(it) } ?: Level.Shelf
@@ -512,3 +519,6 @@ class RexRepository(
         const val DIGEST_PAST_WEEKS = 12
     }
 }
+
+/** Why Home has nothing to show. */
+enum class EmptyHome { NoBlogs, AllAway, NoPostsYet }

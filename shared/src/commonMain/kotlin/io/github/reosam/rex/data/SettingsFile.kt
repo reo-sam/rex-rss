@@ -21,7 +21,7 @@ data class SettingsFile(
     val exportedAt: Long,
     /** The Miniflux address the settings were made with; for the reader of the file, not used on import. */
     val server: String = "",
-    /** "miniflux", or "phone" for phone-only mode, whose file also lists [subscriptions]. */
+    /** "miniflux" or "phone": the mode the file was made in. Files from both list [subscriptions]. */
     val mode: String = MODE_MINIFLUX,
     /** Phone-only mode: every blog subscribed to, so another phone-only Rex can subscribe to them. */
     val subscriptions: List<Subscription> = emptyList(),
@@ -144,8 +144,9 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             exportedAt = now(),
             server = server,
             mode = if (phoneOnly) SettingsFile.MODE_PHONE else SettingsFile.MODE_MINIFLUX,
-            subscriptions = if (!phoneOnly) emptyList() else
-                q.localFeeds().executeAsList().map { SettingsFile.Subscription(it.feedUrl, it.title) },
+            // Both modes list the subscriptions, so one file can set up Rex again with or without Miniflux
+            subscriptions = if (phoneOnly) q.localFeeds().executeAsList().map { SettingsFile.Subscription(it.feedUrl, it.title) }
+                else q.allFeeds().executeAsList().filter { it.removed == 0L }.map { SettingsFile.Subscription(it.feedUrl, it.title) },
             display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
                 repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),

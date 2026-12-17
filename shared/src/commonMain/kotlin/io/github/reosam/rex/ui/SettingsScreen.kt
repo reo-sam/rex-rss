@@ -223,11 +223,12 @@ fun SettingsScreen(
                         if (phoneOnly) {
                             "Rex deletes from this device the blogs you subscribe to, their posts, your levels, each " +
                                 "blog's choices, reading positions and the posts you've opened. The settings file keeps " +
-                                "your subscriptions and levels."
+                                "your subscriptions, levels and choices, to set Rex up again here or on another device."
                         } else {
                             "Rex forgets the server and key and deletes from this device its copy of your posts, your " +
                                 "levels, each blog's choices, reading positions and the posts you've opened. Nothing " +
-                                "changes on the server. The settings file keeps your levels."
+                                "changes on the server. The settings file keeps your subscriptions, levels and choices, " +
+                                "to set Rex up again with Miniflux or on this phone alone."
                         },
                         modifier = Modifier.testTag("signOutText"),
                     )

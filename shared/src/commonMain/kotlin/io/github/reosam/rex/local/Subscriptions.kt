@@ -71,13 +71,22 @@ class DiscoveryException(message: String) : Exception(message)
 class FeedDiscovery(private val fetcher: FeedFetcher) {
     suspend fun discover(input: String): List<FoundFeed> {
         val address = normalizeAddress(input) ?: throw DiscoveryException("That isn't a web address.")
-        val first = try {
-            fetcher.fetch(address, null, null)
-        } catch (e: FeedFetchException) {
-            throw DiscoveryException("Couldn't open that address: ${e.reason}.")
+        // A bare domain someone typed (oneusefulthing.org) may answer only at www.; try that if it fails
+        val tries = listOf(address) + listOfNotNull(wwwVariant(input, address))
+        var first: FeedResponse.Fetched? = null
+        var problem: String? = null
+        var opened = address
+        for (attempt in tries) {
+            val r = try {
+                fetcher.fetch(attempt, null, null)
+            } catch (e: FeedFetchException) {
+                problem = problem ?: e.reason
+                continue
+            }
+            if (r is FeedResponse.Fetched) { first = r; opened = attempt; break }
         }
-        if (first !is FeedResponse.Fetched) throw DiscoveryException("Couldn't open that address.")
-        val subscribeAt = first.movedTo ?: address
+        if (first == null) throw DiscoveryException(problem?.let { "Couldn't open that address: $it." } ?: "Couldn't open that address.")
+        val subscribeAt = first.movedTo ?: opened
         asFeed(first, subscribeAt)?.let { return listOf(it) }
 
         val linked = feedLinksInPage(first.body, first.url).map { it.url }.distinct()
@@ -131,6 +140,19 @@ class FeedDiscovery(private val fetcher: FeedFetcher) {
             }
             val host = withScheme.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
             return if (host.isEmpty() || (!host.contains('.') && !host.startsWith("localhost") && !host.contains(':'))) null else withScheme
+        }
+
+        /**
+         * The www. form of an address typed without a scheme or www. (oneusefulthing.org gives
+         * https://www.oneusefulthing.org); null when the person typed a full address or a www. one.
+         */
+        fun wwwVariant(input: String, normalized: String): String? {
+            val typed = input.trim()
+            if ("://" in typed) return null
+            val host = normalized.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+            if (host.startsWith("www.", ignoreCase = true) || host.startsWith("localhost") || host.any { it == ':' } ||
+                host.all { it.isDigit() || it == '.' }) return null
+            return normalized.replaceFirst("://$host", "://www.$host")
         }
 
         /** "https://example.com" from any address on the site. */
