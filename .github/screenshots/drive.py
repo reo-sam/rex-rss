@@ -55,8 +55,10 @@ class Node:
 
 def nodes():
     for _ in range(3):
-        shell("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
-        xml = shell("cat /sdcard/ui.xml")
+        # Remove the old dump first: when uiautomator can't dump (the screen is still moving),
+        # it leaves the previous file, and a tap would land where things used to be
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+        xml = shell("cat /sdcard/ui.xml 2>/dev/null")
         try:
             return [Node(e) for e in ET.fromstring(xml).iter("node")]
         except ET.ParseError:
