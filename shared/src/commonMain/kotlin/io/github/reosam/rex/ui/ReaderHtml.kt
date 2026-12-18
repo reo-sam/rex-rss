@@ -101,7 +101,7 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     pre code { font-size: inherit; }
     code { font-size: .9em; }
     pre, code, kbd, samp, tt { font-family: ${TextOptions.CODE}; }
-    .rex-scroll { overflow-x: auto; max-width: 100%; margin: 1.2em 0; }
+    .rex-scroll { overflow-x: auto; max-width: 100%; margin: 1.2em 0; display: block; }
     table { border-collapse: collapse; margin: 0; }
     th, td { border: 1px solid ${c.rule}; padding: .35em .6em; vertical-align: top; text-align: left;
              min-width: 6em; overflow-wrap: break-word; }

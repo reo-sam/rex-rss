@@ -130,7 +130,7 @@ class ReaderCleanerTest {
             """<p>Half is <math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onclick="x()" style="color:red" """ +
                 """href="javascript:x()"><mfrac><mn>1</mn><mn>2</mn></mfrac></math>.</p>""",
         )
-        val math = assertNotNull(doc.selectFirst("p > math"))
+        val math = assertNotNull(doc.selectFirst("p > span.rex-scroll > math"), "a displayed formula scrolls in its own box, still in its paragraph")
         assertEquals(setOf("xmlns", "display"), math.attributes().map { it.key }.toSet())
         assertEquals("block", math.attr("display"))
         val frac = assertNotNull(math.selectFirst("mfrac"))

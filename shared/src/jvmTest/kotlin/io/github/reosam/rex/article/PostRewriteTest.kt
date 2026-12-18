@@ -260,7 +260,7 @@ class PostRewriteTest {
     fun aDisplayedFormulaScrollsInItsOwnBoxAndAnInlineOneStaysInItsLine() {
         val html = """<p>Inline <math><mi>x</mi></math> here.</p><math display="block"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></math>"""
         val doc = org.jsoup.Jsoup.parseBodyFragment(rewritePost(html, base).body)
-        assertTrue(doc.selectFirst("div.rex-scroll > math[display=block]") != null)
+        assertTrue(doc.selectFirst("span.rex-scroll > math[display=block]") != null)
         assertTrue(doc.selectFirst("p > math:not([display])") != null)
     }
 }

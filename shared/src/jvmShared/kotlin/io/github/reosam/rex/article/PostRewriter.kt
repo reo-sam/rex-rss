@@ -451,7 +451,8 @@ internal fun srcsetCandidates(srcset: String): List<SrcsetCandidate> {
 private fun tablesToScrollBoxes(root: Element) {
     for (math in root.select("math[display=block]")) {
         if (math.parents().any { it.hasClass("rex-scroll") }) continue
-        val box = Element("div").addClass("rex-scroll")
+        // A span, since a formula often sits inside a paragraph, where a div can't go
+        val box = Element("span").addClass("rex-scroll")
         math.before(box)
         box.appendChild(math)
     }
