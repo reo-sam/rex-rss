@@ -121,6 +121,8 @@ tasks.withType<Test>().configureEach {
         "REX_TEST_EXPORT", "REX_SNAPSHOT", "REX_SNAPSHOT_DIR").forEach { name ->
         System.getenv(name)?.let { environment(name, it) }
     }
+    // The output snapshot holds every real post twice over (from the server and from the export)
+    maxHeapSize = "2g"
     // Writing or comparing the output snapshot always runs the test again
     if (System.getenv("REX_SNAPSHOT") != null) outputs.upToDateWhen { false }
 }

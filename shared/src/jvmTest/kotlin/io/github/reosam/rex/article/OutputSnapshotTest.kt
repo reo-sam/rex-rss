@@ -119,7 +119,17 @@ class OutputSnapshotTest {
     private fun write(sections: Map<String, Map<String, String>>, timings: Map<String, Long>) {
         dir!!.mkdirs()
         for ((name, values) in sections) {
-            File(dir, "$name.json").writeText(JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString())
+            // One entry at a time: the whole section as one JSON tree doesn't fit the test's memory
+            File(dir, "$name.json").bufferedWriter().use { out ->
+                out.write("{")
+                values.entries.forEachIndexed { n, (key, value) ->
+                    if (n > 0) out.write(",")
+                    out.write(JsonPrimitive(key).toString())
+                    out.write(":")
+                    out.write(JsonPrimitive(value).toString())
+                }
+                out.write("}")
+            }
             println("OutputSnapshotTest: wrote $name, ${values.size} items")
         }
         File(dir, "timings.json").writeText(JsonObject(timings.mapValues { JsonPrimitive(it.value) }).toString())
