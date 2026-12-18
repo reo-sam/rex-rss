@@ -55,8 +55,10 @@ class Node:
 
 def nodes():
     for _ in range(3):
-        shell("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
-        xml = shell("cat /sdcard/ui.xml")
+        # Remove the old dump first: when uiautomator can't dump (the screen is still moving),
+        # it leaves the previous file, and a tap would land where things used to be
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+        xml = shell("cat /sdcard/ui.xml 2>/dev/null")
         try:
             return [Node(e) for e in ET.fromstring(xml).iter("node")]
         except ET.ParseError:
@@ -149,7 +151,12 @@ def shot(name, theme):
     with open(os.path.join(OUT, file), "wb") as f:
         f.write(prev)
     taken.append(file)
-    note("saved %s" % file)
+    # What the picture holds, for checking the run from its log: the screen's text, the keyboard, and
+    # how bright it is (0 black to 255 white), which tells light from dark
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout[16:]
+    px = raw[:len(raw) // 4 * 4]
+    brightness = sum(px[i] + px[i + 1] + px[i + 2] for i in range(0, len(px), 4 * 97)) / (3 * len(range(0, len(px), 4 * 97))) if px else -1
+    note("saved %s: brightness %.0f, keyboard %s, text %s" % (file, brightness, keyboard_shown(), labels()[:18]))
 
 
 def at_home():
@@ -217,7 +224,17 @@ def start_rex():
         raise RuntimeError("no first screen")
     tap_text("Shelf")
     tap_text("Next")
-    if not tap_text("Import Rex settings") or not pick_file(SETTINGS_NAME):
+    # The emulator's file picker sometimes fails on its first opening; try it three times
+    for attempt in range(3):
+        if tap_text("Import Rex settings") and pick_file(SETTINGS_NAME):
+            break
+        note("file picker attempt %d failed" % (attempt + 1))
+        for _ in range(3):
+            if find(by_text("Import Rex settings"), timeout=3):
+                break
+            back()
+        time.sleep(5)
+    else:
         raise RuntimeError("couldn't import the settings file")
     # The blogs fetch now; wait for the newest post of each Home blog to show, up to three minutes
     want = [b["newest"] for b in PLAN["blogs"] if b["level"] in ("front", "shelf")]
@@ -280,11 +297,17 @@ def tour(theme):
             shell("input swipe 540 %d 540 500 600" % t.cy)
             time.sleep(2)
             shot("08-settings-theme", theme)
-        to_top()
-        f = scroll_to("Filters")
-        buttons = [n for n in nodes() if n.label() == "Filters" and n.cy < 2050]
-        if f and buttons:
-            buttons[-1].tap(); time.sleep(3)
+        # Filters: from the Theme view, pull the list down a little so the Filters button
+        # (just above Theme) is in the middle of the screen, then tap it once the list is still
+        shell("input swipe 540 900 540 1400 1200")
+        time.sleep(3)
+        buttons = [n for n in nodes() if n.label() == "Filters" and 300 < n.cy < 2050]
+        note("Filters labels on screen: %s" % [(n.cx, n.cy) for n in buttons])
+        if buttons:
+            max(buttons, key=lambda n: n.cy).tap()  # the button sits under the section's heading
+            time.sleep(3)
+            if find(by_text("Rules that hide posts", exact=False), timeout=2) or find(by_text("Add a blog"), timeout=1):
+                note("the Filters button didn't open Filters: %s" % labels()[:20])
             shot("09-filters", theme)
         else:
             note("no Filters button in Settings: %s" % labels()[:25])
@@ -314,3 +337,6 @@ finally:
     crashes = adb("logcat", "-d", "-s", "AndroidRuntime:E").strip()
     note("crashes: %s" % (crashes[-1500:] or "none"))
     report.close()
+
+if len(taken) < 18:  # 9 screens in light and dark; fail the run so a short set is not missed
+    sys.exit("only %d of 18 screenshots were taken" % len(taken))
