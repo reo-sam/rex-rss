@@ -74,6 +74,7 @@ kotlin {
             api(libs.compose.material3)
             api(libs.compose.ui)
             api(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
             implementation(libs.sqldelight.coroutines)
