@@ -297,18 +297,16 @@ def tour(theme):
             shell("input swipe 540 %d 540 500 600" % t.cy)
             time.sleep(2)
             shot("08-settings-theme", theme)
-    # Filters, from a fresh Settings scrolled slowly: a tap on a list that is still moving only stops it
-    home()
-    if tap_text("Settings"):
-        for _ in range(8):
-            buttons = [n for n in nodes() if n.label() == "Filters" and 300 < n.cy < 2050]
-            if buttons:
-                break
-            shell("input swipe 540 1700 540 1100 900")
-            time.sleep(2)
+        # Filters: from the Theme view, pull the list down a little so the Filters button
+        # (just above Theme) is in the middle of the screen, then tap it once the list is still
+        shell("input swipe 540 900 540 1400 1200")
+        time.sleep(3)
+        buttons = [n for n in nodes() if n.label() == "Filters" and 300 < n.cy < 2050]
+        note("Filters labels on screen: %s" % [(n.cx, n.cy) for n in buttons])
         if buttons:
-            buttons[-1].tap(); time.sleep(3)
-            if find(by_text("Rules that hide posts", exact=False), timeout=2):
+            max(buttons, key=lambda n: n.cy).tap()  # the button sits under the section's heading
+            time.sleep(3)
+            if find(by_text("Rules that hide posts", exact=False), timeout=2) or find(by_text("Add a blog"), timeout=1):
                 note("the Filters button didn't open Filters: %s" % labels()[:20])
             shot("09-filters", theme)
         else:
