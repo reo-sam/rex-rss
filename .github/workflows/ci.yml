@@ -151,9 +151,12 @@ jobs:
     # Needs the private test data, whose deploy key is not given to pull requests from forks
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The output snapshot below builds main as it was where this branch left it
+          fetch-depth: 0
 
       - uses: actions/setup-java@v5
         with:
@@ -244,6 +247,55 @@ jobs:
         if: always()
         run: |
           grep -ho 'TestFeedsTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.local.TestFeedsTest.xml || true
+
+      # The reader's and the feed code's output, saved by main as it was where this branch left it and
+      # compared with this branch's (OutputSnapshotTest): every real post through the reader, the export
+      # as RSS, RDF, JSON Feed and Atom, and the cases written in the test. The snapshot holds the private
+      # posts, so it stays on the runner outside the repository and is never uploaded; the log shows only
+      # counts, post ids and character positions. Skipped on main itself, which has nothing to compare.
+      - name: Output snapshot from main before this branch
+        id: snapshot
+        env:
+          REX_TEST_SERVER: http://localhost:8080
+          REX_TEST_USER: admin
+          REX_TEST_PASSWORD: test123
+          REX_TEST_EXPORT: ${{ github.workspace }}/testdata/rex-fixtures.json.gz
+          REX_TEST_FEEDS: ${{ github.workspace }}/feeds
+          REX_SNAPSHOT: write
+          REX_SNAPSHOT_DIR: ${{ runner.temp }}/snapshot
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          if [ "$base" = "$(git rev-parse HEAD)" ]; then
+            echo "This is main itself: nothing to compare"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Main where this branch left it: $base"
+          git worktree add "$RUNNER_TEMP/base" "$base"
+          test=shared/src/jvmTest/kotlin/io/github/reosam/rex/article/OutputSnapshotTest.kt
+          cp "$test" "$RUNNER_TEMP/base/$test"
+          cd "$RUNNER_TEMP/base"
+          ./gradlew --console=plain :shared:jvmTest --tests io.github.reosam.rex.article.OutputSnapshotTest
+          grep -ho 'OutputSnapshotTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.article.OutputSnapshotTest.xml || true
+
+      - name: This branch's output compared with the snapshot
+        if: steps.snapshot.outputs.skip != 'true'
+        env:
+          REX_TEST_SERVER: http://localhost:8080
+          REX_TEST_USER: admin
+          REX_TEST_PASSWORD: test123
+          REX_TEST_EXPORT: ${{ github.workspace }}/testdata/rex-fixtures.json.gz
+          REX_TEST_FEEDS: ${{ github.workspace }}/feeds
+          REX_SNAPSHOT: compare
+          REX_SNAPSHOT_DIR: ${{ runner.temp }}/snapshot
+        run: >
+          ./gradlew --console=plain :shared:jvmTest
+          --tests io.github.reosam.rex.article.OutputSnapshotTest
+
+      - name: Output comparison report
+        if: always() && steps.snapshot.outputs.skip != 'true'
+        run: |
+          grep -ho 'OutputSnapshotTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.article.OutputSnapshotTest.xml || true
 
       - name: Miniflux logs on failure
         if: failure()

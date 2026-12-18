@@ -115,9 +115,12 @@ sqldelight {
     }
 }
 
-// The sync integration test runs only when the test server is up (CI's test-server job)
+// The tests over real posts run only when the test server or test data is there (CI's test-server job)
 tasks.withType<Test>().configureEach {
-    listOf("REX_TEST_SERVER", "REX_TEST_USER", "REX_TEST_PASSWORD", "REX_TEST_FEEDS", "REX_TEST_FEED_SERVER").forEach { name ->
+    listOf("REX_TEST_SERVER", "REX_TEST_USER", "REX_TEST_PASSWORD", "REX_TEST_FEEDS", "REX_TEST_FEED_SERVER",
+        "REX_TEST_EXPORT", "REX_SNAPSHOT", "REX_SNAPSHOT_DIR").forEach { name ->
         System.getenv(name)?.let { environment(name, it) }
     }
+    // Writing or comparing the output snapshot always runs the test again
+    if (System.getenv("REX_SNAPSHOT") != null) outputs.upToDateWhen { false }
 }
