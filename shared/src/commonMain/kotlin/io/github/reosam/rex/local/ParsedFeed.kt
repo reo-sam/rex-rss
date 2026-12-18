@@ -38,13 +38,6 @@ data class ParsedEntry(
 /** The address answered, but with something that isn't RSS, Atom or a JSON Feed. */
 class NotAFeedException(message: String = "not a feed") : Exception(message)
 
-/**
- * Reads RSS 2.0, RSS 1.0 (RDF), Atom or a JSON Feed. [url] is where the document came from, after
- * redirects; relative links are resolved against it (or the feed's own `xml:base`). Throws
- * [NotAFeedException] for anything else, such as a web page.
- */
-expect fun parseFeed(body: ByteArray, url: String): ParsedFeed
-
 /** 64-bit FNV-1a of [text], in hex: stable across runs and platforms, for post keys and change checks. */
 fun stableHash(text: String): String {
     var h = -0x340d631b7bdddcdbL // 0xcbf29ce484222325

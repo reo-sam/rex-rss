@@ -7,22 +7,27 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import org.jsoup.parser.Parser
-import java.io.ByteArrayInputStream
+import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Document
+import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.nodes.Entities
+import com.fleeksoft.ksoup.parser.Parser
 
-// Feeds are read with jsoup's XML parser, which Rex already ships for the reader (MIT licence). It is
+// Feeds are read with Ksoup's XML parser (Ksoup is jsoup ported to common Kotlin, Apache licence). It is
 // lenient where real feeds are broken: undeclared entities such as &nbsp;, stray ampersands, unclosed
 // tags and a wrong or missing encoding declaration all still give a tree. Namespaced elements keep their
 // prefix in the tag name (content:encoded), so elements are matched by local name. JSON Feeds are read
 // with kotlinx.serialization.
 
-actual fun parseFeed(body: ByteArray, url: String): ParsedFeed {
+/**
+ * Reads RSS 2.0, RSS 1.0 (RDF), Atom or a JSON Feed. [url] is where the document came from, after
+ * redirects; relative links are resolved against it (or the feed's own `xml:base`). Throws
+ * [NotAFeedException] for anything else, such as a web page.
+ */
+fun parseFeed(body: ByteArray, url: String): ParsedFeed {
     val text = body.decodeLeadingAscii()
     if (text.startsWith("{")) return parseJsonFeed(body.decodeToString().removePrefix("\uFEFF"), url)
-    val doc = Jsoup.parse(ByteArrayInputStream(body), null, url, Parser.xmlParser())
+    val doc = parseBytes(body, url, Parser.xmlParser())
     val root = doc.children().firstOrNull { !it.normalName().startsWith("?") }
         ?: throw NotAFeedException()
     return when (root.local()) {
@@ -146,7 +151,7 @@ private fun atomAuthor(parent: Element): String? {
 private fun atomText(el: Element?): String {
     if (el == null) return ""
     return when (el.attr("type").lowercase()) {
-        "xhtml" -> collapse((el.child("div") ?: el).text())
+        "xhtml" -> collapse(textOf(el.child("div") ?: el))
         "html", "text/html" -> plainTitle(el.wholeText(), html = true)
         else -> plainTitle(el.wholeText())
     }
@@ -219,7 +224,7 @@ private fun entry(
     }
     val content = cleanPostHtml(rawContent, contentBase)
     val shownTitle = title.ifEmpty {
-        collapse(Jsoup.parse(content).text()).let { if (it.length > 100) it.take(100).trimEnd() + "…" else it }
+        collapse(textOf(Ksoup.parse(content))).let { if (it.length > 100) it.take(100).trimEnd() + "…" else it }
     }.ifEmpty { link }
     return ParsedEntry(key, shownTitle, link, collapse(author), published, content, cleanTags(tags))
 }
@@ -254,8 +259,14 @@ private fun plainTitle(raw: String, html: Boolean = false): String {
     val t = raw.trim()
     if (t.isEmpty()) return ""
     val markupLike = html || t.contains('<') || Regex("&[#a-zA-Z0-9]+;").containsMatchIn(t)
-    return collapse(if (markupLike) Jsoup.parse(t).text() else t)
+    return collapse(if (markupLike) textOf(Ksoup.parse(t)) else t)
 }
+
+/**
+ * An element's text as jsoup gave it: Ksoup's text() already trims Unicode spaces, jsoup's trimmed
+ * control characters too, which a title's [collapse] doesn't.
+ */
+private fun textOf(el: Element): String = el.text().trim { it <= ' ' }
 
 private fun collapse(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
@@ -263,7 +274,7 @@ private fun textToHtml(text: String): String {
     val t = text.trim()
     if (t.isEmpty()) return ""
     return t.split(Regex("\\n\\s*\\n")).joinToString("") { para ->
-        "<p>" + org.jsoup.nodes.Entities.escape(para.trim()).replace("\n", "<br>") + "</p>"
+        "<p>" + Entities.escape(para.trim()).replace("\n", "<br>") + "</p>"
     }
 }
 
