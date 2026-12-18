@@ -100,8 +100,15 @@ fun routeReaderLink(url: String, state: PostBodyState, jump: (String) -> Unit) {
         url.startsWith(JUMP_SCHEME) -> jump(decodeRexPart(url.removePrefix(JUMP_SCHEME)))
         url.startsWith(IMAGE_SCHEME) -> state.openImage(decodeRexPart(url.removePrefix(IMAGE_SCHEME)))
         url.startsWith(ACTION_SCHEME) -> state.action(url.removePrefix(ACTION_SCHEME))
-        else -> state.openLink(url)
+        // Only web and mail addresses leave the reader; a post can't open another app through a link
+        isOpenableLink(url) -> state.openLink(url)
     }
+}
+
+/** True for the links the reader hands to the browser or mail app: http, https and mailto. */
+fun isOpenableLink(url: String): Boolean {
+    val u = url.trim()
+    return u.startsWith("https://", true) || u.startsWith("http://", true) || u.startsWith("mailto:", true)
 }
 
 /**

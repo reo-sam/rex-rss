@@ -1,6 +1,7 @@
 package io.github.reosam.rex.local
 
-import io.github.reosam.rex.article.rewritePost
+import io.github.reosam.rex.article.CleaningAudit
+import io.github.reosam.rex.article.rewritePostHtml
 import io.github.reosam.rex.data.jvmDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,6 +37,7 @@ class TestFeedsTest {
         val db = jvmDatabase(null)
         val store = LocalStore(db)
         val problems = mutableListOf<String>()
+        var changedByAllowList = 0
         var posts = 0
         var expected = 0
         val formats = sortedMapOf<String, Int>()
@@ -64,9 +66,14 @@ class TestFeedsTest {
                 if (e.url.isEmpty() && e.key.substringAfterLast("entry-") in linked) {
                     problems += "feed $i: post ${e.key.substringAfterLast("entry-")} lost its link"
                 }
-                runCatching { rewritePost(e.content, e.url) }.onFailure {
+                runCatching { rewritePostHtml(e.content, e.url) }.onFailure {
                     problems += "feed $i: post ${e.key.substringAfterLast("entry-")}: the reader's rewriting threw ${it::class.simpleName}"
                 }
+                // The reader's allow-list over what phone-only mode stored: the same text, nothing it shows lost
+                val audit = CleaningAudit(e.content, e.url)
+                if (!audit.textKept) problems += "feed $i: post ${e.key.substringAfterLast("entry-")}: the allow-list changed the text"
+                for ((what, n) in audit.losses) problems += "feed $i: post ${e.key.substringAfterLast("entry-")}: the allow-list lost $n $what"
+                if (audit.removedTags.isNotEmpty() || audit.removedAttributes.isNotEmpty()) changedByAllowList++
             }
             val feedId = store.subscribe(url, url)
             val first = store.store(feedId, parsed)
@@ -75,6 +82,7 @@ class TestFeedsTest {
             if (again.added != 0 || again.updated != 0) problems += "feed $i: a second read added ${again.added}, changed ${again.updated}"
         }
         println("TestFeedsTest: ${feeds.size} feeds ($formats), $posts posts parsed, $expected expected, ${problems.size} problems")
+        println("TestFeedsTest: the reader's allow-list changed the markup of $changedByAllowList stored posts")
         problems.take(50).forEach { println("TestFeedsTest: $it") }
         assertTrue(problems.isEmpty(), "${problems.size} problems; first: ${problems.take(10)}")
         assertEquals(443, posts, "posts")
