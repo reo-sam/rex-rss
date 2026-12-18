@@ -1,5 +1,6 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.article.MATHML_TAGS
 import io.github.reosam.rex.article.srcsetCandidates
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -12,12 +13,13 @@ import org.jsoup.safety.Safelist
  * styles, no event attributes, no `javascript:` or `data:` links, and iframes only from the video and
  * audio players the reader turns into embed cards. Relative addresses are made absolute against [base],
  * except in-page links (`#fn:1`), which the reader's footnotes need as they are. Rex also keeps
- * `details` and `summary`, which the reader shows natively; Miniflux drops those two.
+ * `details` and `summary`, which the reader shows natively; Miniflux drops those two. MathML is kept as
+ * Miniflux keeps it, with no attributes but the MathML namespace and block or inline display.
  */
 internal fun cleanPostHtml(html: String, base: String): String {
     if (html.isBlank()) return ""
     val dirty = Jsoup.parseBodyFragment(html, base)
-    dirty.select("script, style, noscript, template, object, embed, applet, form, frame, frameset, svg, math").remove()
+    dirty.select("script, style, noscript, template, object, embed, applet, form, frame, frameset, svg").remove()
     dirty.select("iframe").forEach { f ->
         val src = absolute(f.attr("src"), base)
         if (!allowedFrame(src)) f.remove() else f.attr("src", src)
@@ -41,6 +43,8 @@ internal fun cleanPostHtml(html: String, base: String): String {
     val clean: Document = Cleaner(safelist).clean(dirty)
     // An image whose only address was a script or data address shows nothing
     clean.select("img:not([src]):not([srcset])").remove()
+    for (m in clean.select("math[xmlns]")) if (m.attr("xmlns") != "http://www.w3.org/1998/Math/MathML") m.removeAttr("xmlns")
+    for (m in clean.select("math[display]")) if (m.attr("display").lowercase() !in setOf("block", "inline")) m.removeAttr("display")
     clean.select("video, audio").forEach { it.attr("controls", "") }
     clean.select("iframe").forEach { it.attr("sandbox", "allow-scripts allow-same-origin allow-popups"); it.attr("loading", "lazy") }
     clean.outputSettings().prettyPrint(false)
@@ -68,6 +72,8 @@ private val safelist: Safelist = Safelist()
     .addAttributes("q", "cite")
     .addAttributes("source", "src", "type", "srcset", "sizes", "media")
     .addAttributes("td", "rowspan", "colspan").addAttributes("th", "rowspan", "colspan")
+    .addTags(*MATHML_TAGS)
+    .addAttributes("math", "xmlns", "display")
     .addAttributes("time", "datetime")
     .addAttributes("video", "poster", "height", "width", "src")
     .addProtocols("a", "href", "http", "https", "mailto")

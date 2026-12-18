@@ -126,7 +126,7 @@ A rule applies to one blog, or to every blog.
 
 - It matches whole words, in order and next to each other. "Open Thread" hides "Open Thread 412" and "Weekly: open-thread", but not "Opening threads", "Thread, open" or "Open the thread".
 - Case and punctuation don't matter. Apostrophes are dropped, so "dont" and "don't" are the same.
-- Accents do matter: "cafe" doesn't hide "Café".
+- Accents don't matter, as in search: "cafe" hides "Café". The vowel signs of Hindi, Urdu and other scripts count as part of their word.
 - Only the title is checked, never the text.
 - There are no wildcards or patterns: "thread" doesn't hide "threads".
 

@@ -172,6 +172,18 @@ class RexRepository(
 
     fun rules(): List<Rule> = RuleEngine.rules(q)
 
+    /**
+     * Once, after the update that made title rules ignore accents and keep vowel signs inside words:
+     * works out again which posts each title rule hides, so posts stored before it follow the new matching.
+     */
+    fun rematchTitleRulesOnce() {
+        if (value(KEY_TITLE_RULE_MATCHING) == TITLE_RULE_MATCHING) return
+        db.transaction {
+            RuleEngine.rules(q).filter { it.kind == RuleKind.TitleContains }.forEach { RuleEngine.apply(q, it) }
+        }
+        putValue(KEY_TITLE_RULE_MATCHING, TITLE_RULE_MATCHING)
+    }
+
     fun rule(id: Long): Rule? = q.ruleById(id).executeAsOneOrNull()?.toRule()
 
     /** How many posts each rule hides, by rule id. */
@@ -622,6 +634,9 @@ class RexRepository(
         const val KEY_LAST_FULL_SYNC = "lastFullSync"
         const val KEY_LAST_SYNC_ERROR = "lastSyncError"
         const val KEY_IN_USE_SINCE = "inUseSince"
+        const val KEY_TITLE_RULE_MATCHING = "titleRuleMatching"
+        /** Raised when title-rule matching changes, so stored posts are matched again once. */
+        const val TITLE_RULE_MATCHING = "2"
 
         /** Past Digest issues kept on the Digest tab. */
         const val DIGEST_PAST_WEEKS = 12
