@@ -95,7 +95,7 @@ private val frameHosts = setOf(
 
 private fun allowedFrame(src: String): Boolean {
     if (!src.startsWith("https://")) return false
-    val host = runCatching { java.net.URI(src).host?.lowercase() }.getOrNull() ?: return false
+    val host = runCatching { Uri.parse(src).host?.lowercase() }.getOrNull() ?: return false
     return host in frameHosts || host.endsWith(".bandcamp.com")
 }
 

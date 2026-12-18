@@ -14,7 +14,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.readByteArray
 import java.io.IOException
-import java.net.URI
 
 /** Feeds larger than this are refused. */
 const val MAX_FEED_BYTES = 5 * 1024 * 1024
@@ -127,7 +126,7 @@ class HttpFeedFetcher(
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         fun resolveAgainst(base: String, location: String): String =
-            runCatching { URI(base).resolve(location.trim()).toString() }.getOrElse {
+            runCatching { Uri.parse(base).resolve(location.trim()).toString() }.getOrElse {
                 throw FeedFetchException("the site redirected to an address that doesn't work")
             }
     }

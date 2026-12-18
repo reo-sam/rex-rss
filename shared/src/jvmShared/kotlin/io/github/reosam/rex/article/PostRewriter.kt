@@ -1,5 +1,7 @@
 package io.github.reosam.rex.article
 
+import io.github.reosam.rex.local.Uri
+import io.github.reosam.rex.local.decodeQueryPart
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -236,7 +238,7 @@ internal data class EmbedCard(val link: String, val label: String, val thumbnail
 /** The card for an iframe's [src], or null when it has no address worth linking to. */
 internal fun embedCard(src: String): EmbedCard? {
     val raw = src.trim().let { if (it.startsWith("//")) "https:$it" else it }
-    val uri = try { java.net.URI(raw) } catch (e: Exception) { return null }
+    val uri = try { Uri.parse(raw) } catch (e: Exception) { return null }
     val scheme = uri.scheme?.lowercase()
     if (scheme != "https" && scheme != "http") return null
     val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
@@ -272,7 +274,7 @@ internal fun embedCard(src: String): EmbedCard? {
             // The player's url parameter names the track or playlist. A soundcloud.com address opens the
             // app; an api.soundcloud.com one doesn't open in a browser, so the player's own page is used.
             val target = query["url"]?.let { if (it.startsWith("//")) "https:$it" else it }
-            val targetHost = target?.let { runCatching { java.net.URI(it).host?.lowercase() }.getOrNull() }
+            val targetHost = target?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
             val permalink = target != null &&
                 targetHost in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")
             return EmbedCard(httpsOf(if (permalink) target!! else raw), "Audio on SoundCloud", kind = "audio")
@@ -296,8 +298,8 @@ private fun queryOf(raw: String?): Map<String, String> {
         if (part.isEmpty()) continue
         val k = part.substringBefore('=')
         val v = part.substringAfter('=', "")
-        val key = runCatching { java.net.URLDecoder.decode(k, Charsets.UTF_8) }.getOrDefault(k)
-        if (key !in out) out[key] = runCatching { java.net.URLDecoder.decode(v, Charsets.UTF_8) }.getOrDefault(v)
+        val key = runCatching { decodeQueryPart(k) }.getOrDefault(k)
+        if (key !in out) out[key] = runCatching { decodeQueryPart(v) }.getOrDefault(v)
     }
     return out
 }
@@ -363,7 +365,7 @@ private fun imageSources(img: Element): Set<String> {
 private fun absolute(context: Element, url: String): String {
     val base = context.baseUri()
     return try {
-        if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+        if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
     } catch (e: Exception) {
         url.trim()
     }

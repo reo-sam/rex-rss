@@ -1,5 +1,6 @@
 package io.github.reosam.rex.article
 
+import io.github.reosam.rex.local.Uri
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -132,7 +133,7 @@ private fun playersToFrames(body: Element) {
 
 private fun absoluteOf(context: Element, url: String): String = try {
     val base = context.baseUri()
-    if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+    if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
 } catch (e: Exception) {
     url.trim()
 }

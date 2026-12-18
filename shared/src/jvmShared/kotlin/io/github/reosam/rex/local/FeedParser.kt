@@ -12,7 +12,6 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.ByteArrayInputStream
-import java.net.URI
 
 // Feeds are read with jsoup's XML parser, which Rex already ships for the reader (MIT licence). It is
 // lenient where real feeds are broken: undeclared entities such as &nbsp;, stray ampersands, unclosed
@@ -281,7 +280,7 @@ private fun baseOf(el: Element, fallback: String): String {
 internal fun resolve(href: String, base: String): String {
     val h = href.trim()
     if (h.isEmpty()) return ""
-    val abs = runCatching { URI(base.trim()).resolve(URI(h.replace(" ", "%20"))).toString() }.getOrNull()
+    val abs = runCatching { Uri.parse(base.trim()).resolve(Uri.parse(h.replace(" ", "%20"))).toString() }.getOrNull()
         ?: h.takeIf { looksLikeUrl(it) }
         ?: return ""
     return if (looksLikeUrl(abs)) abs else ""
