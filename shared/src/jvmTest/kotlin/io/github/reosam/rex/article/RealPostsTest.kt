@@ -57,6 +57,10 @@ class RealPostsTest {
             val tables = after.select("table").filter { t -> t.parents().none { it.tagName() == "table" } }
             count("tables", tables.size)
             if (tables.any { it.parent()?.hasClass("rex-scroll") != true }) problems += "post ${p.id}: a table outside a scrolling box"
+            val mathIn = before.select("math").size
+            val mathOut = after.select("math").size
+            count("MathML formulas", mathOut)
+            if (mathOut != mathIn) problems += "post ${p.id}: $mathIn MathML formulas came in, $mathOut are shown"
         }
         println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")

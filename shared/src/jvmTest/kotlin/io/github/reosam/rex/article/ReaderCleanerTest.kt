@@ -115,13 +115,44 @@ class ReaderCleanerTest {
             """<meta http-equiv="refresh" content="0;url=https://evil.example/"><base href="https://evil.example/">""" +
                 """<link rel="stylesheet" href="https://evil.example/a.css"><p><a href="next">Next</a></p>""" +
                 """<svg onload="x()"><script>x()</script><a href="https://evil.example/"><text>svg link</text></a></svg>""" +
-                """<math><mtext>maths</mtext></math><canvas>c</canvas><dialog open>d</dialog><applet code="x.class">a</applet>""",
+                """<canvas>c</canvas><dialog open>d</dialog><applet code="x.class">a</applet>""",
         )
         assertFalse(html.contains("evil.example"))
-        for (bad in listOf("<meta", "<base", "<link", "<svg", "<math", "<canvas", "<dialog", "<applet")) {
+        for (bad in listOf("<meta", "<base", "<link", "<svg", "<canvas", "<dialog", "<applet")) {
             assertFalse(html.contains(bad, ignoreCase = true), "left: $bad")
         }
         assertEquals("https://blog.example/2026/12/next", Jsoup.parseBodyFragment(html, page).selectFirst("a")!!.absUrl("href"))
+    }
+
+    @Test
+    fun mathMLIsKeptWithNothingButItsNamespaceAndDisplay() {
+        val doc = shown(
+            """<p>Half is <math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onclick="x()" style="color:red" """ +
+                """href="javascript:x()"><mfrac><mn>1</mn><mn>2</mn></mfrac></math>.</p>""",
+        )
+        val math = assertNotNull(doc.selectFirst("p > math"))
+        assertEquals(setOf("xmlns", "display"), math.attributes().map { it.key }.toSet())
+        assertEquals("block", math.attr("display"))
+        val frac = assertNotNull(math.selectFirst("mfrac"))
+        assertEquals(listOf("1", "2"), frac.select("mn").map { it.text() })
+    }
+
+    @Test
+    fun mathMLCarriesNoScriptsLinksOrOtherNamespaces() {
+        val html = shownHtml(
+            """<p><math xmlns="https://evil.example/ns" display="x"><semantics><mrow><mi mathvariant="bold" """ +
+                """href="javascript:x()">x</mi><mo>+</mo><mtext><script>x()</script>y</mtext></mrow>""" +
+                """<annotation encoding="application/x-tex">x+y</annotation>""" +
+                """<annotation-xml encoding="text/html"><a href="javascript:x()">tap</a><style>*{}</style></annotation-xml>""" +
+                """</semantics><maction actiontype="toggle"><mi>z</mi></maction></math></p>""",
+        )
+        for (bad in listOf("evil.example", "javascript", "<script", "<style", "mathvariant", "href", "annotation-xml", "maction", "display=")) {
+            assertFalse(html.contains(bad, ignoreCase = true), "left: $bad")
+        }
+        val math = assertNotNull(Jsoup.parseBodyFragment(html, page).selectFirst("math"))
+        assertTrue(math.attributes().isEmpty)
+        assertNotNull(math.selectFirst("semantics > mrow > mi"))
+        assertEquals("x+y", math.selectFirst("annotation")!!.text())
     }
 
     @Test
