@@ -114,35 +114,83 @@ Posts that a rule hides are at the foot of the list, under **Filtered**, with th
 
 ## Filters
 
-A rule hides posts you never want to see, such as a blog's open threads or its paywall teasers. Hidden posts leave Home, Front cards, the Digest and Next, but they're never deleted, on the phone or on your server, and never marked read. Each waits under Filtered on its blog's page, with a chip naming its rule.
+A rule hides posts you never want to see, such as a blog's open threads or its paywall teasers. A hidden post leaves Home, Front cards, the Digest and Next. It isn't deleted from the phone or from your server, and it isn't marked read. You can still find it under **Filtered** at the foot of its blog's page, in Search and in Everything, with a chip naming the rule that hides it.
 
-There are three kinds of rule:
+Rules stay in Rex. They aren't sent to Miniflux, whose own pages keep showing every post. The settings file carries your rules to another device.
 
-- **Title contains** a word or phrase. It matches whole words in order, ignoring case and punctuation, so "Open Thread" hides "Open Thread 412" but not "Opening threads".
-- **Length:** under or over a number of words, for blogs that mix one-line links with essays.
-- **Tagged** with one of the blog's categories or tags, where its feed sends them.
+A rule applies to one blog, or to every blog.
 
-A rule belongs to one blog, or to every blog.
+### The three kinds of rule
 
-**Making a rule.** Long-press a post on Home or a blog's page (on a computer, right-click it) and choose **Hide posts like this…**. Rex opens the rule with that post's details: tap the title's words to choose a phrase, or pick its length or one of its tags. Before you save, it says how many stored posts the rule would hide. You can also add a rule from a blog's Filters row, or one for every blog from Settings → Filters.
+**Title contains** a word or phrase.
 
-**Changing or deleting a rule.** Settings → Filters lists every rule, grouped by blog, with how many posts each hides. A blog's Filters row shows only its own. Tap a rule to change it or delete it, or tap the chip on a hidden post. A deleted rule's posts come back at once.
+- It matches whole words, in order and next to each other. "Open Thread" hides "Open Thread 412" and "Weekly: open-thread", but not "Opening threads", "Thread, open" or "Open the thread".
+- Case and punctuation don't matter. Apostrophes are dropped, so "dont" and "don't" are the same.
+- Accents do matter: "cafe" doesn't hide "Café".
+- Only the title is checked, never the text.
+- There are no wildcards or patterns: "thread" doesn't hide "threads".
+
+**Length:** under or over a number of words.
+
+- "Under 150" hides posts of 149 words or fewer, and "over 3,000" hides posts of 3,001 or more. A post of exactly that length stays.
+- Rex counts the words of what the feed sends, not of the full article, even when the blog is set to always load the full article. On a blog that sends only summaries, "under 150 words" can hide every post.
+
+**Tagged** with one of the blog's categories or tags.
+
+- It works only where the feed, or Miniflux, supplies tags.
+- It matches the whole tag, ignoring case and extra spaces: "podcast" doesn't hide "podcasts".
+
+**More than one rule.** Each rule has one condition, and a post is hidden when any rule matches it. You can't require two conditions together, such as "tagged podcast and under 150 words", and you can't make a rule that keeps posts or makes an exception. When several rules match a post, its chip names the oldest; deleting that rule leaves the post hidden by the next.
+
+### Making a rule
+
+Long-press a post on Home or a blog's page (on a computer, right-click it) and choose **Hide posts like this…**. Tap words in the title to choose a phrase; the words must be next to each other, so tapping one away from your choice starts a new phrase. Or choose the post's length, rounded to a number such as 150 or 3,000, or one of its tags.
+
+You can also add a rule from the **Filters** row on a blog's page, or one for every blog from Settings → Filters.
+
+Before you save, Rex says how many stored posts the rule would hide. New posts are checked as they arrive.
+
+### Changing or deleting a rule
+
+Settings → Filters lists every rule, grouped by blog, with how many posts each hides; a blog's Filters row shows only its own. Tap a rule, or the chip on a hidden post, to change or delete it. Posts come back as soon as a rule stops matching them.
 
 ### Not for me
 
-At the end of every post, beside the link to the blog's page, is **Not for me**, a thumbs-down. It hides nothing by itself. When you've given a thumbs-down to three posts from one blog that share a phrase in their titles, a tag, or being very short or very long, Rex offers the rule once, at the end of the post and on the blog's page: "You've disliked 3 posts titled Open Thread from Alice's blog. Hide these?" **Hide** adds the rule; **No** means Rex never offers that rule for that blog again. Tap the thumbs-down again to take it back. Your thumbs-downs stay in Rex; they aren't sent to Miniflux.
+At the end of every post, beside the link to the blog's page, is **Not for me**, a thumbs-down. It hides nothing by itself. When you've given a thumbs-down to three posts from one blog that share a phrase in their titles, a tag, or being very short or very long, Rex offers a rule once, at the end of the post and on the blog's page: "You've disliked 3 posts titled Open Thread from Alice's blog. Hide these?" **Hide** adds the rule; **No** means Rex never offers that rule for that blog again. Rex doesn't offer a rule that would hide a post you read to the end lately, or most of a blog's recent posts.
+
+Tap the thumbs-down again to take it back. Thumbs-downs stay in Rex; they aren't sent to Miniflux.
 
 ## Search
 
-The magnifier on Home and the Digest opens Search. Results come as you type.
+Tap the magnifier on Home or the Digest. Results come as you type, in up to three groups.
 
-- **Blogs** come first: names that start with what you typed, then names with a word that does, or an address that does, then names that contain it anywhere, then near misses with the letters in order. Tap one to open its page.
-- **Posts** follow, searched by every word you type, in their titles and their text. Posts with all the words in their title come first, then the rest, newest first in each group. A line from the text shows where the words are. Accents don't matter, and the last word matches as you type it, so "photo" finds "photography". Posts a rule hides are found too, with their rule's chip.
-- **More from your server**, with Miniflux: after a moment Rex also asks your server, which keeps posts the phone no longer has. Tapping one of those keeps it on the phone and opens it.
+**Blogs:** your subscriptions whose name or web address matches what you typed. Names that start with it come first, then names with a word that starts with it, then addresses, then names that contain it anywhere, then near misses with your letters in the right order ("slwsn" finds Slow Sunday). Tap one to open its page.
 
-Back from a post returns to the search as you left it. Right after an update, while Rex indexes the posts it already had, Search says some older posts may be missing.
+**Posts:** every post stored on this device, searched by title and text, and by the full article's text when a post has been opened as the full article.
 
-**Everything**, from Home's menu, lists every post Rex keeps, newest first, loading more as you scroll. Next in the reader walks down the same list.
+- Every word you type must appear somewhere in the post, in any order.
+- Case and accents don't matter: "cafe" finds "Café".
+- The last word matches as you type it, so "photo" finds "photography". Earlier words, and a last word followed by a space, must match whole: "photo " doesn't find "photography".
+- Posts with all your words in the title come first, then the rest, newest first in each group.
+- Each result shows a line of text around the first match.
+- Posts a rule hides are included, with the chip of that rule.
+
+Anything that isn't a letter or a digit counts as a space, so search has no operators of its own:
+
+- Quotes don't make a phrase: "open thread" finds posts with both words anywhere.
+- A minus sign doesn't leave a word out: "-podcast" searches for "podcast".
+- OR, AND and NOT are ordinary words, and there's no wildcard.
+- "don't" is searched as two words, "don" and "t".
+
+**More from your server** (Miniflux only): when you pause typing for about half a second, Rex also sends your search to Miniflux, which keeps posts this device no longer has. You see up to 50 posts, newest first, from blogs you follow that aren't already on the device. Tap one to keep it on the device and open it; from then on, the device's own search finds it too.
+
+Miniflux reads your search by its own rules, so its operators work in this group only: "quotes" for a phrase, a minus sign to leave a word out, and "or" between alternatives. Accents and word endings are handled as your server is set up. If the server can't be reached, Rex says so and still shows the posts on the device.
+
+**On this device only** (Start on this phone, or Start on this computer), search covers the posts Rex keeps: each blog's newest 200, plus any you starred or opened. Older posts aren't anywhere Rex can search.
+
+Back from a post returns to the search as you left it. Just after an update, Rex adds the posts it already had to the search index in the background, and Search says some older posts may be missing until it's done.
+
+**Everything**, in Home's menu, lists every stored post, newest first, hidden ones included, loading more as you scroll. Next in the reader follows the same list.
 
 ## Reading
 
