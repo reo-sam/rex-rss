@@ -41,15 +41,6 @@ fun rewritePost(html: String, baseUrl: String): RewrittenPost =
 /** What the reader shows for a post its cleaning couldn't handle. The title above still links to the site. */
 const val UNSHOWABLE_POST = "<p>Rex couldn't show this post safely. Tap its title to read it on the site.</p>"
 
-/**
- * The reader's allow-list cleaning alone (ReaderCleaner.kt): no scripts, styles, frames, forms, objects,
- * embeds or event attributes; links only to the web, mail and places in the post. May throw.
- */
-internal expect fun cleanPostForReader(html: String, baseUrl: String): String
-
-/** The cleaning and rewriting, with jsoup (shared by both JVM platforms). May throw; call [rewritePost]. */
-internal expect fun rewritePostHtml(html: String, baseUrl: String): RewrittenPost
-
 /** Percent-encodes [s] as UTF-8, leaving only letters, digits and `-._~`, for a `rex-…:` address. */
 fun encodeRexPart(s: String): String = buildString {
     for (b in s.encodeToByteArray()) {

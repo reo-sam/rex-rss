@@ -74,6 +74,8 @@ kotlin {
             api(libs.compose.material3)
             api(libs.compose.ui)
             api(libs.kotlinx.coroutines.core)
+            // HTML and XML in common code: the reader's cleaning and rewriting, feeds, OPML files
+            implementation(libs.ksoup)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
