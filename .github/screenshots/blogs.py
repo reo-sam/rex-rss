@@ -18,22 +18,20 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-# (name, site, known feed, level). Levels are chosen so Home shows a few posts from each blog
+# (name, site, known feed, level). Levels are chosen so Home looks as it does in use
 # (Repository.home in shared/.../data/Repository.kt):
-# - A Front card keeps every unopened post of the last 30 days, up to 10, so a busy blog there fills the
-#   whole screen. Front therefore holds the two blogs that post rarely, Wait But Why and Gwern; on Front
-#   they show their newest posts however old.
-# - A Shelf blog with no post for 30 days drops into the collapsed Older section, which is why those two
-#   can't go on Shelf. The busy blogs, Astral Codex Ten and Tim Ferriss, go on Shelf, which shows each
-#   blog's newest few (Settings, "Posts per blog on Home").
+# - Front holds the two blogs that post often, Astral Codex Ten and Tim Ferriss; each card shows the
+#   posts per blog set in Settings, so recent posts sit at the top of Home.
+# - Wait But Why and Gwern post rarely. On Shelf, a blog with no post for 30 days folds into the
+#   collapsed Older section, which shows how Rex keeps quiet blogs out of the way.
 # - Dynomight fills the Digest tab.
 # The reader shot uses the first blog in READER_ORDER that answered: Dynomight first, whose posts show
 # footnotes and expandable boxes.
 BLOGS = [
-    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "front"),
-    ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "front"),
-    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "shelf"),
-    ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "shelf"),
+    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "front"),
+    ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "front"),
+    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "shelf"),
+    ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "shelf"),
     ("Dynomight", "https://dynomight.net/", "https://dynomight.net/feed.xml", "digest"),
 ]
 READER_ORDER = ["Dynomight", "Wait But Why", "Astral Codex Ten", "Tim Ferriss", "Gwern"]
