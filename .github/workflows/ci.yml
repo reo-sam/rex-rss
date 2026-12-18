@@ -146,6 +146,79 @@ jobs:
           path: desktopApp/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
 
+  # Whether this run needs the macOS job below: iOS builds only when shared or iOS code (or the build
+  # itself) changed since main, or for a release. macOS runners are slow.
+  ios-changes:
+    name: Shared or iOS code changed
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -n "$REX_RELEASE" ]]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "A release: iOS builds"; exit 0; fi
+          git fetch -q origin main
+          if [[ "$GITHUB_REF" == "refs/heads/main" && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then base="$BEFORE"
+          else base=$(git merge-base HEAD origin/main); fi
+          changed=$(git diff --name-only "$base" HEAD)
+          echo "Changed since $base:"; echo "$changed"
+          if [[ "$base" == "$(git rev-parse HEAD)" ]] || echo "$changed" | grep -qE \
+            '^(shared/|iosApp/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradlew|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    name: iOS build and simulator tests
+    needs: ios-changes
+    if: needs.ios-changes.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Kotlin/Native's compiler and its toolchain, downloaded once per Kotlin version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
+
+      # The first available iPhone simulator, whichever this runner's Xcode has
+      - name: Pick an iPhone simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [d for runtime, ds in sorted(devices.items(), reverse=True) if "iOS" in runtime
+                    for d in ds if d["name"].startswith("iPhone")]
+          print(phones[0]["udid"])')
+          xcrun simctl list devices available | grep "$id"
+          echo "REX_IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
+
+      - name: Shared code for iPhone, and its tests on the simulator
+        run: ./gradlew --console=plain :shared:compileKotlinIosArm64 :shared:iosSimulatorArm64Test
+
+      - name: iOS test report
+        if: always()
+        run: |
+          for f in shared/build/test-results/iosSimulatorArm64Test/*.xml; do
+            grep -ho '<testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" || true
+          done
+
   test-server:
     name: Test server, seed and fixtures
     # Needs the private test data, whose deploy key is not given to pull requests from forks
@@ -306,7 +379,7 @@ jobs:
   release:
     name: Publish the release
     if: github.event.inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
-    needs: [build, windows, test-server]
+    needs: [build, windows, test-server, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write

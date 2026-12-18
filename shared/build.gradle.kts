@@ -57,6 +57,10 @@ kotlin {
         withHostTest {}
     }
 
+    // iPhone (M6). Built and tested only on macOS (CI's ios job); other hosts skip these targets.
+    iosArm64()
+    iosSimulatorArm64()
+
     compilerOptions {
         optIn.add("kotlin.time.ExperimentalTime")
     }
@@ -98,6 +102,10 @@ kotlin {
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sqldelight.nativeDriver)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
@@ -117,6 +125,11 @@ sqldelight {
             dialect("app.cash.sqldelight:sqlite-3-18-dialect:${libs.versions.sqldelight.get()}")
         }
     }
+}
+
+// The iOS tests run on the simulator CI picks (REX_IOS_SIMULATOR, a device id), or Kotlin's default one
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let { device.set(it) }
 }
 
 // The tests over real posts run only when the test server or test data is there (CI's test-server job)
