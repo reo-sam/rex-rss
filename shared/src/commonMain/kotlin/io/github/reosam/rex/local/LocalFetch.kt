@@ -46,9 +46,6 @@ fun interface FeedFetcher {
 /** The User-Agent phone-only mode sends to every blog: says plainly what is asking and where to find it. */
 fun feedUserAgent(version: String) = "Rex/$version (+https://github.com/reo-sam/rex-rss)"
 
-/** The HTTP fetcher for this platform, with phone-only mode's limits (20 s, 5 MB). */
-expect fun httpFeedFetcher(userAgent: String): FeedFetcher
-
 data class FetchReport(
     /** Blogs asked for their feed this time; the others are waiting out a backoff. */
     val asked: Int,
