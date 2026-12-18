@@ -33,10 +33,17 @@ SEARCH_WORDS = ["AI", "China", "future", "book", "life", "money", "science"]
 UA = "Rex screenshots (+https://github.com/reo-sam/rex-rss)"
 
 
-def get(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.geturl(), r.read(5_000_000)
+def get(url, timeout=30, tries=3):
+    """Some sites now and then refuse a runner (403, 429); a second or third try often gets through."""
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.geturl(), r.read(5_000_000)
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(20 * (i + 1))
 
 
 class FeedLinks(HTMLParser):

@@ -222,7 +222,17 @@ def start_rex():
         raise RuntimeError("no first screen")
     tap_text("Shelf")
     tap_text("Next")
-    if not tap_text("Import Rex settings") or not pick_file(SETTINGS_NAME):
+    # The emulator's file picker sometimes fails on its first opening; try it three times
+    for attempt in range(3):
+        if tap_text("Import Rex settings") and pick_file(SETTINGS_NAME):
+            break
+        note("file picker attempt %d failed" % (attempt + 1))
+        for _ in range(3):
+            if find(by_text("Import Rex settings"), timeout=3):
+                break
+            back()
+        time.sleep(5)
+    else:
         raise RuntimeError("couldn't import the settings file")
     # The blogs fetch now; wait for the newest post of each Home blog to show, up to three minutes
     want = [b["newest"] for b in PLAN["blogs"] if b["level"] in ("front", "shelf")]
