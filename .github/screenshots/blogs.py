@@ -18,24 +18,38 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-# (name, site, known feed, level). The reader shot uses the first blog in READER_ORDER that answered:
-# dynomight first, whose posts show footnotes and expandable boxes.
+# (name, site, known feed, level). Levels are chosen so Home looks as it does in use
+# (Repository.home in shared/.../data/Repository.kt):
+# - Front holds the two blogs that post often, Astral Codex Ten and Tim Ferriss; each card shows the
+#   posts per blog set in Settings, so recent posts sit at the top of Home.
+# - Wait But Why and Gwern post rarely. On Shelf, a blog with no post for 30 days folds into the
+#   collapsed Older section, which shows how Rex keeps quiet blogs out of the way.
+# - Dynomight fills the Digest tab.
+# The reader shot uses the first blog in READER_ORDER that answered: Dynomight first, whose posts show
+# footnotes and expandable boxes.
 BLOGS = [
     ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "front"),
+    ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "front"),
     ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "shelf"),
     ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "shelf"),
     ("Dynomight", "https://dynomight.net/", "https://dynomight.net/feed.xml", "digest"),
-    ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "shelf"),
 ]
 READER_ORDER = ["Dynomight", "Wait But Why", "Astral Codex Ten", "Tim Ferriss", "Gwern"]
 SEARCH_WORDS = ["AI", "China", "future", "book", "life", "money", "science"]
 UA = "Rex screenshots (+https://github.com/reo-sam/rex-rss)"
 
 
-def get(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.geturl(), r.read(5_000_000)
+def get(url, timeout=30, tries=3):
+    """Some sites now and then refuse a runner (403, 429); a second or third try often gets through."""
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.geturl(), r.read(5_000_000)
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(20 * (i + 1))
 
 
 class FeedLinks(HTMLParser):
@@ -114,7 +128,7 @@ def main():
         "subscriptions": [{"feedUrl": b["feed"], "title": b["title"]} for b in ok],
         "display": {"theme": "system", "postsPerBlog": 2, "newBlogLevel": "shelf", "digestPeriod": "weekly"},
         "blogs": [{"feedUrl": b["feed"], "title": b["title"], "level": b["level"], "setByHand": True,
-                   "frontOrder": 1 if b["level"] == "front" else 0} for b in ok],
+                   "frontOrder": i + 1 if b["level"] == "front" else 0} for i, b in enumerate(ok)],
         "rules": rules,
     }
     with open(os.path.join(out, "rex-screenshots-settings.json"), "w") as f:
