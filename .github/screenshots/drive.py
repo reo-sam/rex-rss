@@ -149,7 +149,12 @@ def shot(name, theme):
     with open(os.path.join(OUT, file), "wb") as f:
         f.write(prev)
     taken.append(file)
-    note("saved %s" % file)
+    # What the picture holds, for checking the run from its log: the screen's text, the keyboard, and
+    # how bright it is (0 black to 255 white), which tells light from dark
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout[16:]
+    px = raw[:len(raw) // 4 * 4]
+    brightness = sum(px[i] + px[i + 1] + px[i + 2] for i in range(0, len(px), 4 * 97)) / (3 * len(range(0, len(px), 4 * 97))) if px else -1
+    note("saved %s: brightness %.0f, keyboard %s, text %s" % (file, brightness, keyboard_shown(), labels()[:18]))
 
 
 def at_home():

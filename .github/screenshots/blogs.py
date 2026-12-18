@@ -18,11 +18,12 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-# (name, site, known feed, level). The reader shot uses the first blog in READER_ORDER that answered,
+# (name, site, known feed, level). Wait But Why goes on Front because it posts rarely: a Front card keeps
+# every unopened post of the last 30 days, so a busy blog there would fill the whole Home screenshot. The reader shot uses the first blog in READER_ORDER that answered,
 # because Stratechery is mostly paywalled and its feed carries only the free part of each post.
 BLOGS = [
-    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "front"),
-    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "shelf"),
+    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "shelf"),
+    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "front"),
     ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "shelf"),
     ("Stratechery", "https://stratechery.com/", "https://stratechery.com/feed/", "digest"),
     ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "shelf"),
