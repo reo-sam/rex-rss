@@ -38,7 +38,7 @@ compose.desktop {
             // 65535 in the third part. (Test builds before 0.1 were numbered 1.0.<run>.)
             packageVersion = System.getenv("REX_RELEASE")?.removePrefix("v")?.takeIf { Regex("""\d+\.\d+\.\d+""").matches(it) }
                 ?: "0.1.${System.getenv("REX_VERSION_CODE")?.toIntOrNull()?.coerceIn(0, 65535) ?: 0}"
-            description = "A calm feed reader for Miniflux"
+            description = "A calm feed reader, on its own or with Miniflux"
             vendor = "Rex RSS"
             // From suggestRuntimeModules, plus elliptic-curve TLS for https servers
             modules("java.instrument", "java.management", "java.net.http", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
