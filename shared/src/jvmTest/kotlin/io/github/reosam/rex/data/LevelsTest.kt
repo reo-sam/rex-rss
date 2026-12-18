@@ -95,6 +95,21 @@ class LevelsTest {
     }
 
     @Test
+    fun aFrontCardShowsThePostsPerBlogFromSettings_EvenWithManyUnopenedPosts() {
+        val t = LevelTestData()
+        t.blog(1)
+        // Twelve unopened posts this month, one a day: more than any setting shows
+        val posts = (1..12).map { t.post(1, it * day) }
+        t.repo.setLevel(1, Level.Front)
+        assertEquals(posts.take(2), t.repo.home(2).single().posts.map { it.id })
+        assertEquals(posts.take(3), t.repo.home(3).single().posts.map { it.id })
+        // Reading the newest lets the next unopened one take its place; the count stays the same
+        t.repo.setRead(posts[0], true)
+        assertEquals(listOf(posts[1], posts[2]), t.repo.home(2).single().posts.map { it.id })
+        assertEquals(listOf(posts[1], posts[2], posts[3]), t.repo.home(3).single().posts.map { it.id })
+    }
+
+    @Test
     fun movingToFrontAppendsOrInsertsAtTheDroppedPlace() {
         val t = LevelTestData()
         for (i in 1L..4L) t.blog(i)
