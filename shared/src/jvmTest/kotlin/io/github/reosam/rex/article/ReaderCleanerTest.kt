@@ -142,6 +142,22 @@ class ReaderCleanerTest {
     }
 
     @Test
+    fun imagesStayLazyAndSendNoReferrerAsMinifluxMarksThem() {
+        val doc = shown(
+            """<p><img src="https://img.example/a.png" loading="lazy" decoding="async" referrerpolicy="no-referrer"></p>""" +
+                """<p><img src="https://img.example/b.png" loading="sometimes" referrerpolicy="unsafe-url"></p>""" +
+                """<p><a href="https://elsewhere.example/" referrerpolicy="no-referrer">link</a></p>""",
+        )
+        val (a, b) = doc.select("img")
+        assertEquals("lazy", a.attr("loading"))
+        assertEquals("no-referrer", a.attr("referrerpolicy"))
+        assertEquals("async", a.attr("decoding"))
+        assertFalse(b.hasAttr("loading"))
+        assertFalse(b.hasAttr("referrerpolicy"), "a policy that would send the post's full address goes")
+        assertEquals("no-referrer", doc.selectFirst("a[href^=https://elsewhere]")!!.attr("referrerpolicy"))
+    }
+
+    @Test
     fun aFeedCannotDressItsOwnMarkupAsRexs() {
         val doc = shown(
             """<p><a class="rex-dislike rex-on" href="https://evil.example/">Not for me</a></p>""" +

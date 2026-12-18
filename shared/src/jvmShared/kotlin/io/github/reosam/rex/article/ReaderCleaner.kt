@@ -40,7 +40,8 @@ private val readerSafelist: Safelist = Safelist()
     .addAttributes(":all", "id", "class", "title", "lang", "dir")
     .addAttributes("a", "href", "name", "rel", "rev", "role")
     .addAttributes("sup", "role").addAttributes("li", "role").addAttributes("section", "role").addAttributes("div", "role")
-    .addAttributes("img", "alt", "src", "srcset", "sizes", "width", "height")
+    .addAttributes("img", "alt", "src", "srcset", "sizes", "width", "height", "loading", "decoding", "fetchpriority", "referrerpolicy")
+    .addAttributes("a", "referrerpolicy")
     .addAttributes("source", "src", "srcset", "sizes", "media", "type")
     .addAttributes("video", "src", "poster", "width", "height")
     .addAttributes("audio", "src")
@@ -77,6 +78,9 @@ internal fun cleanReaderDocument(dirty: Document): Document {
         val kept = el.classNames().filterNot { it.startsWith("rex-", ignoreCase = true) }
         if (kept.isEmpty()) el.removeAttr("class") else el.attr("class", kept.joinToString(" "))
     }
+    // Miniflux marks images and links no-referrer and images lazy: kept, and only those safe values
+    for (el in body.select("[referrerpolicy]")) if (!el.attr("referrerpolicy").equals("no-referrer", true)) el.removeAttr("referrerpolicy")
+    for (el in body.select("img[loading]")) if (el.attr("loading").lowercase() !in setOf("lazy", "eager")) el.removeAttr("loading")
     // An inline picture is fine (it loads nothing); any other data: address is not
     for (img in body.select("img[src]")) {
         val src = img.attr("src").trim()

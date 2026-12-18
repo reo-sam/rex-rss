@@ -14,7 +14,10 @@ internal class CleaningAudit(raw: String, baseUrl: String) {
     /** Whether the post's visible text came through unchanged. */
     val textKept: Boolean = norm(before.body().text()) == norm(after.body().text())
 
-    /** Losses that would show in the reader: links, pictures, tables, ids, details. Empty when none. */
+    /**
+     * Losses that would show in the reader, or let it send more than before: links, pictures, tables, ids,
+     * details, players, and Miniflux's no-referrer and lazy-loading marks. Empty when none.
+     */
     val losses: Map<String, Int> = buildMap {
         fun lost(what: String, b: Int, a: Int) { if (b > a) put(what, b - a) }
         lost("web links", webLinks(before), webLinks(after))
@@ -25,6 +28,8 @@ internal class CleaningAudit(raw: String, baseUrl: String) {
         lost("details", before.select("details").size, after.select("details").size)
         lost("iframes with a web address", webFrames(before), webFrames(after))
         lost("audio and video", before.select("audio, video").size, after.select("audio, video").size)
+        lost("no-referrer marks", before.select("[referrerpolicy=no-referrer]").size, after.select("[referrerpolicy=no-referrer]").size)
+        lost("lazy-loading marks", before.select("img[loading=lazy]").size, after.select("img[loading=lazy]").size)
     }
 
     /** Links to anything but the web, mail or the post (tel:, app schemes) that became plain text. */
