@@ -337,3 +337,6 @@ finally:
     crashes = adb("logcat", "-d", "-s", "AndroidRuntime:E").strip()
     note("crashes: %s" % (crashes[-1500:] or "none"))
     report.close()
+
+if len(taken) < 18:  # 9 screens in light and dark; fail the run so a short set is not missed
+    sys.exit("only %d of 18 screenshots were taken" % len(taken))
