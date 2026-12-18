@@ -44,7 +44,7 @@ Rex is a native app for Android 10 or later, with Windows and Linux builds from 
 - **Sources:** everything goes through one `FeedSource` interface with two implementations: the Miniflux REST API with an API key, and on-device fetching of RSS, Atom and JSON Feed with conditional requests. FreshRSS (Google Reader API) could be a third.
 - **Source of truth:** with Miniflux, the server owns feeds, entries and read status, and Rex writes read and starred back so its web pages agree. On its own, the device owns everything. Either way Rex owns levels, rules, ratings and reading positions; a settings file carries them, and the subscription list, between devices and modes.
 - **Licence:** GPL-3.0, so anyone who distributes a modified version must publish its source.
-- **Distribution:** GitHub releases (0.1 to 0.3 so far: a signed APK, a Windows installer and a Debian package), which Obtainium can follow for updates; F-Droid requested after M5; Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
+- **Distribution:** GitHub releases (0.1 to 0.4 so far: a signed APK, a Windows installer and a Debian package), which Obtainium can follow for updates; F-Droid requested after M5; Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
 
 **Not planned for now:** iOS and Mac (set aside: no Mac, and Current already serves Miniflux users there); syncing Rex’s own state across devices (the settings file copies it, and Miniflux keeps posts and read status in step); discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.
 
@@ -75,17 +75,17 @@ Shows every post from that blog, newest first. Filtered posts sit in a collapsed
 
 ### Reader
 
-Opens at the place the user left off. Renders the full content the feed sent, with a one-tap fetch of the original page for truncated feeds. With Miniflux the fetch goes through the server first; on its own, Rex fetches the page on the device straight away. When the server is refused, as Bloomberg refuses it, Rex extracts the article on the phone instead and shows whatever the site gives a visitor (for Matt Levine, the lead photo and the opening paragraphs). When that is still shorter than a full article, the text ends with a plain line, "Continues on the site", that opens the post in the browser. From M5 it ends with a quiet thumbs-down and a link to the blog's page.
+Opens at the place the user left off. Renders the full content the feed sent, with a one-tap fetch of the original page for truncated feeds. With Miniflux the fetch goes through the server first; on its own, Rex fetches the page on the device straight away. When the server is refused, as Bloomberg refuses it, Rex extracts the article on the phone instead and shows whatever the site gives a visitor (for Matt Levine, the lead photo and the opening paragraphs). When that is still shorter than a full article, the text ends with a plain line, "Continues on the site", that opens the post in the browser. It ends with a quiet thumbs-down and a link to the blog's page.
 
 ### Everything view
 
 A flat, newest-first list of all posts, kept for completionists (law 6). It is reached from a menu, never shown as Home.
 
-Not built yet. It arrives in M5 with search, whose results need the same flat list.
+Shipped in M5 with search, whose results use the same list.
 
 ## Curation
 
-Curation has three layers, and the app works sensibly with none of them used. Levels shipped in M2; rules and thumbs-down are M5; Chef’s Choice comes later, if at all. Every layer is explainable: anything hidden is hidden by a rule the user can see.
+Curation has three layers, and the app works sensibly with none of them used. Levels shipped in M2, rules and thumbs-down in M5; Chef’s Choice comes later, if at all. Every layer is explainable: anything hidden is hidden by a rule the user can see.
 
 1. **Levels** (above): coarse, per blog, one drag.
 2. **Rules:** per blog or global, created from the blog page in three taps. Three kinds only: title contains a phrase; word count above or below a number; category or tag. Rules hide posts in the app and never delete them on the server.
@@ -181,12 +181,16 @@ Every screen reads from the device’s database, so nothing waits on the network
 | FeedLevel | feed, level, set by hand, Front order | App |
 | LocalFeed | feed address, ETag and Last-Modified, failures, next try, unsubscribed at | App, on its own only |
 | Entry | source id, feed, title, URL, published, word count, content, read and starred | The source |
+| EntryTag | entry, tag | The source |
+| EntrySearch | title and plain text of each post (FTS4) | App |
 | Position | entry, scroll fraction, updated | App |
 | ReadEvent | entry, opened, furthest point read, time spent | App |
 | LevelSuggestion | feed, from, to, created, accepted, dismissed or undone | App |
 | LevelChange | feed, from, to, time, automatic or by hand | App |
-| Rule | feed or global, kind (title phrase, word count, tag), value, came from a suggestion | App (M5) |
-| Dislike | entry, time | App (M5) |
+| Rule | feed or global, kind (title phrase, under or over N words, tag), value, came from a suggestion | App |
+| EntryHidden | entry, the rule that hides it | App |
+| Dislike | entry, time | App |
+| RuleSuggestion | feed, kind, value, waiting, accepted or declined | App |
 
 ## Milestones and build plan
 
@@ -196,6 +200,7 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 | Milestone | What shipped | Release |
 | --- | --- | --- |
+| M5 Filters and search | Three rule kinds per blog or global, a Filtered section with reasons, Hide posts like this, Settings → Filters, thumbs-down with suggested rules, tags kept from Miniflux and feeds, search of blogs and of post text (FTS4) with Miniflux’s server search, the Everything view, rules in the settings file | 0.4 |
 | M4 Standalone | On-device fetching of RSS, Atom and JSON Feed; first-run choice between Miniflux and the phone; OPML import and export; adding a blog by its address; unsubscribe with undo; moving between modes with levels kept | 0.3 |
 | M3.1 Settings | Start level for new blogs; Digest weekly, fortnightly or monthly; the settings file (export and import, never the API key); in-app manual; Sponsors link | 0.3 |
 | M3 Rendering | Footnote sheets, embed cards, a native image viewer, tables, expandable boxes, in-page links, render budget; maths left out | 0.2 |
@@ -205,10 +210,9 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M5 Filters and search.** The filtered section with a reason on every hidden post; the three rule kinds, per blog or global; thumbs-down in the reader; rules suggested from three disliked posts that share a phrase, tag or length band; search over titles and text of every stored post, and with Miniflux also through the server’s own search, which reaches posts no longer kept on the device; results show in the Everything view. *Gate:* after a week of normal use, recurring noise (open threads, paywall teasers) no longer reaches Home, every hidden post can be found with its reason, and search answers in under a second over the owner's posts.
-2. **M6 Listening.** Text-to-speech as described under Listening. The F-Droid request is filed when M5 ships, so it waits in the review queue while Listening is built, and asks for a reproducible build: F-Droid then publishes the APK signed with Rex’s own key, and a copy installed from GitHub or Obtainium updates from F-Droid too. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
-3. **M7 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
-4. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
+1. **M6 Listening.** Text-to-speech as described under Listening. The F-Droid request is filed when M5 ships, so it waits in the review queue while Listening is built, and asks for a reproducible build: F-Droid then publishes the APK signed with Rex’s own key, and a copy installed from GitHub or Obtainium updates from F-Droid too. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
+2. **M7 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
+3. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
 
@@ -217,7 +221,7 @@ For agent work, each milestone starts from a short task file: goal, screens touc
 | Risk | Mitigation |
 | --- | --- |
 | Too few people run Miniflux | The standalone mode (M4) needs no server |
-| Readers who rely on counts feel lost (reported of Current) | The Everything view (M5) and an optional per-level count, off by default |
+| Readers who rely on counts feel lost (reported of Current) | The Everything view and an optional per-level count, off by default |
 | Users abandon a reader that sends them to the browser (Fraidycat's problem) | Full in-app reading plus original-page fetch |
 | WebView rendering is slow or heavy on long posts | A template loaded once, JavaScript off, render budget checked in M3 (about 300 ms on reopening a post) |
 | Fetching on the phone drains the battery | Conditional requests, backoff for failing blogs, six fetches at once, an hourly WorkManager fetch that waits for Wi-Fi unless mobile data is allowed; an overnight battery check is still open |
