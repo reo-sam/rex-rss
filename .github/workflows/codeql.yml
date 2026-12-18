@@ -1,0 +1,69 @@
+# CodeQL scans Rex's Kotlin, the tools' Python and these workflows. Findings appear under Security →
+# Code scanning, and on pull requests that add them.
+name: CodeQL
+
+on:
+  push:
+    branches: [main, claude/project-thread-2l6lld] # TEMP: branch removed before the PR
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # No build cache: CodeQL sees only the Kotlin that is compiled in this run
+      - uses: gradle/actions/setup-gradle@v5
+        if: matrix.language == 'java-kotlin'
+        with:
+          cache-disabled: true
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # The shared code for Android and the desktop, and both apps. The Kotlin compiler runs inside
+      # Gradle, with no daemon, so CodeQL can watch it.
+      - name: Compile Rex
+        if: matrix.language == 'java-kotlin'
+        run: >
+          ./gradlew --console=plain --no-daemon --no-build-cache --no-configuration-cache
+          -Pkotlin.compiler.execution.strategy=in-process
+          :androidApp:assembleDebug :desktopApp:jar
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
