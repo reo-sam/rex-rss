@@ -31,6 +31,7 @@ Kotlin Multiplatform with Compose Multiplatform. Needs JDK 17 or later and the A
 
 - Design: [docs/SPEC.md](docs/SPEC.md) and the build tasks in [docs/tasks/](docs/tasks/)
 - Test server and fixtures: [docs/testing.md](docs/testing.md)
+- Security, and how to report a problem privately: [SECURITY.md](SECURITY.md)
 
 Licence: [GPL-3.0](LICENSE).
 
