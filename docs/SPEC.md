@@ -46,7 +46,7 @@ Rex is a native app for Android 10 or later, with Windows and Linux builds from 
 - **Licence:** GPL-3.0, so anyone who distributes a modified version must publish its source.
 - **Distribution:** GitHub releases (0.1 to 0.4 so far: a signed APK, a Windows installer and a Debian package), which Obtainium can follow for updates; F-Droid requested after M5; Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
 
-**Not planned for now:** iOS and Mac (set aside: no Mac, and Current already serves Miniflux users there); syncing Rex’s own state across devices (the settings file copies it, and Miniflux keeps posts and read status in step); discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.
+**Not planned for now:** an App Store build and Mac (the iPhone gets only an unsigned build for sideloading, M6); syncing Rex’s own state across devices (the settings file copies it, and Miniflux keeps posts and read status in step); discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.
 
 ## Core design
 
@@ -62,7 +62,7 @@ Every blog sits at one of four levels. All four appear on one Levels screen as b
 
 | Level | On Home | New posts |
 | --- | --- | --- |
-| Front | Pinned above the recency list | Unopened posts of the last 30 days take the card's places before newer opened ones; the card still shows 2 or 3 posts, as set |
+| Front | Pinned above the recency list | Stay at the top of the card until opened |
 | Shelf (default for new subscriptions) | In the recency list | Dim after 7 days; after 30 days without a post, the blog moves to a collapsed Older section at the foot of Home |
 | Digest | No | Collected into a weekly Digest tab |
 | Quiet | No | Only on the blog's page; the blog acts as a bookmark |
@@ -120,7 +120,7 @@ If a followed blog starts sending raw LaTeX, maths comes in as one small step (e
 
 ## Listening
 
-Rex reads posts aloud with the phone's own text-to-speech engine, the one Librera and similar readers use. It is planned as its own milestone (M6), right after filters and search, and is free, not a paid tier.
+Rex reads posts aloud with the phone's own text-to-speech engine, the one Librera and similar readers use. It is planned as its own milestone (M7), after the iPhone build, and is free, not a paid tier.
 
 - **Speech:** Android's built-in text-to-speech service, with whichever engine and voice the user has installed (Google, Samsung, RHVoice and others). No cloud voices and no cost per word.
 - **Text:** taken from the version on screen (feed or full article), paragraph by paragraph. Headings, lists and image captions are spoken; tables, code and maths are skipped with a short spoken note; footnotes are skipped unless chosen.
@@ -210,9 +210,10 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M6 Listening.** Text-to-speech as described under Listening. The F-Droid request is filed when M5 ships, so it waits in the review queue while Listening is built, and asks for a reproducible build: F-Droid then publishes the APK signed with Rex’s own key, and a copy installed from GitHub or Obtainium updates from F-Droid too. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
-2. **M7 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
-3. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
+1. **M6 iPhone build.** An unsigned `.ipa` for one tester, who sideloads it with SideStore under his own Apple ID; no App Store and no Apple signing. Five parts, one session each: the HTML and feed code moves to common code on Ksoup (a Kotlin port of jsoup), with the same output over the 443 posts; iOS targets with Keychain, native SQLite and Darwin networking; the app shell and the `.ipa` from a macOS CI job; the reader on `WKWebView` with page scripts off; background refresh with `BGAppRefreshTask`. Full articles on iPhone come only through Miniflux, since Readability has no iOS version. The F-Droid request goes in while this is built and asks for a reproducible build, so F-Droid publishes the APK signed with Rex’s own key. *Gate:* the tester uses Rex on his iPhone as on Android, reader included. The brief is `docs/tasks/M6.md`.
+2. **M7 Listening.** Text-to-speech as described under Listening. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
+3. **M8 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
+4. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
 
