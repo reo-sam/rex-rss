@@ -4,7 +4,7 @@ name: CodeQL
 
 on:
   push:
-    branches: [main, claude/project-thread-2l6lld] # TEMP: branch removed before the PR
+    branches: [main]
   pull_request:
   schedule:
     - cron: "17 3 * * 1" # Mondays, 03:17 UTC
