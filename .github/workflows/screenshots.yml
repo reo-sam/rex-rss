@@ -1,0 +1,92 @@
+# Screenshots of Rex for the README, the Releases page and app listings. Runs Rex on GitHub's emulator in
+# "Start on this phone" mode with five public blogs (Astral Codex Ten, Wait But Why, Gwern, Dynomight and
+# Tim Ferriss's blog), and saves Home, a blog's page, the reader, Levels, Digest, Search, Settings and
+# Filters in light and dark as the artifact rex-screenshots.
+#
+# This is the one job that fetches real blogs, and only these five: the tests never do, and nothing here
+# touches anyone's Miniflux or the private test data. Posts and images stay on the runner and the emulator;
+# nothing from the blogs is committed.
+#
+# Run it from Actions → Screenshots → Run workflow. It also runs on each release tag, and when this
+# workflow or its scripts change.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - .github/workflows/screenshots.yml
+      - .github/screenshots/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: Screenshots on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # A release build, as people install it (no debug labels), signed with a key made for this run only
+      - name: Release APK
+        env:
+          REX_VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.1.0-dev' }}
+        run: |
+          # Maven Central sometimes answers 429 (too many requests) for the lint tools; try again
+          for i in 1 2 3; do
+            REX_VERSION_NAME="${REX_VERSION_NAME#v}" ./gradlew --console=plain :androidApp:assembleRelease && break
+            [ "$i" = 3 ] && exit 1; sleep 60
+          done
+          keytool -genkeypair -keystore "$RUNNER_TEMP/screens.jks" -storepass screens -keypass screens \
+            -alias screens -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Rex screenshots"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/screens.jks" --ks-pass pass:screens --key-pass pass:screens \
+            --out "$RUNNER_TEMP/rex.apk" androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+
+      - name: Find and check the five blogs' feeds
+        run: python3 .github/screenshots/blogs.py "$RUNNER_TEMP/blogs"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Rex and take the screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 .github/screenshots/drive.py "$RUNNER_TEMP/rex.apk" "$RUNNER_TEMP/blogs/rex-screenshots-settings.json" "$RUNNER_TEMP/blogs/plan.json" screenshots
+
+      - name: Report
+        if: always()
+        run: cat screenshots/report.txt || true
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: rex-screenshots
+          path: |
+            screenshots/*.png
+            screenshots/report.txt
+          if-no-files-found: error
