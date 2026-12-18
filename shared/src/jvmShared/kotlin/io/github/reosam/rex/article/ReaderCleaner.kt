@@ -27,7 +27,7 @@ private const val REMOVED_WITH_CONTENT =
         "head, title, object, embed, param, track"
 
 /** The MathML elements Miniflux's sanitizer allows, kept by the reader with their content. */
-private val MATHML_TAGS = arrayOf(
+internal val MATHML_TAGS = arrayOf(
     "math", "mi", "mn", "mo", "ms", "mtext", "mrow", "msup", "msub", "msubsup", "mfrac", "msqrt", "mroot",
     "mover", "munder", "munderover", "mtable", "mtr", "mtd", "mspace", "mstyle", "semantics", "annotation",
 )

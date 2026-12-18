@@ -34,6 +34,33 @@ class RulesTest {
     }
 
     @Test
+    fun titleRulesIgnoreAccentsAndKeepVowelSignsInTheirWord() {
+        assertTrue(rule(RuleKind.TitleContains, "cafe").matchesPost("Café notes", 1, emptyList()), "accents ignored, as search ignores them")
+        assertTrue(rule(RuleKind.TitleContains, "Café").matchesPost("cafe notes", 1, emptyList()))
+        assertEquals(listOf("हिंदी", "दिवस"), matchWords("हिंदी दिवस"), "a vowel sign is part of its word")
+        assertTrue(rule(RuleKind.TitleContains, "हिंदी").matchesPost("हिंदी दिवस पर", 1, emptyList()))
+        assertFalse(rule(RuleKind.TitleContains, "हिंद").matchesPost("हिंदी दिवस", 1, emptyList()), "whole words only")
+        assertTrue(rule(RuleKind.TitleContains, "اردو شاعری").matchesPost("اردو شاعری کی تاریخ", 1, emptyList()))
+        assertEquals(listOf("उर्दू", "शायरी"), titleTokens("“उर्दू शायरी!”"), "tapping a word keeps its last vowel sign")
+    }
+
+    @Test
+    fun titleRulesMadeBeforeTheUpdateAreMatchedAgainOnce() {
+        val t = LevelTestData()
+        t.blog(1)
+        val id = t.post(1, HOUR_MS)
+        t.q.updateEntryText("Café notes", "", "", t.now - HOUR_MS, t.now, 500, id)
+        val (r, _) = t.repo.addRule(1, RuleKind.TitleContains, "cafe")
+        t.q.unhideRule(r.id) // as the old matching, which kept accents, left it
+        assertTrue(t.repo.filteredPosts(1).isEmpty())
+        t.repo.rematchTitleRulesOnce()
+        assertEquals(id, t.repo.filteredPosts(1).single().post.id)
+        t.q.unhideRule(r.id)
+        t.repo.rematchTitleRulesOnce()
+        assertTrue(t.repo.filteredPosts(1).isEmpty(), "only once")
+    }
+
+    @Test
     fun lengthsCompareTheWordCount() {
         val under = rule(RuleKind.Under, "150")
         assertTrue(under.matchesPost("Teaser", 149, emptyList()))

@@ -384,6 +384,7 @@ class RexApp(
     suspend fun syncIfStale() {
         // Right after an update, index the posts already stored, without waiting for the next sync
         runCatching { indexBackfill() }
+        runCatching { repo.rematchTitleRulesOnce() }
         if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
     }
 

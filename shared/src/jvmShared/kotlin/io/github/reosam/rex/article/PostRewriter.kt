@@ -444,8 +444,18 @@ internal fun srcsetCandidates(srcset: String): List<SrcsetCandidate> {
 
 // --- Tables -----------------------------------------------------------------------------------------
 
-/** Each outermost table goes in a box that scrolls sideways, so a wide table keeps its own layout. */
+/**
+ * Each outermost table, and each displayed formula, goes in a box that scrolls sideways, so a wide one
+ * keeps its own layout instead of squeezing or spilling off the screen.
+ */
 private fun tablesToScrollBoxes(root: Element) {
+    for (math in root.select("math[display=block]")) {
+        if (math.parents().any { it.hasClass("rex-scroll") }) continue
+        // A span, since a formula often sits inside a paragraph, where a div can't go
+        val box = Element("span").addClass("rex-scroll")
+        math.before(box)
+        box.appendChild(math)
+    }
     for (table in root.select("table")) {
         if (table.parents().any { it.tagName() == "table" || it.hasClass("rex-scroll") }) continue
         val box = Element("div").addClass("rex-scroll")

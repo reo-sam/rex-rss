@@ -64,14 +64,16 @@ private fun groupDigits(n: String): String = n.toLongOrNull()?.let { v ->
 } ?: n
 
 private val apostrophes = Regex("['\u2019\u02BC]")
-private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+private val nonWord = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 
 /**
- * The words of a title or phrase for matching: lower case, apostrophes dropped (so "don't" is one word),
- * everything else that isn't a letter or digit a break. "Open Thread #42" is open, thread, 42.
+ * The words of a title or phrase for matching: lower case, common accents removed as search removes them
+ * (so "cafe" matches "Café"), apostrophes dropped (so "don't" is one word), and everything else that isn't
+ * a letter, a digit or a mark belonging to a letter a break. "Open Thread #42" is open, thread, 42; the
+ * vowel signs of Hindi or Urdu stay inside their word.
  */
 fun matchWords(text: String): List<String> =
-    text.lowercase().replace(apostrophes, "").split(nonWord).filter { it.isNotEmpty() }
+    fold(text).replace(apostrophes, "").split(nonWord).filter { it.isNotEmpty() }
 
 /** Whether [title] holds [phrase] as whole words, in order, ignoring case and punctuation. */
 fun titleContains(title: String, phrase: String): Boolean {
@@ -182,8 +184,12 @@ fun roundedLength(words: Long, under: Boolean): Long? {
  */
 fun titleTokens(title: String): List<String> =
     title.split(Regex("\\s+"))
-        .map { it.trim { c -> !c.isLetterOrDigit() } }
+        .map { it.trim { c -> !c.isWordChar() } }
         .filter { t -> t.any { it.isLetterOrDigit() } }
+
+/** A letter, a digit, or a mark that belongs to a letter, such as a Hindi or Urdu vowel sign. */
+private fun Char.isWordChar(): Boolean = isLetterOrDigit() || category == CharCategory.NON_SPACING_MARK ||
+    category == CharCategory.COMBINING_SPACING_MARK || category == CharCategory.ENCLOSING_MARK
 
 /**
  * Tapping a word of the title: the chosen words stay one run, since a phrase matches only as words in a row.

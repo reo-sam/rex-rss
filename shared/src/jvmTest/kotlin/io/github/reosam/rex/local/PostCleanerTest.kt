@@ -28,4 +28,15 @@ class PostCleanerTest {
         assertEquals("https://blog.example/2026/a.png 1x, https://blog.example/2026/a2.png 2x, https://blog.example/2026/a3.png 1.5x",
             doc.selectFirst("img")!!.attr("srcset"))
     }
+
+    @Test
+    fun mathMLIsKeptAsMinifluxKeepsIt() {
+        val html = """<p>Half: <math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onclick="x()" href="https://evil.example"><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>"""
+        val doc = Jsoup.parseBodyFragment(cleanPostHtml(html, "https://blog.example/p/x"))
+        val math = doc.selectFirst("math")!!
+        assertEquals("block", math.attr("display"))
+        assertEquals("http://www.w3.org/1998/Math/MathML", math.attr("xmlns"))
+        assertEquals(setOf("xmlns", "display"), math.attributes().map { it.key }.toSet(), "no other attributes")
+        assertEquals(2, doc.select("math mfrac mn").size)
+    }
 }
