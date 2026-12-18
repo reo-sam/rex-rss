@@ -55,6 +55,12 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
+      # CodeQL reads Kotlin only up to 2.4.x for now, and Rex uses 2.5. For this scan alone, Rex is compiled
+      # with Kotlin 2.4.21, which reads the same code. Drop this step once CodeQL supports Rex's version.
+      - name: Kotlin 2.4 for CodeQL
+        if: matrix.language == 'java-kotlin'
+        run: sed -i 's/^kotlin = ".*"/kotlin = "2.4.21"/' gradle/libs.versions.toml && grep '^kotlin = ' gradle/libs.versions.toml
+
       # The shared code for Android and the desktop, and both apps. The Kotlin compiler runs inside
       # Gradle, with no daemon, so CodeQL can watch it.
       - name: Compile Rex
