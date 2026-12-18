@@ -285,11 +285,19 @@ def tour(theme):
             shell("input swipe 540 %d 540 500 600" % t.cy)
             time.sleep(2)
             shot("08-settings-theme", theme)
-        to_top()
-        f = scroll_to("Filters")
-        buttons = [n for n in nodes() if n.label() == "Filters" and n.cy < 2050]
-        if f and buttons:
+    # Filters, from a fresh Settings scrolled slowly: a tap on a list that is still moving only stops it
+    home()
+    if tap_text("Settings"):
+        for _ in range(8):
+            buttons = [n for n in nodes() if n.label() == "Filters" and 300 < n.cy < 2050]
+            if buttons:
+                break
+            shell("input swipe 540 1700 540 1100 900")
+            time.sleep(2)
+        if buttons:
             buttons[-1].tap(); time.sleep(3)
+            if find(by_text("Rules that hide posts", exact=False), timeout=2):
+                note("the Filters button didn't open Filters: %s" % labels()[:20])
             shot("09-filters", theme)
         else:
             note("no Filters button in Settings: %s" % labels()[:25])
