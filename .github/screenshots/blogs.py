@@ -18,14 +18,23 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-# (name, site, known feed, level). The reader shot uses the first blog in READER_ORDER that answered:
-# dynomight first, whose posts show footnotes and expandable boxes.
+# (name, site, known feed, level). Levels are chosen so Home shows a few posts from each blog
+# (Repository.home in shared/.../data/Repository.kt):
+# - A Front card keeps every unopened post of the last 30 days, up to 10, so a busy blog there fills the
+#   whole screen. Front therefore holds the two blogs that post rarely, Wait But Why and Gwern; on Front
+#   they show their newest posts however old.
+# - A Shelf blog with no post for 30 days drops into the collapsed Older section, which is why those two
+#   can't go on Shelf. The busy blogs, Astral Codex Ten and Tim Ferriss, go on Shelf, which shows each
+#   blog's newest few (Settings, "Posts per blog on Home").
+# - Dynomight fills the Digest tab.
+# The reader shot uses the first blog in READER_ORDER that answered: Dynomight first, whose posts show
+# footnotes and expandable boxes.
 BLOGS = [
-    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "front"),
-    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "shelf"),
-    ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "shelf"),
-    ("Dynomight", "https://dynomight.net/", "https://dynomight.net/feed.xml", "digest"),
+    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "front"),
+    ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "front"),
+    ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "shelf"),
     ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "shelf"),
+    ("Dynomight", "https://dynomight.net/", "https://dynomight.net/feed.xml", "digest"),
 ]
 READER_ORDER = ["Dynomight", "Wait But Why", "Astral Codex Ten", "Tim Ferriss", "Gwern"]
 SEARCH_WORDS = ["AI", "China", "future", "book", "life", "money", "science"]
@@ -121,7 +130,7 @@ def main():
         "subscriptions": [{"feedUrl": b["feed"], "title": b["title"]} for b in ok],
         "display": {"theme": "system", "postsPerBlog": 2, "newBlogLevel": "shelf", "digestPeriod": "weekly"},
         "blogs": [{"feedUrl": b["feed"], "title": b["title"], "level": b["level"], "setByHand": True,
-                   "frontOrder": 1 if b["level"] == "front" else 0} for b in ok],
+                   "frontOrder": i + 1 if b["level"] == "front" else 0} for i, b in enumerate(ok)],
         "rules": rules,
     }
     with open(os.path.join(out, "rex-screenshots-settings.json"), "w") as f:
