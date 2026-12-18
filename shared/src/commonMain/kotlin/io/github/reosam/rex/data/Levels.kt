@@ -63,9 +63,11 @@ const val DIM_AFTER_MS = 7 * DAY_MS
 /** A Shelf blog with no post for this long moves to Home's Older section. */
 const val OLDER_AFTER_MS = 30 * DAY_MS
 
-/** A Front blog's unread posts from this window stay at the top of its card, at most [FRONT_PINNED_MAX]. */
+/**
+ * A Front blog's unread posts from this window keep their place on its card ahead of newer read ones,
+ * within the card's posts-per-blog count from Settings.
+ */
 const val FRONT_PIN_WINDOW_MS = 30 * DAY_MS
-const val FRONT_PINNED_MAX = 10
 
 /**
  * Suggestions based on the share of posts opened start once Rex has recorded opens for this long.

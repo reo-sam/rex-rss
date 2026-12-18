@@ -89,8 +89,8 @@ class RexRepository(
     /**
      * Home, top to bottom: Front blogs in their dragged order, then Shelf blogs by when they last published,
      * then Shelf blogs with no post for 30 days (the Older section). Digest and Quiet blogs are not on Home.
-     * Each blog comes with its latest [postsPerBlog] posts; a Front blog's card also keeps every unread post
-     * of the last 30 days, however many, and lists them all newest first.
+     * Each blog comes with [postsPerBlog] posts, Front included. On Shelf they are the latest; on a Front card
+     * unread posts of the last 30 days are chosen first, then the latest, and the card lists them newest first.
      */
     fun home(postsPerBlog: Int): List<HomeBlog> {
         val limit = postsPerBlog.toLong()
@@ -107,15 +107,16 @@ class RexRepository(
                 }.executeAsList()
 
             front.map { f ->
-                val pinned = q.unreadSince(f.id, n - FRONT_PIN_WINDOW_MS, FRONT_PINNED_MAX.toLong()) { id, title, published, _ ->
+                val pinned = q.unreadSince(f.id, n - FRONT_PIN_WINDOW_MS, limit) { id, title, published, _ ->
                     HomePost(id, title, published, read = false)
                 }.executeAsList()
                 val pinnedIds = pinned.mapTo(HashSet()) { it.id }
                 val rest = latest(f.id, limit + pinned.size, dimOld = false)
                     .filter { it.id !in pinnedIds }
                     .take((postsPerBlog - pinned.size).coerceAtLeast(0))
-                // Which posts: every unopened one of the last 30 days, then the newest. In what order: newest
-                // first, always; unopened ones first put old posts above new ones and read as a sorting error.
+                // Which posts: unopened ones of the last 30 days, then the newest, [postsPerBlog] in all.
+                // In what order: newest first, always; unopened ones first put old posts above new ones
+                // and read as a sorting error.
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
             } + recent.map { f ->
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit, dimOld = true), HomeSection.Recent)
