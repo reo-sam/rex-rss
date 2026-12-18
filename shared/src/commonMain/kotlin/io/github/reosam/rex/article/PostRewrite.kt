@@ -7,7 +7,8 @@ package io.github.reosam.rex.article
 data class PostNote(val label: String, val html: String)
 
 /**
- * A post body made ready for the reader, whose WebView runs no script: footnote references point at
+ * A post body made ready for the reader, whose WebView runs no script: cleaned with the reader's
+ * allow-list, then footnote references point at
  * `rex-note:` addresses; links within the post become bare `#id` (in a note's copy, `rex-jump:`). [notes] holds each footnote by its id.
  */
 data class RewrittenPost(val body: String, val notes: Map<String, PostNote> = emptyMap())
@@ -22,17 +23,31 @@ const val JUMP_SCHEME = "rex-jump:"
 const val IMAGE_SCHEME = "rex-image:"
 
 /**
- * Rewrites a post's HTML for the reader, once per post. Never throws: on any error the post is shown as
- * it came, without footnote sheets.
+ * Cleans and rewrites a post's HTML for the reader, once per post. Never throws, and never passes the
+ * post through uncleaned: when the rewriting fails the post is shown cleaned but without footnote sheets,
+ * cards or the image viewer; when even the cleaning fails, a line that sends the reader to the site.
  */
 fun rewritePost(html: String, baseUrl: String): RewrittenPost =
     try {
         rewritePostHtml(html, baseUrl)
     } catch (e: Throwable) {
-        RewrittenPost(html)
+        try {
+            RewrittenPost(cleanPostForReader(html, baseUrl))
+        } catch (e: Throwable) {
+            RewrittenPost(UNSHOWABLE_POST)
+        }
     }
 
-/** The rewriting itself, with jsoup (shared by both JVM platforms). May throw; call [rewritePost]. */
+/** What the reader shows for a post its cleaning couldn't handle. The title above still links to the site. */
+const val UNSHOWABLE_POST = "<p>Rex couldn't show this post safely. Tap its title to read it on the site.</p>"
+
+/**
+ * The reader's allow-list cleaning alone (ReaderCleaner.kt): no scripts, styles, frames, forms, objects,
+ * embeds or event attributes; links only to the web, mail and places in the post. May throw.
+ */
+internal expect fun cleanPostForReader(html: String, baseUrl: String): String
+
+/** The cleaning and rewriting, with jsoup (shared by both JVM platforms). May throw; call [rewritePost]. */
 internal expect fun rewritePostHtml(html: String, baseUrl: String): RewrittenPost
 
 /** Percent-encodes [s] as UTF-8, leaving only letters, digits and `-._~`, for a `rex-…:` address. */

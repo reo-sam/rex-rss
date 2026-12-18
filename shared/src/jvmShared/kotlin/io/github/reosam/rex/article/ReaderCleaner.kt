@@ -1,0 +1,128 @@
+package io.github.reosam.rex.article
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.jsoup.safety.Cleaner
+import org.jsoup.safety.Safelist
+
+// The reader's own allow-list, applied to every post body right before it is shown, whichever way the
+// HTML came: Miniflux's copy, the phone's own feed reading (already cleaned by PostCleaner), Miniflux's
+// full article or the phone's Readability extract. Each of those is cleaned on its way in; this is the
+// last check, so the WebView never depends on another program's sanitizer being there and up to date.
+//
+// What gets through is plain document markup: text, headings, lists, quotes, code, tables, figures,
+// images (http, https and inline data: pictures), audio and video with their sources, details/summary,
+// and links to http, https, mailto and places in the post. Everything that runs, loads a page inside the
+// page or sends something (scripts, styles, frames, forms and their controls, objects, embeds, applets,
+// SVG, MathML, meta, link and base) is taken out, with its content. Players in iframes, embeds and
+// objects become an iframe carrying only the player's address, which the rewriting then turns into a
+// card that opens the video in its app or the browser: nothing of theirs loads in the reader.
+
+/** Takes out, with everything inside them, the elements that run, send or load a page within the page. */
+private const val REMOVED_WITH_CONTENT =
+    "script, style, noscript, template, applet, frame, frameset, noframes, form, input, button, select, " +
+        "textarea, datalist, option, optgroup, output, svg, math, canvas, dialog, portal, meta, link, base, " +
+        "head, title, object, embed, param, track"
+
+/** The reader's allow-list. Elements not on it are dropped and their text kept; attributes not on it go. */
+private val readerSafelist: Safelist = Safelist()
+    .addTags(
+        "a", "abbr", "acronym", "address", "article", "aside", "audio", "b", "bdi", "bdo", "big", "blockquote",
+        "br", "caption", "center", "cite", "code", "col", "colgroup", "dd", "del", "details", "dfn", "div",
+        "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+        "i", "iframe", "img", "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "picture", "pre", "q", "rp",
+        "rt", "rtc", "ruby", "s", "samp", "section", "small", "source", "span", "strike", "strong", "sub",
+        "summary", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "time", "tr", "tt", "u", "ul", "var",
+        "video", "wbr",
+    )
+    // Ids carry footnotes and in-page links; classes help find footnotes on pages that keep them
+    .addAttributes(":all", "id", "class", "title", "lang", "dir")
+    .addAttributes("a", "href", "name", "rel", "rev", "role")
+    .addAttributes("sup", "role").addAttributes("li", "role").addAttributes("section", "role").addAttributes("div", "role")
+    .addAttributes("img", "alt", "src", "srcset", "sizes", "width", "height")
+    .addAttributes("source", "src", "srcset", "sizes", "media", "type")
+    .addAttributes("video", "src", "poster", "width", "height")
+    .addAttributes("audio", "src")
+    .addAttributes("iframe", "src")
+    .addAttributes("ol", "start", "reversed", "type").addAttributes("li", "value")
+    .addAttributes("td", "rowspan", "colspan").addAttributes("th", "rowspan", "colspan", "scope")
+    .addAttributes("col", "span").addAttributes("colgroup", "span")
+    .addAttributes("details", "open").addAttributes("q", "cite").addAttributes("blockquote", "cite")
+    .addAttributes("time", "datetime").addAttributes("del", "datetime").addAttributes("ins", "datetime")
+    .addProtocols("a", "href", "http", "https", "mailto", "#")
+    .addProtocols("img", "src", "http", "https", "data")
+    .addProtocols("source", "src", "http", "https")
+    .addProtocols("video", "src", "http", "https")
+    .addProtocols("video", "poster", "http", "https")
+    .addProtocols("audio", "src", "http", "https")
+    .addProtocols("iframe", "src", "http", "https")
+    .addProtocols("q", "cite", "http", "https")
+    .addProtocols("blockquote", "cite", "http", "https")
+    .preserveRelativeLinks(true)
+
+/** Cleans [html] for the reader with the allow-list above. [baseUrl] is the post's address. */
+internal fun cleanReaderHtml(html: String, baseUrl: String): String =
+    cleanReaderDocument(Jsoup.parseBodyFragment(html, baseUrl)).body().html()
+
+/** The same, on a parsed document; returns a new document with the same base address. */
+internal fun cleanReaderDocument(dirty: Document): Document {
+    playersToFrames(dirty.body())
+    dirty.select(REMOVED_WITH_CONTENT).remove()
+    val clean = Cleaner(readerSafelist).clean(dirty)
+    clean.outputSettings().prettyPrint(false)
+    val body = clean.body()
+    // A feed's own classes never pass for Rex's (its cards, chips and end-of-post links)
+    for (el in body.select("[class]")) {
+        val kept = el.classNames().filterNot { it.startsWith("rex-", ignoreCase = true) }
+        if (kept.isEmpty()) el.removeAttr("class") else el.attr("class", kept.joinToString(" "))
+    }
+    // An inline picture is fine (it loads nothing); any other data: address is not
+    for (img in body.select("img[src]")) {
+        val src = img.attr("src").trim()
+        if (src.startsWith("data:", ignoreCase = true) && !src.startsWith("data:image/", ignoreCase = true)) img.removeAttr("src")
+    }
+    // srcset holds addresses too, which the allow-list doesn't check: only web ones stay
+    for (el in body.select("[srcset]")) {
+        val kept = srcsetCandidates(el.attr("srcset")).filter { webAddress(el, it.url) }
+        if (kept.isEmpty()) el.removeAttr("srcset") else el.attr("srcset", kept.joinToString(", ") { c ->
+            c.url + (c.width?.let { " ${it}w" } ?: c.density?.let { " ${it.toString().removeSuffix(".0")}x" } ?: "")
+        })
+    }
+    // A source with no address left is nothing; an image keeps its alt text, as it always did
+    body.select("source:not([src]):not([srcset])").remove()
+    return clean
+}
+
+/**
+ * Old-style players (`<embed src>`, `<object data>` or its `movie` param) become an iframe with only the
+ * player's address, so they get the same card as an iframe. One without a web address is removed later.
+ */
+private fun playersToFrames(body: Element) {
+    for (player in body.select("object, embed")) {
+        if (player.parents().any { it.tagName() == "object" }) continue // the embed inside an object: one card
+        val src = when (player.tagName()) {
+            "embed" -> player.attr("src")
+            else -> player.attr("data").ifBlank {
+                player.select("param").firstOrNull { it.attr("name").lowercase() in setOf("movie", "src", "url") }
+                    ?.attr("value").orEmpty()
+            }
+        }
+        if (!webAddress(player, src)) continue
+        player.replaceWith(Element("iframe").attr("src", absoluteOf(player, src.trim().let { if (it.startsWith("//")) "https:$it" else it })))
+    }
+}
+
+private fun absoluteOf(context: Element, url: String): String = try {
+    val base = context.baseUri()
+    if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+} catch (e: Exception) {
+    url.trim()
+}
+
+private fun webAddress(context: Element, url: String): Boolean {
+    val u = url.trim()
+    if (u.isEmpty()) return false
+    val abs = absoluteOf(context, if (u.startsWith("//")) "https:$u" else u)
+    return abs.startsWith("http://", ignoreCase = true) || abs.startsWith("https://", ignoreCase = true)
+}
