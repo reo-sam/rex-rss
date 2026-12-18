@@ -63,6 +63,7 @@ fun main() {
         override val hasMobileData: Boolean get() = false
 
         override val refreshHint: String get() = "use Sync now in Settings"
+        override val postMenuHint: String get() = "right-click"
 
         override val canUseFiles: Boolean get() = true
 

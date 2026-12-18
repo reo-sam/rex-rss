@@ -31,6 +31,7 @@ CREATE TABLE Entry (
 );
 
 CREATE INDEX Entry_feed_published ON Entry(feedId, published DESC, id DESC);
+CREATE INDEX Entry_published ON Entry(published DESC, id DESC);
 
 -- Post bodies live apart so lists never read them
 CREATE TABLE EntryContent (
@@ -163,6 +164,58 @@ CREATE TABLE LocalEntry (
 
 CREATE UNIQUE INDEX LocalEntry_feed_key ON LocalEntry(feedId, key);
 
+-- Filters and search (M5). Tags each post carries, from Miniflux or from the feed itself, as written
+-- (trimmed), one row per tag; compared case-insensitively.
+CREATE TABLE EntryTag (
+    entryId INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    PRIMARY KEY (entryId, tag)
+);
+
+-- Rules that hide posts in Rex (never on the server). `feedId` null: every blog. kind: 0 title contains a
+-- phrase, 1 under N words, 2 over N words, 3 tagged. `value` is the phrase, the number or the tag.
+CREATE TABLE Rule (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    fromSuggestion INTEGER NOT NULL DEFAULT 0
+);
+
+-- Which rule hides which post, kept up to date as posts arrive and rules change, so lists leave hidden
+-- posts out with one lookup instead of running the rules.
+CREATE TABLE EntryHidden (
+    entryId INTEGER NOT NULL,
+    ruleId INTEGER NOT NULL,
+    PRIMARY KEY (entryId, ruleId)
+);
+
+CREATE INDEX EntryHidden_rule ON EntryHidden(ruleId);
+
+-- Thumbs-down in the reader: "Not for me". Hides nothing by itself.
+CREATE TABLE Dislike (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL
+);
+
+-- Rules suggested from dislikes. kind and value as in Rule. state: 0 waiting, 1 accepted, 2 declined.
+CREATE TABLE RuleSuggestion (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    decidedAt INTEGER
+);
+
+CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
+
+-- Search: each post's title and plain text (with its full article's text when there is one), rowid = the
+-- post's id. FTS4, because Android 10's SQLite has no FTS5.
+CREATE VIRTUAL TABLE EntrySearch USING fts4(title, body, tokenize=unicode61 "remove_diacritics=1");
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -233,7 +286,7 @@ SELECT COUNT(*) FROM Entry WHERE serverGone = 1;
 -- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
 latestPosts:
 SELECT id, title, published, read FROM Entry
-WHERE feedId = :feedId
+WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :postsPerBlog;
 
@@ -241,17 +294,41 @@ LIMIT :postsPerBlog;
 entryChangeMarker:
 SELECT COUNT(*), SUM(read) FROM Entry;
 
--- Blog page: every post, newest first, a page at a time
+-- Blog page: every post no rule hides, newest first, a page at a time
 blogEntries:
 SELECT id, feedId, title, published, read, serverGone FROM Entry
-WHERE feedId = :feedId
+WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :limit OFFSET :offset;
+
+-- Blog page's Filtered section: the posts rules hide, newest first, each with the first rule made that hides it
+filteredEntries:
+SELECT Entry.id, Entry.title, Entry.published, Entry.read, Entry.serverGone, MIN(EntryHidden.ruleId) AS ruleId
+FROM Entry JOIN EntryHidden ON EntryHidden.entryId = Entry.id
+WHERE Entry.feedId = :feedId
+GROUP BY Entry.id
+ORDER BY Entry.published DESC, Entry.id DESC;
+
+filteredCount:
+SELECT COUNT(DISTINCT EntryHidden.entryId) FROM EntryHidden JOIN Entry ON Entry.id = EntryHidden.entryId
+WHERE Entry.feedId = ?;
+
+-- The first rule made that hides a post, or none
+hidingRule:
+SELECT MIN(ruleId) AS ruleId FROM EntryHidden WHERE entryId = ?;
 
 -- The reader's Next from a blog page: the next older post of the same blog
 nextInBlog:
 SELECT id FROM Entry
 WHERE feedId = :feedId AND (published < :published OR (published = :published AND id < :id))
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
+ORDER BY published DESC, id DESC
+LIMIT 1;
+
+-- The reader's Next from the Everything view: the next older post of any blog, hidden ones included
+nextInEverything:
+SELECT id FROM Entry
+WHERE published < :published OR (published = :published AND id < :id)
 ORDER BY published DESC, id DESC
 LIMIT 1;
 
@@ -339,18 +416,24 @@ levelChangesFor:
 SELECT * FROM LevelChange WHERE feedId = ? ORDER BY id;
 
 -- Every blog with its level (Shelf when it has none), for Home and the Levels screen
+-- lastShown: the newest post no rule hides, so a blog doesn't rise on Home for a hidden post. One or two
+-- index steps per blog.
 feedsWithLevels:
 SELECT Feed.id, Feed.title, Feed.siteUrl, Feed.lastPublished,
        COALESCE(FeedLevel.level, 1) AS level, COALESCE(FeedLevel.frontOrder, 0) AS frontOrder,
-       COALESCE(FeedLevel.byHand, 0) AS byHand
+       COALESCE(FeedLevel.byHand, 0) AS byHand,
+       (SELECT MAX(shown.published) FROM (SELECT e.published FROM Entry e WHERE e.feedId = Feed.id
+          AND NOT EXISTS (SELECT 1 FROM EntryHidden h WHERE h.entryId = e.id)
+          ORDER BY e.published DESC, e.id DESC LIMIT 1) shown) AS lastShown
 FROM Feed LEFT JOIN FeedLevel ON FeedLevel.feedId = Feed.id
 WHERE Feed.removed = 0
-ORDER BY Feed.lastPublished IS NULL, Feed.lastPublished DESC, Feed.title COLLATE NOCASE;
+ORDER BY lastShown IS NULL, lastShown DESC, Feed.title COLLATE NOCASE;
 
 -- A Front blog's posts not yet read and newer than :since, which stay at the top of its card
 unreadSince:
 SELECT id, title, published, read FROM Entry
 WHERE feedId = :feedId AND read = 0 AND published >= :since
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY published DESC, id DESC
 LIMIT :max;
 
@@ -361,6 +444,7 @@ FROM FeedLevel
 JOIN Feed ON Feed.id = FeedLevel.feedId
 JOIN Entry ON Entry.feedId = FeedLevel.feedId
 WHERE FeedLevel.level = 2 AND Feed.removed = 0 AND Entry.published >= :from AND Entry.published < :to
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY Entry.published DESC, Entry.id DESC;
 
 -- Posts Rex opened
@@ -423,6 +507,9 @@ SELECT value FROM KeyValue WHERE key = ?;
 putValue:
 INSERT OR REPLACE INTO KeyValue(key, value) VALUES (?, ?);
 
+deleteValue:
+DELETE FROM KeyValue WHERE key = ?;
+
 -- Settings file (export and import). Blogs are matched by feed address, posts by their link within a blog,
 -- so a file still applies after the Miniflux server is rebuilt and its numbers change.
 
@@ -448,6 +535,30 @@ exportOpens:
 SELECT Feed.feedUrl, Entry.url, ReadEvent.opened, ReadEvent.furthest, ReadEvent.timeSpent
 FROM ReadEvent JOIN Feed ON Feed.id = ReadEvent.feedId JOIN Entry ON Entry.id = ReadEvent.entryId
 ORDER BY ReadEvent.id;
+
+-- The settings file's rules (M5): every-blog rules have no blog
+exportRules:
+SELECT Rule.feedId, Rule.kind, Rule.value, Rule.createdAt, Rule.fromSuggestion, Feed.feedUrl, Feed.title
+FROM Rule LEFT JOIN Feed ON Feed.id = Rule.feedId
+ORDER BY Rule.id;
+
+exportDislikes:
+SELECT Feed.feedUrl, Entry.url, Dislike.at
+FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId JOIN Feed ON Feed.id = Entry.feedId
+ORDER BY Dislike.at, Dislike.entryId;
+
+-- Answered rule suggestions only: a waiting one is worked out afresh from the dislikes
+exportRuleSuggestions:
+SELECT Feed.feedUrl, RuleSuggestion.kind, RuleSuggestion.value, RuleSuggestion.createdAt, RuleSuggestion.state, RuleSuggestion.decidedAt
+FROM RuleSuggestion JOIN Feed ON Feed.id = RuleSuggestion.feedId
+WHERE RuleSuggestion.state != 0
+ORDER BY RuleSuggestion.id;
+
+importRuleSuggestion:
+INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
+
+ruleSuggestionExists:
+SELECT COUNT(*) FROM RuleSuggestion WHERE feedId = ? AND kind = ? AND value = ? COLLATE NOCASE AND state != 0;
 
 subscribedFeedUrls:
 SELECT id, feedUrl FROM Feed WHERE removed = 0;
@@ -584,6 +695,199 @@ deleteSuggestionsOf:
 DELETE FROM LevelSuggestion WHERE feedId = ?;
 deleteFeedSettingOf:
 DELETE FROM FeedSetting WHERE feedId = ?;
+
+-- Tags (M5)
+
+deleteTagsOf:
+DELETE FROM EntryTag WHERE entryId = ?;
+
+insertTag:
+INSERT OR IGNORE INTO EntryTag(entryId, tag) VALUES (?, ?);
+
+tagsOf:
+SELECT tag FROM EntryTag WHERE entryId = ? ORDER BY tag COLLATE NOCASE;
+
+-- Every tag on a blog's posts, for the rule editor
+tagsOfFeed:
+SELECT tag, COUNT(*) AS posts FROM EntryTag JOIN Entry ON Entry.id = EntryTag.entryId
+WHERE Entry.feedId = ?
+GROUP BY tag COLLATE NOCASE
+ORDER BY posts DESC, tag COLLATE NOCASE;
+
+deleteTagsIn:
+DELETE FROM EntryTag WHERE entryId IN ?;
+
+clearTags:
+DELETE FROM EntryTag;
+
+-- Search index (M5). rowid is the post's id.
+
+indexEntry:
+INSERT INTO EntrySearch(rowid, title, body) VALUES (?, ?, ?);
+
+unindexEntry:
+DELETE FROM EntrySearch WHERE rowid = ?;
+
+unindexEntries:
+DELETE FROM EntrySearch WHERE rowid IN ?;
+
+clearSearch:
+DELETE FROM EntrySearch;
+
+isIndexed:
+SELECT COUNT(*) FROM EntrySearch WHERE rowid = ?;
+
+indexedCount:
+SELECT COUNT(*) FROM EntrySearch;
+
+-- Posts not yet in the index, a batch at a time, newest first so recent posts are searchable soonest
+unindexedEntries:
+SELECT Entry.id, Entry.title, COALESCE(EntryContent.content, '') AS content, FullContent.content AS fullContent
+FROM Entry
+LEFT JOIN EntryContent ON EntryContent.entryId = Entry.id
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.id NOT IN (SELECT rowid FROM EntrySearch)
+ORDER BY Entry.published DESC
+LIMIT :limit;
+
+-- Search (M5): posts whose title or text matches, title matches first, each part newest first.
+-- :anywhere and :inTitle are FTS4 match expressions built by searchExpression().
+searchPosts:
+SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
+       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId,
+       CASE WHEN Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :inTitle) THEN 1 ELSE 0 END AS inTitle
+FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+WHERE Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :anywhere)
+ORDER BY inTitle DESC, Entry.published DESC, Entry.id DESC
+LIMIT :limit OFFSET :offset;
+
+-- The Everything view: every stored post, newest first, a page at a time
+everything:
+SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
+       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId
+FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+ORDER BY Entry.published DESC, Entry.id DESC
+LIMIT :limit OFFSET :offset;
+
+-- A post's indexed text, for a result's snippet
+searchText:
+SELECT body FROM EntrySearch WHERE rowid = ?;
+
+-- Rules (M5)
+
+allRules:
+SELECT * FROM Rule ORDER BY id;
+
+ruleById:
+SELECT * FROM Rule WHERE id = ?;
+
+rulesOfFeed:
+SELECT * FROM Rule WHERE feedId = ? ORDER BY id;
+
+insertRule:
+INSERT INTO Rule(feedId, kind, value, createdAt, fromSuggestion) VALUES (?, ?, ?, ?, ?);
+
+updateRule:
+UPDATE Rule SET feedId = ?, kind = ?, value = ? WHERE id = ?;
+
+deleteRule:
+DELETE FROM Rule WHERE id = ?;
+
+-- How many posts each rule hides
+-- For tests that shape posts
+updateWordCount:
+UPDATE Entry SET wordCount = ? WHERE id = ?;
+
+countHiddenBy:
+SELECT COUNT(*) FROM EntryHidden WHERE ruleId = ?;
+
+ruleHiddenCounts:
+SELECT ruleId, COUNT(*) AS posts FROM EntryHidden GROUP BY ruleId;
+
+hide:
+INSERT OR IGNORE INTO EntryHidden(entryId, ruleId) VALUES (?, ?);
+
+unhideRule:
+DELETE FROM EntryHidden WHERE ruleId = ?;
+
+unhideEntry:
+DELETE FROM EntryHidden WHERE entryId = ?;
+
+-- What rule matching needs of each post in a rule's reach (one blog, or every blog when :feedId is null)
+ruleCandidates:
+SELECT id, title, wordCount FROM Entry WHERE :feedId IS NULL OR feedId = :feedId;
+
+tagsInReach:
+SELECT EntryTag.entryId, EntryTag.tag FROM EntryTag JOIN Entry ON Entry.id = EntryTag.entryId
+WHERE :feedId IS NULL OR Entry.feedId = :feedId;
+
+-- Dislikes, rules and their effects: cleared with their posts
+
+deleteHiddenIn:
+DELETE FROM EntryHidden WHERE entryId IN ?;
+
+deleteDislikesIn:
+DELETE FROM Dislike WHERE entryId IN ?;
+
+deleteRulesOf:
+DELETE FROM Rule WHERE feedId = ?;
+
+deleteRuleSuggestionsOf:
+DELETE FROM RuleSuggestion WHERE feedId = ?;
+
+clearHidden:
+DELETE FROM EntryHidden;
+clearDislikes:
+DELETE FROM Dislike;
+clearRules:
+DELETE FROM Rule;
+clearRuleSuggestions:
+DELETE FROM RuleSuggestion;
+
+-- Thumbs-down: a post marked "Not for me"
+addDislike:
+INSERT OR REPLACE INTO Dislike(entryId, at) VALUES (?, ?);
+
+removeDislike:
+DELETE FROM Dislike WHERE entryId = ?;
+
+isDisliked:
+SELECT COUNT(*) FROM Dislike WHERE entryId = ?;
+
+allDislikes:
+SELECT * FROM Dislike ORDER BY at, entryId;
+
+-- One blog's disliked posts since a time, for the suggestion finder
+dislikedPosts:
+SELECT Entry.id, Entry.title, Entry.wordCount, Dislike.at FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId
+WHERE Entry.feedId = :feedId AND Dislike.at >= :since
+ORDER BY Dislike.at, Entry.id;
+
+-- Posts of one blog read to the end (a ReadEvent at 0.9 or more) since a time
+readToEnd:
+SELECT DISTINCT entryId FROM ReadEvent WHERE feedId = :feedId AND opened >= :since AND furthest >= 0.9;
+
+-- One blog's posts published since a time
+postsSince:
+SELECT id FROM Entry WHERE feedId = :feedId AND published >= :since;
+
+addRuleSuggestion:
+INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state) VALUES (?, ?, ?, ?, 0);
+
+ruleSuggestionsOf:
+SELECT * FROM RuleSuggestion WHERE feedId = ? ORDER BY id;
+
+allRuleSuggestions:
+SELECT * FROM RuleSuggestion ORDER BY id;
+
+waitingRuleSuggestion:
+SELECT * FROM RuleSuggestion WHERE feedId = ? AND state = 0 ORDER BY id DESC LIMIT 1;
+
+ruleSuggestionById:
+SELECT * FROM RuleSuggestion WHERE id = ?;
+
+decideRuleSuggestion:
+UPDATE RuleSuggestion SET state = ?, decidedAt = ? WHERE id = ?;
 
 -- Export OPML: every subscribed blog, either mode
 subscriptions:

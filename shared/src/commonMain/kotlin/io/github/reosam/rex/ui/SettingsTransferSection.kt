@@ -99,6 +99,8 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                         else -> "${p.blogsFound} of its blogs are subscribed here and take their levels and choices."
                     })
                     append(" Text, theme and posts per blog are replaced. Blogs not in the file keep theirs.")
+                    if (p.rulesToAdd > 0) append(if (p.rulesToAdd == 1) " 1 rule is added; rules here stay."
+                        else " ${p.rulesToAdd} rules are added; rules here stay.")
                 }, modifier = Modifier.testTag("importSummary"))
                 val missing = p.toSubscribe.size
                 if (missing > 0) {
@@ -122,6 +124,7 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
                         if (r.subscribed > 0) append(if (r.subscribed == 1) "Subscribed to 1 blog. " else "Subscribed to ${r.subscribed} blogs. ")
                         append(if (r.blogsApplied == 1) "Imported settings for 1 blog." else "Imported settings for ${r.blogsApplied} blogs.")
                         if (r.blogsMissing > 0) append(if (r.blogsMissing == 1) " 1 blog in the file isn't subscribed here." else " ${r.blogsMissing} blogs in the file aren't subscribed here.")
+                        if (r.rulesAdded > 0) append(if (r.rulesAdded == 1) " Added 1 rule." else " Added ${r.rulesAdded} rules.")
                     }
                     onImported()
                     if (r.subscribed > 0) onSubscribed()

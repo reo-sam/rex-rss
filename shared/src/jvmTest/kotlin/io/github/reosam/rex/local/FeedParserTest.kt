@@ -273,4 +273,31 @@ class FeedParserTest {
         assertNull(parseDate("yesterday"))
         assertNull(parseDate(""))
     }
+
+    @Test
+    fun tagsFromEachFormat() {
+        val rss = parse(
+            """<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>T</title>
+              <category>Channel tag, not a post's</category>
+              <item><title>A</title><link>https://blog.example/a</link>
+                <category> Physics </category><category domain="x"><![CDATA[Long  read]]></category>
+                <category>physics</category><category> </category><dc:subject>Essays</dc:subject></item>
+            </channel></rss>"""
+        )
+        assertEquals(listOf("Physics", "Long read", "Essays"), rss.entries.single().tags)
+
+        val atom = parse(
+            """<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+              <entry><id>1</id><title>A</title><category term="Maps"/><category term="" label="Travel"/></entry>
+            </feed>"""
+        )
+        assertEquals(listOf("Maps", "Travel"), atom.entries.single().tags)
+
+        val json = parse(
+            """{"version":"https://jsonfeed.org/version/1.1","title":"T",
+               "items":[{"id":"1","title":"A","content_text":"x","tags":["Code", 3, "code", "Notes"]}]}"""
+        )
+        assertEquals(listOf("Code", "Notes"), json.entries.single().tags)
+        assertEquals(emptyList(), parse("""<rss version="2.0"><channel><item><title>A</title></item></channel></rss>""").entries.single().tags)
+    }
 }

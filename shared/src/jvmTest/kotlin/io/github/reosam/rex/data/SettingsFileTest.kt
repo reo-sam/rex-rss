@@ -100,6 +100,63 @@ class SettingsFileTest {
     }
 
     @Test
+    fun rulesDislikesAndAnsweredSuggestionsTravelAndImportOnlyAdds() {
+        val phone = phone()
+        phone.repo.addRule(null, RuleKind.TitleContains, "Open Thread")
+        phone.repo.addRule(1, RuleKind.Over, "3000")
+        phone.repo.addRule(3, RuleKind.Tagged, "podcast") // Gamma isn't on the PC
+        val disliked = phone.q.entryIdByUrl(1, "https://blog1.example/1").executeAsOne()
+        phone.repo.toggleDislike(disliked)
+        phone.q.addRuleSuggestion(1, RuleKind.TitleContains.code, "Links for", now - day)
+        val suggestion = phone.q.allRuleSuggestions().executeAsList().last()
+        phone.q.decideRuleSuggestion(2, now, suggestion.id)
+        val json = transfer(phone).export("")
+        val file = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(SettingsFile.serializer(), json)
+        assertEquals(listOf(null, "https://blog1.example/feed", "https://blog3.example/feed"), file.rules.map { it.feedUrl })
+        assertEquals(listOf("title", "over", "tag"), file.rules.map { it.kind })
+        assertEquals(1, file.dislikes.size)
+        assertEquals("declined", file.ruleSuggestions.single().state)
+
+        val pc = pc()
+        pc.q.upsertEntry(503, 101, "A long one", "https://blog1.example/9", "", now - day, now, 5000, 0, 0)
+        // The PC has rules of its own: one the same as the phone's, whatever the case, and one more
+        pc.repo.addRule(null, RuleKind.TitleContains, "open thread")
+        val (own, _) = pc.repo.addRule(102, RuleKind.Under, "100")
+        val preview = transfer(pc).preview(json)
+        assertEquals(1, preview.rulesToAdd, "only Alpha's length rule is new and has its blog here")
+        val result = transfer(pc).apply(preview)
+        assertEquals(1, result.rulesAdded)
+        assertEquals(1, result.dislikesAdded)
+        val rules = pc.repo.rules()
+        assertEquals(3, rules.size, "nothing deleted, nothing twice")
+        assertTrue(rules.any { it.id == own.id })
+        val added = rules.single { it.kind == RuleKind.Over }
+        assertEquals(101L, added.feedId)
+        assertEquals(added.id, pc.q.hidingRule(503).executeAsOne().ruleId, "the rule applies on arrival")
+        assertTrue(pc.repo.isDisliked(501), "the thumbs-down found its post by link")
+        assertEquals(1L, pc.q.ruleSuggestionExists(101, RuleKind.TitleContains.code, "links for").executeAsOne(),
+            "the declined suggestion stays declined")
+
+        val again = transfer(pc).apply(transfer(pc).preview(json))
+        assertEquals(0, again.rulesAdded)
+        assertEquals(0, again.dislikesAdded)
+        assertEquals(3, pc.repo.rules().size)
+    }
+
+    @Test
+    fun aFileFromVersionZeroPointThreeStillImports() {
+        val old = """{"format": "rex-settings", "version": 1, "exportedAt": $now,
+            "blogs": [{"feedUrl": "https://blog1.example/feed", "level": "front"}]}"""
+        val pc = pc()
+        val preview = transfer(pc).preview(old)
+        assertEquals(0, preview.rulesToAdd)
+        val result = transfer(pc).apply(preview)
+        assertEquals(1, result.blogsApplied)
+        assertEquals(0, result.rulesAdded)
+        assertEquals(Level.Front, pc.repo.level(101))
+    }
+
+    @Test
     fun otherFilesAreRefusedWithAPlainReason() {
         val t = pc()
         assertEquals("This isn't a Rex settings file.",

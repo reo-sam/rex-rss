@@ -54,6 +54,7 @@ import io.github.reosam.rex.article.rewritePost
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.data.ReaderPost
+import io.github.reosam.rex.data.RuleSuggestion
 import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -71,6 +72,8 @@ class PostBodyState(
     val openNote: (String) -> Unit = {},
     /** An image was tapped: the address of its largest version, to show full screen. */
     val openImage: (String) -> Unit = {},
+    /** A link at the end of the post was tapped: thumbs-down, the blog's page, or an answer to a suggestion. */
+    val action: (String) -> Unit = {},
     /** When the reader started on this post, before the rewriting; the render time counts from here. */
     val startedAt: TimeMark = TimeSource.Monotonic.markNow(),
 ) {
@@ -96,6 +99,7 @@ fun routeReaderLink(url: String, state: PostBodyState, jump: (String) -> Unit) {
         url.startsWith(NOTE_SCHEME) -> state.openNote(decodeRexPart(url.removePrefix(NOTE_SCHEME)))
         url.startsWith(JUMP_SCHEME) -> jump(decodeRexPart(url.removePrefix(JUMP_SCHEME)))
         url.startsWith(IMAGE_SCHEME) -> state.openImage(decodeRexPart(url.removePrefix(IMAGE_SCHEME)))
+        url.startsWith(ACTION_SCHEME) -> state.action(url.removePrefix(ACTION_SCHEME))
         else -> state.openLink(url)
     }
 }
@@ -125,6 +129,8 @@ fun ReaderScreen(
     showTextOptions: Boolean = false,
     onDismissTextOptions: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** "More from this blog", at the end of the post. */
+    onOpenBlog: (Long) -> Unit = {},
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
     if (post == null) {
@@ -190,8 +196,35 @@ fun ReaderScreen(
     val notes by rememberUpdatedState(rewritten.notes)
     var openNote by remember(entryId) { mutableStateOf<Pair<String, PostNote>?>(null) }
     var viewImage by remember(entryId) { mutableStateOf<String?>(null) }
-    val html = remember(entryId, palette, text, rewritten) {
-        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text)
+    // The end of the post: thumbs-down, the blog's page, and a suggestion the thumbs-downs made
+    var disliked by remember(entryId) { mutableStateOf(rex.repo.isDisliked(entryId)) }
+    var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
+    var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
+    val end = if (platform.showsPostsInApp) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
+    val html = remember(entryId, palette, text, rewritten, end) {
+        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text, end)
+    }
+    fun endAction(action: String) {
+        when {
+            action == ACTION_DISLIKE -> {
+                val (now, made) = rex.repo.toggleDislike(entryId)
+                disliked = now
+                if (made != null) { suggestion = made; suggestionNote = null }
+            }
+            action == ACTION_BLOG -> onOpenBlog(post.feedId)
+            action.startsWith(ACTION_SUGGEST_HIDE) || action.startsWith(ACTION_SUGGEST_NO) -> {
+                val hide = action.startsWith(ACTION_SUGGEST_HIDE)
+                val id = action.removePrefix(if (hide) ACTION_SUGGEST_HIDE else ACTION_SUGGEST_NO).toLongOrNull() ?: return
+                val made = rex.repo.answerSuggestion(id, hide)
+                suggestion = null
+                suggestionNote = when {
+                    !hide -> "Rex won't suggest this again for this blog."
+                    made == null -> null
+                    made.second == 1 -> "Hidden 1 post. The rule is in Settings, Filters."
+                    else -> "Hidden ${made.second} posts. The rule is in Settings, Filters."
+                }
+            }
+        }
     }
     val state = remember(entryId, showingFull) {
         PostBodyState(
@@ -213,6 +246,7 @@ fun ReaderScreen(
             },
             openNote = { id -> notes[id]?.let { openNote = id to it } },
             openImage = { url -> viewImage = url },
+            action = { endAction(it) },
             startedAt = openedAt,
         )
     }

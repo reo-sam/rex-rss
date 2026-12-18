@@ -67,4 +67,18 @@ class LocalStoreTest {
         assertEquals(1, a.added); assertEquals(1, b.added)
         assertTrue(q.allEntryIds().executeAsList().distinct().size == 2)
     }
+
+    @Test
+    fun tagsAreKeptAndFilledInForPostsStoredBeforeRexKeptThem() {
+        val feedId = store.subscribe("https://b.example/feed", "b.example")
+        val tagged = "<item><guid>1</guid><title>One</title><description>first</description><category>Maps</category></item>"
+        store.store(feedId, rss(tagged))
+        val id = q.allEntryIds().executeAsOne()
+        assertEquals(listOf("Maps"), q.tagsOf(id).executeAsList())
+        assertEquals(1L, q.indexedCount().executeAsOne())
+        // Stored by an older Rex: same post, no tags yet. The whole feed fetched again fills them in.
+        q.deleteTagsOf(id)
+        assertEquals(StoreResult(0, 0, 1), store.store(feedId, rss(tagged)))
+        assertEquals(listOf("Maps"), q.tagsOf(id).executeAsList())
+    }
 }

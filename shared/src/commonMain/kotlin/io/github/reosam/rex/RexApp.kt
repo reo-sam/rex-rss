@@ -1,5 +1,8 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.SearchIndex
+import io.github.reosam.rex.data.ServerPost
+import io.github.reosam.rex.data.serverSearch
 import io.github.reosam.rex.data.SettingsTransfer
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
@@ -35,6 +38,7 @@ import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -42,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
@@ -280,10 +285,12 @@ class RexApp(
                 ids.chunked(500).forEach { chunk ->
                     q.deleteEntries(chunk); q.deleteContents(chunk); q.deletePositions(chunk)
                     q.deleteFullContents(chunk); q.deleteOutboxRows(chunk); q.deleteStarOutboxRows(chunk)
+                    q.deleteTagsIn(chunk); q.unindexEntries(chunk); q.deleteHiddenIn(chunk); q.deleteDislikesIn(chunk)
                 }
                 q.deleteLocalEntriesOf(feedId); q.deleteLocalFeed(feedId); q.deleteFeed(feedId)
                 q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
                 q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
+                q.deleteRulesOf(feedId); q.deleteRuleSuggestionsOf(feedId)
             }
         }
     }
@@ -295,13 +302,56 @@ class RexApp(
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.value = _status.value.copy(running = true)
-        return try {
+        val report = try {
             engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _status.value = SyncStatus(running = false, lastError = e.message)
+            indexBackfill()
             throw e
         }
+        indexBackfill()
+        return report
     }
+
+    /**
+     * Adds posts stored before the search index existed to it, a batch at a time: when Rex is opened after
+     * an update, and after each sync until it's done. Search works meanwhile, over the posts already in.
+     */
+    private suspend fun indexBackfill() {
+        if (backfilling) return
+        backfilling = true
+        try {
+            // Small batches with a yield between, so the screen keeps drawing while an update indexes
+            while (SearchIndex.backfillPending(db)) {
+                if (SearchIndex.backfill(db, batch = 50) == 0) break
+                yield()
+            }
+        } finally {
+            backfilling = false
+        }
+    }
+    private var backfilling = false
+
+    /**
+     * The server's own search for [query], keeping the posts Rex doesn't have. Null in phone-only mode,
+     * which has no server; throws when the server can't be reached.
+     */
+    suspend fun searchServer(query: String): List<ServerPost>? {
+        if (isPhoneOnly) return null
+        val source = source() ?: return null
+        return serverSearch(db, source, query)
+    }
+
+    /** Stores a post the server's search found, like any synced post, and returns its id. */
+    suspend fun keepServerPost(post: ServerPost): Long {
+        engine.keep(post.entry)
+        return post.entry.id
+    }
+
+    /** Whether posts stored before search existed are still being added to the index. */
+    val searchStillIndexing: Boolean get() = SearchIndex.backfillPending(db)
 
     /** Sends queued read status only. */
     suspend fun pushOutbox(): Int = tracked {
@@ -327,8 +377,13 @@ class RexApp(
         return result.content
     }
 
-    /** Syncs when signed in and the last sync is over 15 minutes old: called when the app is opened. */
+    /**
+     * Called when the app is opened: finishes indexing posts stored before an update, then syncs when signed
+     * in and the last sync is over 15 minutes old.
+     */
     suspend fun syncIfStale() {
+        // Right after an update, index the posts already stored, without waiting for the next sync
+        runCatching { indexBackfill() }
         if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
     }
 

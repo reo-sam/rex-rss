@@ -208,4 +208,28 @@ class SyncEngineTest {
         val front = db.rexQueries.allLevels().executeAsList().filter { it.level == 0L }.sortedBy { it.frontOrder }.map { it.feedId }
         assertEquals(listOf(1L, 5L), front)
     }
+
+    @Test
+    fun tagsAreStoredAndPostsStoredBeforeTagsGetThemFromOneFullSync() = runTest {
+        server.addFeed(1, "Alpha")
+        server.addEntry(1, 1, published = now - day, tags = listOf("Physics"))
+        server.addEntry(2, 1, published = now - day)
+        sync.sync(server)
+        val q = db.rexQueries
+        assertEquals(listOf("Physics"), q.tagsOf(1).executeAsList())
+        assertEquals(2L, q.indexedCount().executeAsOne(), "new posts go straight into the search index")
+
+        // An update from a Rex that kept no tags: the same posts, unchanged on the server, now with tags
+        q.deleteTagsOf(1)
+        server.entries[2] = server.entries[2]!!.copy(tags = listOf("Essays", "essays"))
+        q.putValue(io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL, "1")
+        now += 60_000
+        val report = sync.sync(server)
+        assertTrue(report.full, "the backfill walks every post")
+        assertEquals(listOf("Physics"), q.tagsOf(1).executeAsList())
+        assertEquals(listOf("Essays"), q.tagsOf(2).executeAsList())
+        assertNull(q.getValue(io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL).executeAsOneOrNull())
+        now += 60_000
+        assertFalse(sync.sync(server).full, "only once")
+    }
 }

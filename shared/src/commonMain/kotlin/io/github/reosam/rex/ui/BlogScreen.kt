@@ -32,6 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.BlogPost
+import io.github.reosam.rex.data.FilteredPost
+import io.github.reosam.rex.data.Rule
+import io.github.reosam.rex.data.RuleSuggestion
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AssistChip
 import io.github.reosam.rex.data.ageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -50,6 +57,10 @@ fun BlogScreen(
     /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
     onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** "Hide posts like this…" from a post's menu; null: no menu. */
+    onHideLikeThis: ((Long) -> Unit)? = null,
+    /** This blog's own rules, in Filters; null hides the row. */
+    onOpenFilters: (() -> Unit)? = null,
 ) {
     val feed = remember(feedId) { rex.repo.feed(feedId) }
     var posts by remember(feedId) { mutableStateOf<List<BlogPost>>(emptyList()) }
@@ -62,6 +73,11 @@ fun BlogScreen(
     var levelMenuOpen by remember(feedId) { mutableStateOf(false) }
     // Phone-only mode: why the blog isn't being fetched, if it isn't; refreshed with its posts
     var fetchProblem by remember(feedId) { mutableStateOf(rex.repo.fetchProblem(feedId)) }
+    var filtered by remember(feedId) { mutableStateOf<List<FilteredPost>>(emptyList()) }
+    var filteredOpen by remember(feedId) { mutableStateOf(false) }
+    var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
+    var ownRules by remember(feedId) { mutableStateOf(0) }
+    var suggestion by remember(feedId) { mutableStateOf<RuleSuggestion?>(null) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -70,6 +86,9 @@ fun BlogScreen(
             exhausted = loaded.size < wanted
             posts = loaded
             fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
+            filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
+            ownRules = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }
+            suggestion = withContext(Dispatchers.IO) { rex.repo.waitingSuggestion(feedId) }
         }
     }
     val nearEnd by remember {
@@ -126,19 +145,88 @@ fun BlogScreen(
                         modifier = Modifier.weight(1f))
                     Switch(checked = alwaysFull, onCheckedChange = null)
                 }
+                if (onOpenFilters != null) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onOpenFilters).padding(vertical = 10.dp)
+                            .testTag("blogFilters"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Filters", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            when (ownRules) { 0 -> "None"; 1 -> "1 rule"; else -> "$ownRules rules" },
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("blogFiltersValue"),
+                        )
+                    }
+                }
                 if (onUnsubscribe != null) {
                     TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                if (posts.isEmpty() && exhausted) {
+                suggestion?.let { s ->
+                    SuggestionCard(s, onHide = { rex.repo.answerSuggestion(s.id, hide = true) },
+                        onNo = { rex.repo.answerSuggestion(s.id, hide = false) })
+                }
+                if (posts.isEmpty() && exhausted && filtered.isEmpty()) {
                     Text("No posts yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         items(posts, key = { it.id }) { post ->
-            PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}")) {
+            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}"),
+                onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
+            }
+        }
+        // Posts rules hide: at the foot of the list, once every other post is loaded
+        if (filtered.isNotEmpty() && exhausted) {
+            item(key = "filteredHeader") {
+                Row(
+                    Modifier.fillMaxWidth().clickable { filteredOpen = !filteredOpen }
+                        .padding(horizontal = 16.dp, vertical = 12.dp).testTag("filteredHeader"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Filtered", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(
+                        if (filteredOpen) "Hide" else "${filtered.size} ${if (filtered.size == 1) "post" else "posts"}",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("filteredCount"),
+                    )
+                }
+            }
+            if (filteredOpen) {
+                items(filtered, key = { "f-${it.post.id}" }) { f ->
+                    FilteredRow(f, ageLabel(now, f.post.published), onOpen = { onOpenPost(f.post.id) },
+                        onRule = { editing = f.rule })
+                }
+            }
+        }
+    }
+    editing?.let { rule -> EditRule(rex, rule, onDismiss = { editing = null }, blogFeedId = feedId) }
+}
+
+/** A hidden post on the blog page, with a chip naming the rule that hid it; the chip opens the rule. */
+@Composable
+fun FilteredRow(f: FilteredPost, age: String, onOpen: () -> Unit, onRule: () -> Unit) {
+    Column(Modifier.testTag("filteredPost-${f.post.id}")) {
+        PostRow(f.post.title, age, f.post.read, onClick = onOpen)
+        Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
+            AssistChip(onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
+            Spacer(Modifier.width(8.dp))
+        }
+    }
+}
+
+/** A rule the thumbs-downs suggest, waiting on the blog's page until it is answered. */
+@Composable
+fun SuggestionCard(s: RuleSuggestion, onHide: () -> Unit, onNo: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("suggestion")) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(s.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+            Row {
+                TextButton(onClick = onHide, modifier = Modifier.testTag("suggestionHide")) { Text("Hide") }
+                TextButton(onClick = onNo, modifier = Modifier.testTag("suggestionNo")) { Text("No") }
             }
         }
     }

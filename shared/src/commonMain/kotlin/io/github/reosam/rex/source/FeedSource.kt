@@ -37,6 +37,12 @@ interface FeedSource {
      * fetches it; its own copy of the post is left unchanged.
      */
     suspend fun fullArticle(entryId: Long): String
+
+    /**
+     * The server's own search: up to [limit] posts matching [text], newest first, which may include posts
+     * Rex no longer keeps. Null when the source has no search of its own, as in phone-only mode.
+     */
+    suspend fun search(text: String, limit: Int): List<RemoteEntry>? = null
 }
 
 data class RemoteAccount(val id: Long, val username: String)
@@ -64,6 +70,11 @@ data class RemoteEntry(
     val content: String,
     val read: Boolean,
     val starred: Boolean,
+    /**
+     * The post's tags as the server reports them (Miniflux takes them from the feed's categories).
+     * Null when the source keeps its own tags apart, as phone-only mode does, so a sync leaves them be.
+     */
+    val tags: List<String>? = null,
 )
 
 /**

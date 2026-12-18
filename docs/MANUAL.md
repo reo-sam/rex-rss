@@ -57,6 +57,7 @@ Home lists your blogs, most recently updated first. Under each blog are its late
 - Posts on Shelf blogs dim after a week, whether you read them or not.
 - **Front** blogs are pinned above everything else, in the order you set. A Front blog's card keeps every post from the last 30 days that you haven't opened, however many there are, beside its newest posts, so nothing from those blogs slips past. The card is always newest first.
 - **Older**, at the foot of Home, collects Shelf blogs that haven't posted for 30 days, one line each. Tap it to open or close it. When such a blog posts again, it returns to the list by itself.
+- The magnifier in the top bar opens Search, and the menu beside Settings has **Everything**: every post Rex keeps, newest first, from every blog whatever its level.
 - Digest and Quiet blogs don't appear on Home. If every blog you have is on Digest or Quiet, Home says "All is quiet here" and points you to Levels.
 
 Rex keeps its own copy of each blog's recent post titles. Miniflux deletes old posts after a while, and without that copy a quiet blog would show an empty card.
@@ -107,6 +108,41 @@ A blog's page lists all its posts, newest first, with read posts dimmed. At the 
 
 - **Level:** the blog's level, which you can change here.
 - **Always load full article:** for blogs whose feed sends only a summary. Each post then opens as the full article (see below).
+- **Filters:** this blog's rules, and a way to add one (see Filters below).
+
+Posts that a rule hides are at the foot of the list, under **Filtered**, with the rule that hid each one. Tap Filtered to open it.
+
+## Filters
+
+A rule hides posts you never want to see, such as a blog's open threads or its paywall teasers. Hidden posts leave Home, Front cards, the Digest and Next, but they're never deleted, on the phone or on your server, and never marked read. Each waits under Filtered on its blog's page, with a chip naming its rule.
+
+There are three kinds of rule:
+
+- **Title contains** a word or phrase. It matches whole words in order, ignoring case and punctuation, so "Open Thread" hides "Open Thread 412" but not "Opening threads".
+- **Length:** under or over a number of words, for blogs that mix one-line links with essays.
+- **Tagged** with one of the blog's categories or tags, where its feed sends them.
+
+A rule belongs to one blog, or to every blog.
+
+**Making a rule.** Long-press a post on Home or a blog's page (on a computer, right-click it) and choose **Hide posts like this…**. Rex opens the rule with that post's details: tap the title's words to choose a phrase, or pick its length or one of its tags. Before you save, it says how many stored posts the rule would hide. You can also add a rule from a blog's Filters row, or one for every blog from Settings → Filters.
+
+**Changing or deleting a rule.** Settings → Filters lists every rule, grouped by blog, with how many posts each hides. A blog's Filters row shows only its own. Tap a rule to change it or delete it, or tap the chip on a hidden post. A deleted rule's posts come back at once.
+
+### Not for me
+
+At the end of every post, beside the link to the blog's page, is **Not for me**, a thumbs-down. It hides nothing by itself. When you've given a thumbs-down to three posts from one blog that share a phrase in their titles, a tag, or being very short or very long, Rex offers the rule once, at the end of the post and on the blog's page: "You've disliked 3 posts titled Open Thread from Alice's blog. Hide these?" **Hide** adds the rule; **No** means Rex never offers that rule for that blog again. Tap the thumbs-down again to take it back. Your thumbs-downs stay in Rex; they aren't sent to Miniflux.
+
+## Search
+
+The magnifier on Home and the Digest opens Search. Results come as you type.
+
+- **Blogs** come first: names that start with what you typed, then names with a word that does, or an address that does, then names that contain it anywhere, then near misses with the letters in order. Tap one to open its page.
+- **Posts** follow, searched by every word you type, in their titles and their text. Posts with all the words in their title come first, then the rest, newest first in each group. A line from the text shows where the words are. Accents don't matter, and the last word matches as you type it, so "photo" finds "photography". Posts a rule hides are found too, with their rule's chip.
+- **More from your server**, with Miniflux: after a moment Rex also asks your server, which keeps posts the phone no longer has. Tapping one of those keeps it on the phone and opens it.
+
+Back from a post returns to the search as you left it. Right after an update, while Rex indexes the posts it already had, Search says some older posts may be missing.
+
+**Everything**, from Home's menu, lists every post Rex keeps, newest first, loading more as you scroll. Next in the reader walks down the same list.
 
 ## Reading
 
@@ -116,9 +152,11 @@ The top bar has the blog's name, which opens its page, and **Aa** for text and t
 
 - **Read:** a filled circle when read, empty when unread. Opening a post marks it read; tap to mark it unread again.
 - **Star:** marks the post to keep. With Miniflux it is starred there too; on this phone the star stays on the phone, and starred posts are never deleted.
-- **Next:** opens the next post in the list you came from: the next title down Home, the next older post on a blog's page, or the next post in a Digest issue.
+- **Next:** opens the next post in the list you came from: the next title down Home, the next older post on a blog's page, the next post in a Digest issue, or the next older post in Everything.
 - **Full article:** switches between what the feed sent and the full article from the blog's site.
 - **Share:** Android's share sheet, which also opens the post in your browser.
+
+At the end of each post are **Not for me**, a thumbs-down that can lead to a rule (see Filters), and a link to the blog's page.
 
 Tapping the post's title at the top of the text also opens it in your browser. Links in posts open in your browser. Rex runs no scripts from posts, for your safety.
 
@@ -162,6 +200,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Posts per blog on Home:** two or three.
 - **New blogs start on:** the level a blog you subscribe to from now on starts on: Front, Shelf (the default), Digest or Quiet. Choose Quiet to have new subscriptions wait on their own pages, like bookmarks, until you move them. Rex can still suggest moving them later.
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
+- **Filters:** every rule, for one blog or all of them. See Filters above.
 - **Theme:** as in the Aa panel.
 - **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
 - **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
@@ -179,6 +218,7 @@ Miniflux keeps your subscriptions, posts, and read and starred status, so every 
 - theme, font, text size, line spacing and posts per blog, the level new blogs start on, and how often the Digest comes out
 - Rex's suggestions you accepted, dismissed or undid, so a dismissed one stays quiet on the new device
 - the posts you opened in Rex, and since when Rex has recorded them, so suggestions don't start their 30-day wait again
+- your rules, your thumbs-downs, and the rules Rex offered that you answered, so a declined one stays declined
 
 The file never holds your API key: each device signs in with a key of its own, which you can revoke alone if a device is lost. Nothing in the file is sent to Miniflux. Reading positions aren't included; they'd be out of date by the time you import them.
 
@@ -190,6 +230,7 @@ The file never holds your API key: each device signs in with a key of its own, w
 - Each blog in the file that is subscribed here takes the file's level and choices. Blogs not in the file keep theirs; blogs in the file that aren't subscribed here are skipped.
 - Theme, text settings and posts per blog are replaced.
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
+- Rules the device lacks are added; rules already there are kept, and none is deleted. A rule for a blog that isn't subscribed here is skipped, unless the import subscribes to it. Thumbs-downs apply to posts the device already has.
 - On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
 
 **Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
@@ -212,7 +253,7 @@ With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a f
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest and settings. For now, posts open in your browser, so the reader's Full article button isn't shown there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
 ## For testers and volunteers
 

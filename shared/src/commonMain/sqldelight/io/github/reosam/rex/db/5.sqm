@@ -1,0 +1,55 @@
+-- Version 5 to 6 (M5): tags, rules, dislikes, rule suggestions, the search index, and an index on
+-- publication time for the Everything view.
+
+CREATE TABLE EntryTag (
+    entryId INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    PRIMARY KEY (entryId, tag)
+);
+
+CREATE TABLE Rule (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    fromSuggestion INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE EntryHidden (
+    entryId INTEGER NOT NULL,
+    ruleId INTEGER NOT NULL,
+    PRIMARY KEY (entryId, ruleId)
+);
+
+CREATE INDEX EntryHidden_rule ON EntryHidden(ruleId);
+
+CREATE TABLE Dislike (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL
+);
+
+CREATE TABLE RuleSuggestion (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    feedId INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    decidedAt INTEGER
+);
+
+CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
+
+CREATE VIRTUAL TABLE EntrySearch USING fts4(title, body, tokenize=unicode61 "remove_diacritics=1");
+
+CREATE INDEX Entry_published ON Entry(published DESC, id DESC);
+
+-- Posts already stored have no tags yet. With Miniflux the next sync pages through every post and takes
+-- their tags; in phone-only mode the next fetch of each blog asks for the whole feed (no validators), so
+-- unchanged posts get their tags too.
+INSERT OR REPLACE INTO KeyValue(key, value) VALUES ('tagsBackfill', '1');
+UPDATE LocalFeed SET etag = NULL, lastModified = NULL;
+
+-- Posts already stored are added to the search index in the background.
+INSERT OR REPLACE INTO KeyValue(key, value) VALUES ('searchBackfill', '1');

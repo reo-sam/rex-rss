@@ -23,7 +23,7 @@ import kotlin.time.Instant
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
  * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
- * `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
+ * `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
  */
@@ -117,6 +117,22 @@ class MinifluxSource(
         return answer.content
     }
 
+    /**
+     * `GET /v1/entries?search=`: Miniflux matches the text with PostgreSQL's `websearch_to_tsquery`, so it
+     * is sent as typed and keeps the server's own syntax (quotes, minus, "or").
+     */
+    override suspend fun search(text: String, limit: Int): List<RemoteEntry> {
+        val page: EntriesJson = call {
+            client.get("$base/v1/entries") {
+                parameter("search", text)
+                parameter("order", "published_at")
+                parameter("direction", "desc")
+                parameter("limit", limit.coerceIn(1, EntryQuery.MAX_PAGE))
+            }
+        }
+        return page.entries.map { it.toRemote() }
+    }
+
     private suspend inline fun <reified T> call(request: () -> HttpResponse): T {
         val response = send(request)
         checkStatus(response)
@@ -202,6 +218,7 @@ private data class EntryJson(
     @SerialName("changed_at") val changedAt: String = "",
     val content: String = "",
     val starred: Boolean = false,
+    val tags: List<String>? = null,
 ) {
     fun toRemote() = RemoteEntry(
         id = id,
@@ -214,6 +231,7 @@ private data class EntryJson(
         content = content,
         read = status == "read",
         starred = starred,
+        tags = tags.orEmpty(),
     )
 }
 

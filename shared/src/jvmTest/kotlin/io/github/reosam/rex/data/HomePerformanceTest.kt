@@ -83,4 +83,28 @@ class HomePerformanceTest {
         assertTrue(cold.inWholeMilliseconds < 300, "first Home build with levels took $cold")
         assertTrue(warm.inWholeMilliseconds < 300, "Home build with levels took $warm")
     }
+
+    /** M5: with rules hiding a third of the posts (and every newest post of 100 blogs), Home stays as fast. */
+    @Test
+    fun homeWithRulesHidingPostsStaysUnder300ms() {
+        val db = bigDatabase()
+        val q = db.rexQueries
+        db.transaction {
+            q.allEntryIds().executeAsList().forEach { id -> if (id % 3 == 1L) q.updateWordCount(40, id) }
+        }
+        val repo = RexRepository(db) { now }
+        val (_, hidden) = repo.addRule(null, RuleKind.Under, "150")
+        assertEquals(10_000, hidden)
+        repo.addRule(null, RuleKind.TitleContains, "blog 7")
+
+        val (first, cold) = measureTimedValue { repo.home(3) }
+        val warm = (1..5).maxOf { measureTimedValue { repo.home(3) }.duration }
+        println("Home with rules hiding 10,000 of 30,000 posts: first call $cold, slowest of next five $warm")
+        val hiddenIds = q.allEntryIds().executeAsList().filter { q.hidingRule(it).executeAsOne().ruleId != null }.toSet()
+        assertTrue(first.flatMap { it.posts }.none { it.id in hiddenIds })
+        assertTrue(first.zipWithNext().filter { (a, b) -> a.lastPublished != null && b.lastPublished != null }
+            .all { (a, b) -> a.lastPublished!! >= b.lastPublished!! })
+        assertTrue(cold.inWholeMilliseconds < 300, "first Home build took $cold")
+        assertTrue(warm.inWholeMilliseconds < 300, "Home build took $warm")
+    }
 }

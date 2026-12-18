@@ -254,6 +254,33 @@ class ModeTest {
         assertTrue("The whole article is here" in text)
     }
 
+    /** M5's gate: a settings file brings its rules to a new phone-only Rex, and they hide posts as they arrive. */
+    @Test
+    fun rulesInASettingsFileArriveOnANewPhoneAndApply() = runBlocking {
+        val first = phoneRex()
+        first.startOnThisPhone()
+        first.importOpml(opml)
+        first.sync()
+        val two = first.subscribedAt("https://two.example/feed")!!
+        first.repo.addRule(two, io.github.reosam.rex.data.RuleKind.TitleContains, "Two post")
+        first.repo.addRule(null, io.github.reosam.rex.data.RuleKind.Under, "2")
+        val text = first.exportSettings()
+
+        val second = phoneRex()
+        second.startOnThisPhone()
+        val preview = second.previewSettings(text)
+        assertEquals(2, preview.rulesToAdd, "the blog's rule counts, since the import subscribes to its blog")
+        val result = second.importSettings(preview, subscribeMissing = true)
+        assertEquals(2, result.subscribed)
+        assertEquals(2, result.rulesAdded)
+        second.sync()
+        val twoHere = second.subscribedAt("https://two.example/feed")!!
+        assertEquals(twoHere, second.repo.rules().single { it.feedId != null }.feedId)
+        val shown = second.repo.home(2).flatMap { b -> b.posts.map { it.title } }
+        assertEquals(listOf("One post"), shown, "Two's post is hidden by the rule that came in the file")
+        assertEquals(1, second.repo.filteredPosts(twoHere).size)
+    }
+
     @Test
     fun aPhoneOnlySettingsFileOffersItsBlogsToAnotherPhoneButOnlyLevelsToMiniflux() = runBlocking {
         val first = phoneRex()
