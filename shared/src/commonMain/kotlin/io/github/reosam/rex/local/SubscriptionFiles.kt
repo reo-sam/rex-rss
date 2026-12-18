@@ -1,17 +1,16 @@
 package io.github.reosam.rex.local
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import org.jsoup.parser.Parser
-import java.io.ByteArrayInputStream
+import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.parser.Parser
 
 private val FEED_TYPES = setOf(
     "application/rss+xml", "application/atom+xml", "application/feed+json", "application/json",
     "application/rdf+xml", "application/xml", "text/xml",
 )
 
-actual fun feedLinksInPage(body: ByteArray, url: String): List<FeedLink> {
-    val doc = runCatching { Jsoup.parse(ByteArrayInputStream(body), null, url) }.getOrNull() ?: return emptyList()
+/** The feeds a web page links to in its head, resolved against [url]; empty for anything else. */
+fun feedLinksInPage(body: ByteArray, url: String): List<FeedLink> {
+    val doc = runCatching { parseBytes(body, url, Parser.htmlParser()) }.getOrNull() ?: return emptyList()
     val links = doc.select("link[rel][href]")
         .filter { el -> el.attr("rel").lowercase().split(' ').contains("alternate") }
         .filter { el -> el.attr("type").substringBefore(';').trim().lowercase() in FEED_TYPES }
@@ -28,9 +27,13 @@ actual fun feedLinksInPage(body: ByteArray, url: String): List<FeedLink> {
 private fun isCommentsFeed(link: FeedLink) =
     link.title.contains("comments", ignoreCase = true) || link.url.contains("/comments/feed", ignoreCase = true)
 
-actual fun parseOpml(body: ByteArray): List<OpmlBlog> {
+/**
+ * Every outline with an `xmlUrl` in an OPML file, nested ones included (folders are ignored), each feed
+ * once. Lenient about broken XML; throws [OpmlException] for a file that isn't OPML at all.
+ */
+fun parseOpml(body: ByteArray): List<OpmlBlog> {
     val doc = try {
-        Jsoup.parse(ByteArrayInputStream(body), null, "", Parser.xmlParser())
+        parseBytes(body, "", Parser.xmlParser())
     } catch (e: Exception) {
         throw OpmlException("This file couldn't be read as an OPML subscription list.")
     }

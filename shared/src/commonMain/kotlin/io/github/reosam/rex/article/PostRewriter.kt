@@ -1,14 +1,15 @@
 package io.github.reosam.rex.article
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
+import io.github.reosam.rex.local.Uri
+import io.github.reosam.rex.local.decodeQueryPart
+import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Document
+import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.nodes.Node
+import com.fleeksoft.ksoup.nodes.TextNode
 
-// Compiled into both the Android and the desktop app (see shared/build.gradle.kts), next to
-// ArticleExtract.kt. The reader runs no script, so everything a post would need a script for is done
-// here, once per post, by rewriting its HTML.
+// Common code, on Ksoup, since M6 (before, jsoup in the two JVM apps). The reader runs no script, so
+// everything a post would need a script for is done here, once per post, by rewriting its HTML.
 //
 // Miniflux's sanitizer keeps `id` on a, sup, li, ol, ul, dl and headings, and drops every `class` and
 // every div. So a post as Miniflux stores it has footnotes like
@@ -17,11 +18,16 @@ import org.jsoup.nodes.TextNode
 // and the class names the sites send (footnote-anchor, reversefootnote, div.footnote) are matched too,
 // for pages that keep them.
 
-internal actual fun cleanPostForReader(html: String, baseUrl: String): String = cleanReaderHtml(html, baseUrl)
+/**
+ * The reader's allow-list cleaning alone (ReaderCleaner.kt): no scripts, styles, frames, forms, objects,
+ * embeds or event attributes; links only to the web, mail and places in the post. May throw.
+ */
+internal fun cleanPostForReader(html: String, baseUrl: String): String = cleanReaderHtml(html, baseUrl)
 
-internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPost {
+/** The cleaning and rewriting. May throw; call [rewritePost]. */
+internal fun rewritePostHtml(html: String, baseUrl: String): RewrittenPost {
     // The reader's allow-list first (ReaderCleaner.kt): what follows only ever sees plain markup
-    val doc = cleanReaderDocument(Jsoup.parseBodyFragment(html, baseUrl))
+    val doc = cleanReaderDocument(Ksoup.parseBodyFragment(html, baseUrl))
     doc.outputSettings().prettyPrint(false)
     val page = SamePage(baseUrl)
     val notes = Footnotes(doc, page).find()
@@ -126,7 +132,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
 
     /** A copy of the note's content in a fresh element, or null when there is none to show. */
     private fun noteContent(target: Element, noteIds: Set<String>): Element? {
-        val box = Jsoup.parseBodyFragment("", doc.location()).also { it.outputSettings().prettyPrint(false) }.body()
+        val box = Ksoup.parseBodyFragment("", doc.location() ?: "").also { it.outputSettings().prettyPrint(false) }.body()
         if (target.tagName() != "a") {
             for (n in target.childNodes()) box.appendChild(n.clone())
             return box
@@ -170,7 +176,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
     }
 
     private fun Node.hasContent(): Boolean = when (this) {
-        is TextNode -> !isBlank
+        is TextNode -> !isBlank()
         is Element -> text().isNotBlank() || selectFirst("img") != null
         else -> false
     }
@@ -236,7 +242,7 @@ internal data class EmbedCard(val link: String, val label: String, val thumbnail
 /** The card for an iframe's [src], or null when it has no address worth linking to. */
 internal fun embedCard(src: String): EmbedCard? {
     val raw = src.trim().let { if (it.startsWith("//")) "https:$it" else it }
-    val uri = try { java.net.URI(raw) } catch (e: Exception) { return null }
+    val uri = try { Uri.parse(raw) } catch (e: Exception) { return null }
     val scheme = uri.scheme?.lowercase()
     if (scheme != "https" && scheme != "http") return null
     val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
@@ -272,7 +278,7 @@ internal fun embedCard(src: String): EmbedCard? {
             // The player's url parameter names the track or playlist. A soundcloud.com address opens the
             // app; an api.soundcloud.com one doesn't open in a browser, so the player's own page is used.
             val target = query["url"]?.let { if (it.startsWith("//")) "https:$it" else it }
-            val targetHost = target?.let { runCatching { java.net.URI(it).host?.lowercase() }.getOrNull() }
+            val targetHost = target?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
             val permalink = target != null &&
                 targetHost in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")
             return EmbedCard(httpsOf(if (permalink) target!! else raw), "Audio on SoundCloud", kind = "audio")
@@ -296,8 +302,8 @@ private fun queryOf(raw: String?): Map<String, String> {
         if (part.isEmpty()) continue
         val k = part.substringBefore('=')
         val v = part.substringAfter('=', "")
-        val key = runCatching { java.net.URLDecoder.decode(k, Charsets.UTF_8) }.getOrDefault(k)
-        if (key !in out) out[key] = runCatching { java.net.URLDecoder.decode(v, Charsets.UTF_8) }.getOrDefault(v)
+        val key = runCatching { decodeQueryPart(k) }.getOrDefault(k)
+        if (key !in out) out[key] = runCatching { decodeQueryPart(v) }.getOrDefault(v)
     }
     return out
 }
@@ -328,7 +334,7 @@ private fun imagesToViewer(root: Element) {
         if (sources.isEmpty()) continue // no address, or an inline data: picture
         val link = img.parents().firstOrNull { it.tagName() == "a" }
         if (link != null) {
-            val href = link.absUrl("href").ifEmpty { link.attr("href") }
+            val href = if (!link.hasAttr("href")) "" else absoluteLikeJsoup(link.baseUri(), link.attr("href")).ifEmpty { link.attr("href") }
             if (href.startsWith("http", ignoreCase = true) && (href in sources || isImageFile(href))) {
                 link.attr("href", IMAGE_SCHEME + encodeRexPart(href))
                 link.removeAttr("target")
@@ -363,7 +369,7 @@ private fun imageSources(img: Element): Set<String> {
 private fun absolute(context: Element, url: String): String {
     val base = context.baseUri()
     return try {
-        if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+        if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
     } catch (e: Exception) {
         url.trim()
     }

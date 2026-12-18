@@ -2,10 +2,10 @@ package io.github.reosam.rex.local
 
 import io.github.reosam.rex.article.MATHML_TAGS
 import io.github.reosam.rex.article.srcsetCandidates
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.safety.Cleaner
-import org.jsoup.safety.Safelist
+import io.github.reosam.rex.article.JsoupCheckedSafelist
+import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Document
+import com.fleeksoft.ksoup.safety.Cleaner
 
 /**
  * Cleans a post's HTML the way Miniflux's sanitizer cleans its copy (checked against Miniflux 2.3.6), so
@@ -18,7 +18,7 @@ import org.jsoup.safety.Safelist
  */
 internal fun cleanPostHtml(html: String, base: String): String {
     if (html.isBlank()) return ""
-    val dirty = Jsoup.parseBodyFragment(html, base)
+    val dirty = Ksoup.parseBodyFragment(html, base)
     dirty.select("script, style, noscript, template, object, embed, applet, form, frame, frameset, svg").remove()
     dirty.select("iframe").forEach { f ->
         val src = absolute(f.attr("src"), base)
@@ -51,8 +51,8 @@ internal fun cleanPostHtml(html: String, base: String): String {
     return clean.body().html().trim()
 }
 
-private val safelist: Safelist = Safelist()
-    .addTags(
+private val safelist: JsoupCheckedSafelist = JsoupCheckedSafelist().apply {
+    addTags(
         "a", "abbr", "acronym", "aside", "audio", "b", "blockquote", "br", "caption", "cite", "code", "dd",
         "del", "details", "dfn", "dl", "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
         "hr", "i", "iframe", "img", "ins", "kbd", "li", "ol", "p", "picture", "pre", "q", "rp", "rt", "rtc",
@@ -76,15 +76,17 @@ private val safelist: Safelist = Safelist()
     .addAttributes("math", "xmlns", "display")
     .addAttributes("time", "datetime")
     .addAttributes("video", "poster", "height", "width", "src")
-    .addProtocols("a", "href", "http", "https", "mailto")
-    .addProtocols("img", "src", "http", "https")
-    .addProtocols("iframe", "src", "https")
-    .addProtocols("audio", "src", "http", "https")
-    .addProtocols("video", "src", "http", "https")
-    .addProtocols("video", "poster", "http", "https")
-    .addProtocols("source", "src", "http", "https")
-    .addProtocols("q", "cite", "http", "https")
-    .preserveRelativeLinks(true)
+    // Protocols are checked against the address made absolute, as jsoup checked them (LinkCheck.kt)
+    checkProtocols("a", "href", "http", "https", "mailto")
+    checkProtocols("img", "src", "http", "https")
+    checkProtocols("iframe", "src", "https")
+    checkProtocols("audio", "src", "http", "https")
+    checkProtocols("video", "src", "http", "https")
+    checkProtocols("video", "poster", "http", "https")
+    checkProtocols("source", "src", "http", "https")
+    checkProtocols("q", "cite", "http", "https")
+    preserveRelativeLinks(true)
+}
 
 /** The embedded players Miniflux keeps (and the reader turns into cards). */
 private val frameHosts = setOf(
@@ -95,7 +97,7 @@ private val frameHosts = setOf(
 
 private fun allowedFrame(src: String): Boolean {
     if (!src.startsWith("https://")) return false
-    val host = runCatching { java.net.URI(src).host?.lowercase() }.getOrNull() ?: return false
+    val host = runCatching { Uri.parse(src).host?.lowercase() }.getOrNull() ?: return false
     return host in frameHosts || host.endsWith(".bandcamp.com")
 }
 

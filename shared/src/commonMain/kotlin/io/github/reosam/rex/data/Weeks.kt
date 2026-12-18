@@ -1,22 +1,54 @@
 package io.github.reosam.rex.data
 
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
+
+private fun zone(zoneId: String?): TimeZone = zoneId?.let(TimeZone::of) ?: TimeZone.currentSystemDefault()
+
+private fun dateOf(epochMillis: Long, zone: TimeZone) = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).date
+
 /**
  * Digest weeks run Monday 00:00 to Sunday 23:59 in the phone's time zone. [zoneId] null means the
- * phone's own zone; tests pass one. Daylight saving is handled by the platform's time zone rules.
+ * phone's own zone; tests pass one. A day that starts in a daylight-saving gap starts at the first moment
+ * it has.
  */
-expect fun weekStartOf(epochMillis: Long, zoneId: String?): Long
+fun weekStartOf(epochMillis: Long, zoneId: String?): Long {
+    val z = zone(zoneId)
+    val date = dateOf(epochMillis, z)
+    return date.minus(date.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY).atStartOfDayIn(z).toEpochMilliseconds()
+}
 
 /** The Monday 00:00 [weeks] weeks after (or before, when negative) the week starting at [weekStart]. */
-expect fun addWeeks(weekStart: Long, weeks: Int, zoneId: String?): Long
+fun addWeeks(weekStart: Long, weeks: Int, zoneId: String?): Long {
+    val z = zone(zoneId)
+    return dateOf(weekStart, z).plus(weeks, DateTimeUnit.WEEK).atStartOfDayIn(z).toEpochMilliseconds()
+}
 
 /** Year, month (1 to 12) and day of month of [epochMillis] in the zone. */
-expect fun localDate(epochMillis: Long, zoneId: String?): Triple<Int, Int, Int>
+fun localDate(epochMillis: Long, zoneId: String?): Triple<Int, Int, Int> {
+    val d = dateOf(epochMillis, zone(zoneId))
+    return Triple(d.year, d.month.ordinal + 1, d.day)
+}
 
 /** The 1st of the month at 00:00 for the month holding [epochMillis], in the zone. */
-expect fun monthStartOf(epochMillis: Long, zoneId: String?): Long
+fun monthStartOf(epochMillis: Long, zoneId: String?): Long {
+    val z = zone(zoneId)
+    val d = dateOf(epochMillis, z)
+    return d.minus(d.day - 1, DateTimeUnit.DAY).atStartOfDayIn(z).toEpochMilliseconds()
+}
 
 /** The 1st 00:00 [months] months after (or before, when negative) the month starting at [monthStart]. */
-expect fun addMonths(monthStart: Long, months: Int, zoneId: String?): Long
+fun addMonths(monthStart: Long, months: Int, zoneId: String?): Long {
+    val z = zone(zoneId)
+    val d = dateOf(monthStart, z)
+    return d.minus(d.day - 1, DateTimeUnit.DAY).plus(months, DateTimeUnit.MONTH).atStartOfDayIn(z).toEpochMilliseconds()
+}
 
 /** How often a Digest issue comes out. Fortnights are counted from Monday 1 January 2024, so they stay put. */
 enum class DigestPeriod(val key: String, val label: String, val thisIssue: String) {

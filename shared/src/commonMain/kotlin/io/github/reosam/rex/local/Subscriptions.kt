@@ -8,19 +8,11 @@ import kotlinx.coroutines.coroutineScope
 /** A feed a web page points to with `<link rel="alternate">`. */
 data class FeedLink(val url: String, val title: String)
 
-/** The feeds a web page links to in its head, resolved against [url]; empty for anything else. */
-expect fun feedLinksInPage(body: ByteArray, url: String): List<FeedLink>
 
 /** One blog in an OPML file. */
 data class OpmlBlog(val feedUrl: String, val title: String, val siteUrl: String)
 
 class OpmlException(message: String) : Exception(message)
-
-/**
- * Every outline with an `xmlUrl` in an OPML file, nested ones included (folders are ignored), each feed
- * once. Lenient about broken XML; throws [OpmlException] for a file that isn't OPML at all.
- */
-expect fun parseOpml(body: ByteArray): List<OpmlBlog>
 
 /** An OPML 2.0 subscription list. */
 fun writeOpml(blogs: List<OpmlBlog>, title: String = "Rex subscriptions"): String = buildString {

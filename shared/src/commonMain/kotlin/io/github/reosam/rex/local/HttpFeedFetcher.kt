@@ -1,6 +1,7 @@
 package io.github.reosam.rex.local
 
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
@@ -12,9 +13,8 @@ import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.IOException
 import kotlinx.io.readByteArray
-import java.io.IOException
-import java.net.URI
 
 /** Feeds larger than this are refused. */
 const val MAX_FEED_BYTES = 5 * 1024 * 1024
@@ -22,7 +22,8 @@ const val MAX_FEED_BYTES = 5 * 1024 * 1024
 /** Each feed gets this long, redirects included. */
 const val FEED_TIMEOUT_MS = 20_000L
 
-actual fun httpFeedFetcher(userAgent: String): FeedFetcher = HttpFeedFetcher(userAgent)
+/** The HTTP fetcher, with phone-only mode's limits (20 s, 5 MB), on this platform's Ktor engine. */
+fun httpFeedFetcher(userAgent: String): FeedFetcher = HttpFeedFetcher(userAgent)
 
 /**
  * Phone-only mode's HTTP fetching. Follows up to five redirects itself, so a permanent one (301, 308) can
@@ -59,7 +60,7 @@ class HttpFeedFetcher(
     } catch (e: HttpRequestTimeoutException) {
         throw FeedFetchException("the site took too long to answer", cause = e)
     } catch (e: IOException) {
-        val timedOut = generateSequence<Throwable>(e) { it.cause }.any { it is java.net.SocketTimeoutException }
+        val timedOut = generateSequence<Throwable>(e) { it.cause }.any { it is SocketTimeoutException }
         if (timedOut) throw FeedFetchException("the site took too long to answer", cause = e)
         throw FeedFetchException("couldn't reach the site", noNetwork = true, cause = e)
     } catch (e: Exception) {
@@ -127,7 +128,7 @@ class HttpFeedFetcher(
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         fun resolveAgainst(base: String, location: String): String =
-            runCatching { URI(base).resolve(location.trim()).toString() }.getOrElse {
+            runCatching { Uri.parse(base).resolve(location.trim()).toString() }.getOrElse {
                 throw FeedFetchException("the site redirected to an address that doesn't work")
             }
     }

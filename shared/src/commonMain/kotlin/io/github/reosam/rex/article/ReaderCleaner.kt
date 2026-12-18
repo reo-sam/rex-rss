@@ -1,10 +1,12 @@
 package io.github.reosam.rex.article
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import org.jsoup.safety.Cleaner
-import org.jsoup.safety.Safelist
+import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Attribute
+import com.fleeksoft.ksoup.nodes.Document
+import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.safety.Cleaner
+import com.fleeksoft.ksoup.safety.Safelist
+import io.github.reosam.rex.local.Uri
 
 // The reader's own allow-list, applied to every post body right before it is shown, whichever way the
 // HTML came: Miniflux's copy, the phone's own feed reading (already cleaned by PostCleaner), Miniflux's
@@ -33,8 +35,8 @@ internal val MATHML_TAGS = arrayOf(
 )
 
 /** The reader's allow-list. Elements not on it are dropped and their text kept; attributes not on it go. */
-private val readerSafelist: Safelist = Safelist()
-    .addTags(
+private val readerSafelist: Safelist = JsoupCheckedSafelist().apply {
+    addTags(
         "a", "abbr", "acronym", "address", "article", "aside", "audio", "b", "bdi", "bdo", "big", "blockquote",
         "br", "caption", "center", "cite", "code", "col", "colgroup", "dd", "del", "details", "dfn", "div",
         "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
@@ -61,20 +63,21 @@ private val readerSafelist: Safelist = Safelist()
     .addAttributes("col", "span").addAttributes("colgroup", "span")
     .addAttributes("details", "open").addAttributes("q", "cite").addAttributes("blockquote", "cite")
     .addAttributes("time", "datetime").addAttributes("del", "datetime").addAttributes("ins", "datetime")
-    .addProtocols("a", "href", "http", "https", "mailto", "#")
-    .addProtocols("img", "src", "http", "https", "data")
-    .addProtocols("source", "src", "http", "https")
-    .addProtocols("video", "src", "http", "https")
-    .addProtocols("video", "poster", "http", "https")
-    .addProtocols("audio", "src", "http", "https")
-    .addProtocols("iframe", "src", "http", "https")
-    .addProtocols("q", "cite", "http", "https")
-    .addProtocols("blockquote", "cite", "http", "https")
-    .preserveRelativeLinks(true)
+    checkProtocols("a", "href", "http", "https", "mailto", "#")
+    checkProtocols("img", "src", "http", "https", "data")
+    checkProtocols("source", "src", "http", "https")
+    checkProtocols("video", "src", "http", "https")
+    checkProtocols("video", "poster", "http", "https")
+    checkProtocols("audio", "src", "http", "https")
+    checkProtocols("iframe", "src", "http", "https")
+    checkProtocols("q", "cite", "http", "https")
+    checkProtocols("blockquote", "cite", "http", "https")
+    preserveRelativeLinks(true)
+}
 
 /** Cleans [html] for the reader with the allow-list above. [baseUrl] is the post's address. */
 internal fun cleanReaderHtml(html: String, baseUrl: String): String =
-    cleanReaderDocument(Jsoup.parseBodyFragment(html, baseUrl)).body().html()
+    cleanReaderDocument(Ksoup.parseBodyFragment(html, baseUrl)).body().html()
 
 /** The same, on a parsed document; returns a new document with the same base address. */
 internal fun cleanReaderDocument(dirty: Document): Document {
@@ -132,7 +135,7 @@ private fun playersToFrames(body: Element) {
 
 private fun absoluteOf(context: Element, url: String): String = try {
     val base = context.baseUri()
-    if (base.isBlank()) url.trim() else java.net.URI(base).resolve(url.trim().replace(" ", "%20")).toString()
+    if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
 } catch (e: Exception) {
     url.trim()
 }
@@ -142,4 +145,25 @@ private fun webAddress(context: Element, url: String): Boolean {
     if (u.isEmpty()) return false
     val abs = absoluteOf(context, if (u.startsWith("//")) "https:$u" else u)
     return abs.startsWith("http://", ignoreCase = true) || abs.startsWith("https://", ignoreCase = true)
+}
+
+/**
+ * A Ksoup allow-list whose address checks are jsoup's (LinkCheck.kt): Ksoup makes addresses absolute more
+ * simply than jsoup did, and the check must keep and drop exactly what it did before M6.
+ */
+internal class JsoupCheckedSafelist : Safelist() {
+    private val protocols = HashMap<String, HashMap<String, List<String>>>()
+
+    /** Allows [attribute] on [tag] only with one of [names] as its scheme ("#" for a place in the page). */
+    fun checkProtocols(tag: String, attribute: String, vararg names: String): JsoupCheckedSafelist {
+        val forTag = protocols.getOrPut(tag) { HashMap() }
+        forTag[attribute] = (forTag[attribute].orEmpty() + names).distinct()
+        return this
+    }
+
+    override fun isSafeAttribute(tagName: String, el: Element, attr: Attribute): Boolean {
+        if (!super.isSafeAttribute(tagName, el, attr)) return false
+        val allowed = protocols[tagName]?.get(attr.key) ?: return true
+        return allowedProtocol(el.baseUri(), attr.value, allowed)
+    }
 }
