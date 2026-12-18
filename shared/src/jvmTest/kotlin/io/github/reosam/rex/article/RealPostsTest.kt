@@ -50,12 +50,17 @@ class RealPostsTest {
             }
             val before = Jsoup.parseBodyFragment(p.content, p.url)
             val after = Jsoup.parseBodyFragment(out.body, p.url)
+            checkCleaning(p, problems, ::count)
             checkFootnotes(p, before, after, out, problems, ::count)
             checkEmbeds(p, before, after, problems, ::count)
             checkImages(p, after, problems, ::count)
             val tables = after.select("table").filter { t -> t.parents().none { it.tagName() == "table" } }
             count("tables", tables.size)
             if (tables.any { it.parent()?.hasClass("rex-scroll") != true }) problems += "post ${p.id}: a table outside a scrolling box"
+            val mathIn = before.select("math").size
+            val mathOut = after.select("math").size
+            count("MathML formulas", mathOut)
+            if (mathOut != mathIn) problems += "post ${p.id}: $mathIn MathML formulas came in, $mathOut are shown"
         }
         println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
@@ -63,6 +68,20 @@ class RealPostsTest {
             problems.take(80).forEach { println("RealPostsTest: $it") }
             fail("${problems.size} problems over the real posts; the first: ${problems.first()}")
         }
+    }
+
+    /**
+     * The reader's allow-list: what it took out of the copy Miniflux serves. The text and everything the
+     * reader shows (links, images, tables, ids, details, players) must come through; the rest is counted.
+     */
+    private fun checkCleaning(p: Post, problems: MutableList<String>, count: (String, Int) -> Unit) {
+        val audit = CleaningAudit(p.content, p.url)
+        if (!audit.textKept) problems += "post ${p.id}: the allow-list changed the text"
+        for ((what, n) in audit.losses) problems += "post ${p.id}: the allow-list lost $n $what"
+        if (audit.removedTags.isNotEmpty() || audit.removedAttributes.isNotEmpty()) count("posts the allow-list changed", 1)
+        for ((tag, n) in audit.removedTags) count("allow-list removed <$tag>", n)
+        for ((attr, n) in audit.removedAttributes) count("allow-list removed attribute $attr", n)
+        count("allow-list made links to other schemes plain text", audit.otherLinksDropped)
     }
 
     /** Step 1: no reference left pointing at a note in the post, and every note has text or a picture. */

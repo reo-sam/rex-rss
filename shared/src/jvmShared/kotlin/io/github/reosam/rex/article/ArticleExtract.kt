@@ -15,6 +15,8 @@ private val articleSafelist: Safelist = Safelist.relaxed()
     .addAttributes("img", "srcset", "sizes")
     .addAttributes("source", "srcset", "sizes", "media", "type")
     .addAttributes(":all", "id")
+    // A player on the page keeps its address, which the reader turns into a card that opens it elsewhere
+    .addTags("iframe").addAttributes("iframe", "src").addProtocols("iframe", "src", "http", "https")
 
 actual fun extractArticle(html: String, pageUrl: String): PageArticle? {
     val page = Jsoup.parse(html, pageUrl)

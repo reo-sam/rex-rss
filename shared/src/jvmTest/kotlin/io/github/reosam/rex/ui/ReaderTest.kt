@@ -85,6 +85,19 @@ class ReaderTest {
     }
 
     @Test
+    fun linksToOtherAppsOrSchemesNeverLeaveTheReader() {
+        val opened = mutableListOf<String>()
+        val state = PostBodyState(post, null, {}, { opened += it })
+        for (url in listOf("intent://x#Intent;scheme=y;end", "javascript:alert(1)", "file:///sdcard/a", "content://x/y",
+            "market://details?id=z", "tel:+15550100", "about:blank", "")) {
+            routeReaderLink(url, state) {}
+        }
+        routeReaderLink("mailto:me@ok.example", state) {}
+        routeReaderLink("HTTP://ok.example/", state) {}
+        assertEquals(listOf("mailto:me@ok.example", "HTTP://ok.example/"), opened)
+    }
+
+    @Test
     fun imagesOpenTheViewerWhichShowsOnlyTheImage() {
         val images = mutableListOf<String>()
         val opened = mutableListOf<String>()

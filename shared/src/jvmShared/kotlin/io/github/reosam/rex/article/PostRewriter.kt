@@ -17,8 +17,11 @@ import org.jsoup.nodes.TextNode
 // and the class names the sites send (footnote-anchor, reversefootnote, div.footnote) are matched too,
 // for pages that keep them.
 
+internal actual fun cleanPostForReader(html: String, baseUrl: String): String = cleanReaderHtml(html, baseUrl)
+
 internal actual fun rewritePostHtml(html: String, baseUrl: String): RewrittenPost {
-    val doc = Jsoup.parseBodyFragment(html, baseUrl)
+    // The reader's allow-list first (ReaderCleaner.kt): what follows only ever sees plain markup
+    val doc = cleanReaderDocument(Jsoup.parseBodyFragment(html, baseUrl))
     doc.outputSettings().prettyPrint(false)
     val page = SamePage(baseUrl)
     val notes = Footnotes(doc, page).find()
@@ -201,7 +204,7 @@ private class Footnotes(private val doc: Document, private val page: SamePage) {
 /**
  * Players need a script, so each iframe becomes a card: a link styled as a box, with the video's
  * thumbnail where one is known, that opens the YouTube app, SoundCloud or the browser. Native audio and
- * video keep their controls, which need no script, and never start by themselves.
+ * video keep their controls, which need no script, never start by themselves and load nothing until played.
  */
 private fun embedsToCards(body: Element) {
     for (frame in body.select("iframe")) {
@@ -211,7 +214,8 @@ private fun embedsToCards(body: Element) {
     for (media in body.select("audio, video")) {
         media.removeAttr("autoplay")
         media.attr("controls", "")
-        if (!media.hasAttr("preload")) media.attr("preload", "metadata")
+        // Nothing is fetched from the player's site until play is pressed (a poster loads like any image)
+        media.attr("preload", "none")
     }
 }
 
