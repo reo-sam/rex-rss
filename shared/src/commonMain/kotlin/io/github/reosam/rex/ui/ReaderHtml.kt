@@ -52,10 +52,32 @@ private val FONT_FACES = listOf(
     FontFace("Source Code Pro", "source-code-pro-latin-wght-normal.woff2", "normal", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
 )
 
-private val fontFaces = FONT_FACES.joinToString("\n") { f ->
-    "@font-face { font-family: \"${f.family}\"; src: url(\"$FONT_BASE_URL${f.file}\") format(\"woff2\"); " +
-        "font-weight: 200 900; font-style: ${f.style}; font-display: swap; unicode-range: ${f.unicodeRange}; }"
+private val fontFaces = FONT_FACES.joinToString("\n") { f -> faceRule(f, FONT_BASE_URL + f.file) }
+
+/**
+ * [html] (a reader or note page) with the bundled fonts it uses written into the page as `data:`
+ * addresses, for a web view that can't answer [FONT_BASE_URL] itself (iPhone). Only the families the
+ * stylesheet names outside its `@font-face` rules are kept, so a page carries the body font and the code
+ * font and no others; [file] gives a font file's bytes, or null if it's missing (that face is left out and
+ * the text falls back to the phone's fonts). Nothing in the page points at [FONT_BASE_URL] afterwards.
+ */
+fun withInlineFonts(html: String, file: (String) -> ByteArray?): String {
+    val start = html.indexOf(fontFaces)
+    if (start < 0) return html
+    val after = start + fontFaces.length
+    val styleEnd = html.indexOf("</style>", after).let { if (it < 0) html.length else it }
+    val rules = html.substring(after, styleEnd)
+    val used = FONT_FACES.filter { it.family in rules }
+    val inline = used.mapNotNull { f ->
+        val bytes = file(f.file) ?: return@mapNotNull null
+        faceRule(f, "data:font/woff2;base64," + kotlin.io.encoding.Base64.encode(bytes))
+    }.joinToString("\n")
+    return html.substring(0, start) + inline + html.substring(after)
 }
+
+private fun faceRule(f: FontFace, src: String): String =
+    "@font-face { font-family: \"${f.family}\"; src: url(\"$src\") format(\"woff2\"); " +
+        "font-weight: 200 900; font-style: ${f.style}; font-display: swap; unicode-range: ${f.unicodeRange}; }"
 
 /** The bundled font files, for tests and the About screen. */
 val BUNDLED_FONT_FILES: List<String> get() = FONT_FACES.map { it.file }

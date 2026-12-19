@@ -69,7 +69,7 @@
 				7A5E00000000000000000032 /* Sources */,
 				7A5E00000000000000000030 /* Frameworks */,
 				7A5E00000000000000000033 /* Resources */,
-				7A5E00000000000000000034 /* Copy font licences */,
+				7A5E00000000000000000034 /* Copy fonts and licences */,
 			);
 			buildRules = (
 			);
@@ -149,7 +149,7 @@
 			shellPath = /bin/sh;
 			shellScript = "# The shared Kotlin code (shared/), built by Gradle as the Shared framework for this SDK and configuration\nif [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
 		};
-		7A5E00000000000000000034 /* Copy font licences */ = {
+		7A5E00000000000000000034 /* Copy fonts and licences */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -159,14 +159,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Copy font licences";
+			name = "Copy fonts and licences";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The fonts' licence texts shown under About: the same files the Android app bundles\nset -e\ndest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/fonts\"\nmkdir -p \"$dest\"\ncp \"$SRCROOT\"/../androidApp/src/main/assets/fonts/*-OFL.txt \"$dest/\"\n";
+			shellScript = "# The reader's fonts and their licence texts shown under About: the same files the Android app bundles\nset -e\ndest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/fonts\"\nmkdir -p \"$dest\"\ncp \"$SRCROOT\"/../androidApp/src/main/assets/fonts/*-OFL.txt \"$SRCROOT\"/../androidApp/src/main/assets/fonts/*.woff2 \"$dest/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
