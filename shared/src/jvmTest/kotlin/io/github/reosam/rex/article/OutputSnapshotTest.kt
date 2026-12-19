@@ -72,14 +72,7 @@ class OutputSnapshotTest {
      * Differences that are improvements, as "section key" to the reason; listed in the pull request too.
      * Anything else that differs fails the test.
      */
-    private val accepted: List<Pair<Regex, String>> = listOf(
-        Regex("addresses resolve .*") to "addresses read as RFC 3986 and browsers do, not as java.net.URI did",
-        Regex("feeds 12") to "\"..\" above the site's root dropped, as browsers do",
-        Regex("players card (17|34|36)") to "addresses Java refused (a broken escape, a space, a non-ASCII host) now read",
-        Regex("(server|export)-posts \\d+ feed") to "three links their authors broke (HTML inside a link, \"https:/x\", backslashes) read as browsers do",
-        Regex("(atom|export)-feeds .*") to "the same three links, and entry addresses with \"..\" above the site's root",
-        Regex("post-links .*") to "the same links; cards for addresses Java refused",
-    )
+    private val accepted: List<Pair<Regex, String>> = listOf()
 
     /** Sections whose inputs are private: only keys and positions are printed. */
     private val privateSections = setOf("server-posts", "export-posts", "export-feeds", "atom-feeds", "post-links")
