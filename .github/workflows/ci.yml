@@ -129,9 +129,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Downloaded dependencies come from the shared cache, so Maven Central's rate limit can't fail the job.
+      # Gradle's build cache, which could hide a difference between the two builds, stays off (--no-build-cache).
       - uses: gradle/actions/setup-gradle@v5
         with:
-          cache-disabled: true
+          cache-read-only: true
 
       - name: Signed release APK, as the release job makes it
         working-directory: first
