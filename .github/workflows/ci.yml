@@ -317,12 +317,34 @@ jobs:
           if [ -z "$db" ]; then echo "Rex did not create its database"; find "$data" | head -40; exit 1; fi
           echo "Rex started, created its database and stayed up for 30 seconds"
 
-      - name: Upload the simulator's first screen
+      # The reader on the simulator: the debug app started with REX_READER_CHECK=1 shows a sample post made
+      # up in the app (ReaderCheck.kt; it fetches nothing) in the real reader, opened at its middle, and
+      # writes what it sees. The post must show at its place, at about the middle, with page scripts off.
+      - name: Open a sample post in the reader on the simulator
+        run: |
+          app=build/ios-simulator/Build/Products/Debug-iphonesimulator/Rex.app
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
+          SIMCTL_CHILD_REX_READER_CHECK=1 xcrun simctl launch --stdout="$PWD/reader-check.log" "$REX_IOS_SIMULATOR" "$bundle"
+          for i in $(seq 1 30); do grep -q "scripts" reader-check.log 2>/dev/null && break; sleep 2; done
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-reader.png
+          xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
+          cat reader-check.log
+          grep -q "RexReaderCheck notes 1" reader-check.log || { echo "The sample's footnote wasn't found"; exit 1; }
+          grep -q "RexReaderCheck shown at its place" reader-check.log || { echo "The post never showed at its place"; exit 1; }
+          grep -q "RexReaderCheck scripts off" reader-check.log || { echo "Page scripts ran in the reader"; exit 1; }
+          position=$(sed -n 's/.*RexReaderCheck position \([0-9.]*\) .*/\1/p' reader-check.log | tail -1)
+          awk -v p="$position" 'BEGIN { exit !(p >= 0.45 && p <= 0.55) }' || { echo "The post opened at $position, not about 0.5"; exit 1; }
+          echo "The reader showed the sample post at its middle ($position) with page scripts off"
+
+      - name: Upload the simulator's screens
         if: always()
         uses: actions/upload-artifact@v5
         with:
           name: rex-ios-simulator-screenshot
-          path: rex-ios-first-screen.png
+          path: |
+            rex-ios-first-screen.png
+            rex-ios-reader.png
           if-no-files-found: warn
 
       # The .ipa for sideloading: the app built for iPhone without signing (SideStore or AltStore signs it

@@ -317,11 +317,10 @@ Rex for iPhone needs iOS 16 or later. It isn't in the App Store: each release ha
 
 With a free Apple ID, the signature lasts 7 days. Open SideStore and refresh Rex (My Apps → Refresh All) at least once a week. If a week passes, Rex won't open until you refresh it; your blogs, levels and settings are kept. A free Apple ID allows three sideloaded apps at a time, SideStore itself among them.
 
-Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters and settings. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
+Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters, settings and the reader, with footnotes, the image viewer, the Aa panel, Next post, Star, Mark unread and Not for me. The image viewer shows JPEG, PNG, WebP, GIF (its first frame) and SVG; for other kinds, such as HEIC or AVIF, it offers Safari. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
 
 What doesn't work yet:
 
-- **Posts open in Safari.** Tapping a post shows its title and byline with an Open in browser button. The reader, with footnotes, Full article and the Aa panel, comes to iPhone in a later version.
 - **No fetching in the background.** Rex fetches when you open it after 15 minutes away, and when you pull down on Home.
 
 ## For testers and volunteers

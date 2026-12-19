@@ -32,6 +32,8 @@ import platform.posix.utsname
  */
 @Suppress("FunctionName", "unused")
 fun MainViewController(): UIViewController {
+    // CI's simulator check of the reader (debug builds only): a sample post, and nothing else of the app
+    if (readerCheckRequested()) return RexHostController(ComposeUIViewController { ReaderCheck() })
     val rex = IosApp.rex
     lateinit var host: RexHostController
     val platform = IosPlatform(rex, IosApp.background) { host }

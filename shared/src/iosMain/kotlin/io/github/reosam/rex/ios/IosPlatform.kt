@@ -70,9 +70,6 @@ internal class IosPlatform(
     override val refreshHint: String get() = "pull down"
     override val postMenuHint: String get() = "long-press"
 
-    /** Posts open in Safari until the reader comes to iPhone (M6 Part 4). */
-    override val showsPostsInApp: Boolean get() = false
-
     override val canUseFiles: Boolean get() = true
 
     /** Keeps the picker's delegate alive while it's open: the picker holds it only weakly. */
