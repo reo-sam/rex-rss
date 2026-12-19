@@ -34,10 +34,17 @@ android {
         applicationId = "io.github.reosam.rex"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        // Each CI run gets a higher number, so a newer APK always installs over an older one
-        versionCode = System.getenv("REX_VERSION_CODE")?.toIntOrNull() ?: 1
-        // The release tag without its "v" (0.1.0) on a release, otherwise 0.1.0-dev.<run>
-        versionName = System.getenv("REX_VERSION_NAME") ?: "0.1.0-dev"
+        // Written here, not computed, so F-Droid can read them and build the same APK from a release tag.
+        // main always holds the next release's version: raise both before releasing (0.4.2 is 402,
+        // 0.5.0 is 500), and the release job checks that the tag matches. Test builds of main carry the
+        // same code, so they install over the last release, and the release installs over them.
+        versionCode = 402
+        versionName = "0.4.2"
+    }
+    // F-Droid rejects Google's encrypted dependency list in an APK, and needs nothing but the code in it
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     packaging {
         resources {
@@ -56,10 +63,14 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            // 0.4.2-dev.<CI run>, so a test build says which run made it
+            versionNameSuffix = "-dev" + (System.getenv("GITHUB_RUN_NUMBER")?.let { ".$it" } ?: "")
             if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
         }
         getByName("release") {
             isMinifyEnabled = false
+            // No git details in the APK, so F-Droid's build from the same tag comes out byte for byte the same
+            vcsInfo { include = false }
             if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
         }
     }
