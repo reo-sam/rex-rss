@@ -8,6 +8,7 @@ import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.yield
 import kotlin.time.Clock
 
 /** A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. */
@@ -347,9 +348,32 @@ class RexRepository(
     /** Keeps a fetched full article, shown from now on. */
     fun saveFullArticle(entryId: Long, content: String) {
         db.transaction {
-            q.saveFullContent(entryId, content, now(), 1)
+            q.saveFullContent(entryId, content, now(), 1, wordCount(content).toLong())
             SearchIndex.reindex(q, entryId)
         }
+    }
+
+    /**
+     * A post's length in words: its feed text's or its stored full article's, whichever is longer, whether
+     * or not the full article is showing. The longer, as a paywalled extraction can be shorter than the feed.
+     */
+    fun postLength(entryId: Long): Long = q.postLength(entryId).executeAsOneOrNull()?.length ?: 0
+
+    /**
+     * Once, after the update that stored full articles' word counts: counts the words of the full articles
+     * stored before it, a few at a time with a pause between, so the screen keeps drawing.
+     */
+    suspend fun countFullArticleWordsOnce(batch: Long = 50) {
+        if (value(KEY_FULL_WORDS_COUNTED) == "1") return
+        var after = Long.MIN_VALUE
+        while (true) {
+            val rows = q.fullContentsToCount(after, batch).executeAsList()
+            if (rows.isEmpty()) break
+            db.transaction { for (row in rows) q.setFullContentWordCount(wordCount(row.content).toLong(), row.entryId) }
+            after = rows.last().entryId
+            yield()
+        }
+        putValue(KEY_FULL_WORDS_COUNTED, "1")
     }
 
     /** Which version the post was last read in, so it reopens in the same one. */
@@ -658,6 +682,7 @@ class RexRepository(
         /** Raised when title-rule matching changes, so stored posts are matched again once. */
         const val TITLE_RULE_MATCHING = "3"
         const val KEY_TITLES_CLEANED = "titlesCleaned"
+        const val KEY_FULL_WORDS_COUNTED = "fullWordsCounted"
 
         /** Past Digest issues kept on the Digest tab. */
         const val DIGEST_PAST_WEEKS = 12

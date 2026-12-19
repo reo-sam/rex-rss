@@ -55,7 +55,8 @@ CREATE TABLE FullContent (
     entryId INTEGER NOT NULL PRIMARY KEY,
     content TEXT NOT NULL,
     fetchedAt INTEGER NOT NULL,
-    showing INTEGER NOT NULL DEFAULT 1
+    showing INTEGER NOT NULL DEFAULT 1,
+    wordCount INTEGER NOT NULL DEFAULT 0      -- of content, stored so lists never parse post HTML
 );
 
 -- Per-blog choices made in Rex (kept apart from Feed, which every sync rewrites)
@@ -349,7 +350,21 @@ fullContentFor:
 SELECT content, showing FROM FullContent WHERE entryId = ?;
 
 saveFullContent:
-INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing) VALUES (?, ?, ?, ?);
+INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing, wordCount) VALUES (?, ?, ?, ?, ?);
+
+-- Full articles stored before their words were counted, a batch at a time in entry order
+fullContentsToCount:
+SELECT entryId, content FROM FullContent WHERE entryId > :afterId ORDER BY entryId LIMIT :limit;
+
+setFullContentWordCount:
+UPDATE FullContent SET wordCount = ? WHERE entryId = ?;
+
+-- A post's length: the feed's text or its stored full article, whichever is longer (a paywalled
+-- extraction can be shorter than the feed's text), whether or not the full article is showing
+postLength:
+SELECT MAX(Entry.wordCount, COALESCE(FullContent.wordCount, 0)) AS length
+FROM Entry LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.id = ?;
 
 setShowingFull:
 UPDATE FullContent SET showing = ? WHERE entryId = ?;
