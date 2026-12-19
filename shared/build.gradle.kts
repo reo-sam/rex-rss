@@ -40,6 +40,37 @@ val generateManual = tasks.register("generateManual") {
     }
 }
 
+/** Writes M1's database schema (jvmTest's schema-v1.sql) into a Kotlin string for the iOS migration test. */
+val generateTestSchemas = tasks.register("generateTestSchemas") {
+    val source = file("src/jvmTest/resources/schema-v1.sql")
+    val outDir = layout.buildDirectory.dir("generated/testSchemas/kotlin")
+    inputs.file(source)
+    outputs.dir(outDir)
+    doLast {
+        val text = source.readText()
+        val literal = buildString {
+            append('"')
+            for (c in text) when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '$' -> append("\\$")
+                '\n' -> append("\\n")
+                '\r' -> {}
+                else -> append(c)
+            }
+            append('"')
+        }
+        val file = outDir.get().file("io/github/reosam/rex/data/TestSchemas.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "// Generated from shared/src/jvmTest/resources/schema-v1.sql by the generateTestSchemas task.\n" +
+                "package io.github.reosam.rex.data\n\n" +
+                "/** The database as M1 (schema version 1) created it. */\n" +
+                "const val SCHEMA_V1: String = $literal\n"
+        )
+    }
+}
+
 kotlin {
     jvm()
 
@@ -102,6 +133,8 @@ kotlin {
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }
+        // M1's schema for the iOS migration test, from the file the JVM's migration test reads
+        iosTest { kotlin.srcDir(generateTestSchemas) }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
             implementation(libs.sqldelight.nativeDriver)

@@ -230,6 +230,8 @@ A table wider than the screen keeps its columns and its text size; swipe it side
 
 Some feeds send only a summary. The full article button asks your Miniflux server to fetch the page; on this phone, without Miniflux, Rex fetches it itself straight away. If the site refuses the server, as Bloomberg does, Rex fetches the page from your phone instead and shows whatever the site gives any visitor. When that is clearly not the whole article, the text ends with "Continues on the site", which opens it in your browser. No reader can get past a paywall; Rex shows you as much as the site does and tells you when there's more.
 
+On iPhone, Rex can't pick the article out of a page itself. With Miniflux, the full article button works as above, through your server, unless the site refuses the server too. Without Miniflux, it says it couldn't load the full article; open the post on its site in Safari instead.
+
 ## Text and theme
 
 **Aa** opens a short panel at the foot of the screen. The post above stays in view and changes as you tap, so you can judge each choice as you make it. Done, Back or Aa closes it. Your choices apply to every post and are kept when Rex restarts.
