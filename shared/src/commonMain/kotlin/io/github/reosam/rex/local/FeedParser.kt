@@ -291,9 +291,7 @@ private fun baseOf(el: Element, fallback: String): String {
 internal fun resolve(href: String, base: String): String {
     val h = href.trim()
     if (h.isEmpty()) return ""
-    val abs = runCatching { Uri.parse(base.trim()).resolve(Uri.parse(h.replace(" ", "%20"))).toString() }.getOrNull()
-        ?: h.takeIf { looksLikeUrl(it) }
-        ?: return ""
+    val abs = WebAddress.resolve(base.trim(), h) ?: return ""
     return if (looksLikeUrl(abs)) abs else ""
 }
 

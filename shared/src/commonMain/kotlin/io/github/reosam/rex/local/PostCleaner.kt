@@ -2,7 +2,7 @@ package io.github.reosam.rex.local
 
 import io.github.reosam.rex.article.MATHML_TAGS
 import io.github.reosam.rex.article.srcsetCandidates
-import io.github.reosam.rex.article.JsoupCheckedSafelist
+import io.github.reosam.rex.article.ProtocolCheckedSafelist
 import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.nodes.Document
 import com.fleeksoft.ksoup.safety.Cleaner
@@ -51,7 +51,7 @@ internal fun cleanPostHtml(html: String, base: String): String {
     return clean.body().html().trim()
 }
 
-private val safelist: JsoupCheckedSafelist = JsoupCheckedSafelist().apply {
+private val safelist: ProtocolCheckedSafelist = ProtocolCheckedSafelist().apply {
     addTags(
         "a", "abbr", "acronym", "aside", "audio", "b", "blockquote", "br", "caption", "cite", "code", "dd",
         "del", "details", "dfn", "dl", "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -76,7 +76,7 @@ private val safelist: JsoupCheckedSafelist = JsoupCheckedSafelist().apply {
     .addAttributes("math", "xmlns", "display")
     .addAttributes("time", "datetime")
     .addAttributes("video", "poster", "height", "width", "src")
-    // Protocols are checked against the address made absolute, as jsoup checked them (LinkCheck.kt)
+    // Protocols are checked against the address made absolute, as a browser reads them (allowedProtocol)
     checkProtocols("a", "href", "http", "https", "mailto")
     checkProtocols("img", "src", "http", "https")
     checkProtocols("iframe", "src", "https")
@@ -97,7 +97,7 @@ private val frameHosts = setOf(
 
 private fun allowedFrame(src: String): Boolean {
     if (!src.startsWith("https://")) return false
-    val host = runCatching { Uri.parse(src).host?.lowercase() }.getOrNull() ?: return false
+    val host = WebAddress.parse(src).host?.lowercase() ?: return false
     return host in frameHosts || host.endsWith(".bandcamp.com")
 }
 

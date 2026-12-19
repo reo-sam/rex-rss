@@ -1,6 +1,6 @@
 package io.github.reosam.rex.article
 
-import io.github.reosam.rex.local.Uri
+import io.github.reosam.rex.local.WebAddress
 import io.github.reosam.rex.local.decodeQueryPart
 import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.nodes.Document
@@ -242,7 +242,7 @@ internal data class EmbedCard(val link: String, val label: String, val thumbnail
 /** The card for an iframe's [src], or null when it has no address worth linking to. */
 internal fun embedCard(src: String): EmbedCard? {
     val raw = src.trim().let { if (it.startsWith("//")) "https:$it" else it }
-    val uri = try { Uri.parse(raw) } catch (e: Exception) { return null }
+    val uri = WebAddress.parse(raw).takeIf { it.isUsable } ?: return null
     val scheme = uri.scheme?.lowercase()
     if (scheme != "https" && scheme != "http") return null
     val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
@@ -278,7 +278,7 @@ internal fun embedCard(src: String): EmbedCard? {
             // The player's url parameter names the track or playlist. A soundcloud.com address opens the
             // app; an api.soundcloud.com one doesn't open in a browser, so the player's own page is used.
             val target = query["url"]?.let { if (it.startsWith("//")) "https:$it" else it }
-            val targetHost = target?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
+            val targetHost = target?.let { WebAddress.parse(it).host?.lowercase() }
             val permalink = target != null &&
                 targetHost in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")
             return EmbedCard(httpsOf(if (permalink) target!! else raw), "Audio on SoundCloud", kind = "audio")
@@ -334,7 +334,7 @@ private fun imagesToViewer(root: Element) {
         if (sources.isEmpty()) continue // no address, or an inline data: picture
         val link = img.parents().firstOrNull { it.tagName() == "a" }
         if (link != null) {
-            val href = if (!link.hasAttr("href")) "" else absoluteLikeJsoup(link.baseUri(), link.attr("href")).ifEmpty { link.attr("href") }
+            val href = if (!link.hasAttr("href")) "" else (WebAddress.resolve(link.baseUri(), link.attr("href")) ?: link.attr("href"))
             if (href.startsWith("http", ignoreCase = true) && (href in sources || isImageFile(href))) {
                 link.attr("href", IMAGE_SCHEME + encodeRexPart(href))
                 link.removeAttr("target")
@@ -369,7 +369,7 @@ private fun imageSources(img: Element): Set<String> {
 private fun absolute(context: Element, url: String): String {
     val base = context.baseUri()
     return try {
-        if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
+        if (base.isBlank()) url.trim() else WebAddress.resolve(base, url.trim().replace(" ", "%20")) ?: url.trim()
     } catch (e: Exception) {
         url.trim()
     }
