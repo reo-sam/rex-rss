@@ -55,6 +55,7 @@ Home lists your blogs, most recently updated first. Under each blog are its late
 - Tap a post's title to read it. Tap a blog's name to open its page.
 - Posts you've opened are dimmed but stay where they are, so Home doesn't jump about as you read.
 - Posts on Shelf blogs dim after a week, whether you read them or not.
+- Long posts show how long they take to read, before their age: "14 min · 3d". Only posts of 10 minutes or more show it, worked out at 238 words a minute (the average adult reading speed for non-fiction) from the post's whole text. A post whose feed sends only a summary shows no reading time, because the summary's length says nothing about the article's; once you load its full article, the full article's length counts and the time appears. The same reading times show on a blog's page, in the Digest, and in Search and Everything.
 - **Front** blogs are pinned above everything else, in the order you set. A Front blog's card shows two or three posts, as set in Settings, like every other card. Posts from the last 30 days that you haven't opened take those places before newer posts you've read, so an unopened post stays on the card until you open it or newer unopened ones fill it. The card is always newest first. So a Front card and a Shelf card can show different posts from the same history: if you've read a blog's two newest posts but not the third, its two-post Front card shows the newest and the unopened third, while on Shelf it would show the two newest. This is on purpose: it's what keeps a Front blog from losing a post you haven't seen.
 - **Older**, at the foot of Home, collects Shelf blogs that haven't posted for 30 days, one line each. Tap it to open or close it. When such a blog posts again, it returns to the list by itself.
 - The magnifier in the top bar opens Search, and the menu beside Settings has **Everything**: every post Rex keeps, newest first, from every blog whatever its level.
@@ -76,6 +77,7 @@ Open the Levels screen from Home's top bar. It shows the four levels as bands wi
 - Long-press a blog and drag it to another band. Within Front, drag to set the order.
 - Or tap a blog and choose its level from the menu.
 - Tap a blog's name to open its page. This is the way back to a Quiet blog.
+- Beside each blog, before its level, is how long ago it last posted, as on Home: "2w · Quiet", or "no posts · Quiet" for a blog with none yet. A Quiet blog announces nothing when it posts; this is where you can see that it has, when you choose to look, and it helps when deciding where to move a blog. The ages are worked out when you open the screen.
 
 You can also change a blog's level from its own page.
 
@@ -134,6 +136,7 @@ A rule applies to one blog, or to every blog.
 
 - "Under 150" hides posts of 149 words or fewer, and "over 3,000" hides posts of 3,001 or more. A post of exactly that length stays.
 - Rex counts the words of what the feed sends, not of the full article, even when the blog is set to always load the full article. On a blog that sends only summaries, "under 150 words" can hide every post.
+- The post menu's "Length: about N words" counts a loaded full article when it is longer than the feed's text, as reading times do. The length choices under it still come from what the feed sends, because that is what the rule counts.
 
 **Tagged** with one of the blog's categories or tags.
 
