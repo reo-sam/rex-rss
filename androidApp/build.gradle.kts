@@ -65,10 +65,15 @@ android {
         getByName("debug") {
             // 0.4.2-dev.<CI run>, so a test build says which run made it
             versionNameSuffix = "-dev" + (System.getenv("GITHUB_RUN_NUMBER")?.let { ".$it" } ?: "")
+            // Shrunk like the release, so every test build also tests what R8 keeps and removes
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
         }
         getByName("release") {
-            isMinifyEnabled = false
+            // R8 takes out the library code Rex never calls: about 34 MB of code in 0.4.2
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // No git details in the APK, so F-Droid's build from the same tag comes out byte for byte the same
             vcsInfo { include = false }
             if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
