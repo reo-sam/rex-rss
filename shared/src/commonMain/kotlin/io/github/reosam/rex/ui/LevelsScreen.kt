@@ -46,13 +46,16 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.Level
 import io.github.reosam.rex.data.LevelBlog
 import io.github.reosam.rex.data.LevelSuggestion
+import io.github.reosam.rex.data.ageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
@@ -87,6 +90,8 @@ fun LevelsScreen(rex: RexApp, onOpenBlog: (Long) -> Unit, modifier: Modifier = M
         }
     }
     val list = blogs ?: return
+    // Each blog's last post is aged from the moment the screen opened; it doesn't tick
+    val now = remember { rex.now() }
 
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -152,6 +157,7 @@ fun LevelsScreen(rex: RexApp, onOpenBlog: (Long) -> Unit, modifier: Modifier = M
                     for (blog in inBand) {
                         LevelRow(
                             blog = blog,
+                            now = now,
                             beingDragged = dragging?.feedId == blog.feedId,
                             onOpenBlog = onOpenBlog,
                             onPick = { rex.repo.setLevel(blog.feedId, it) },
@@ -229,6 +235,7 @@ private fun SuggestionCard(s: LevelSuggestion, onAccept: () -> Unit, onDismiss: 
 @Composable
 private fun LevelRow(
     blog: LevelBlog,
+    now: Long,
     beingDragged: Boolean,
     onOpenBlog: (Long) -> Unit,
     onPick: (Level) -> Unit,
@@ -252,8 +259,19 @@ private fun LevelRow(
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Text(blog.level.label, style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // When the blog last posted, in Home's format, then its level: "2w · Quiet"
+            val age = blog.lastPublished?.let { ageLabel(now, it) } ?: "no posts"
+            Text(
+                buildAnnotatedString {
+                    withStyle(MaterialTheme.typography.labelMedium.toSpanStyle()) { append("$age · ") }
+                    append(blog.level.label)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("levelLabel-${blog.feedId}"),
+            )
         }
         LevelMenu(blog.level, menuOpen, onDismiss = { menuOpen = false }, onPick = { menuOpen = false; onPick(it) })
     }
