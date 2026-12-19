@@ -55,7 +55,7 @@ Home lists your blogs, most recently updated first. Under each blog are its late
 - Tap a post's title to read it. Tap a blog's name to open its page.
 - Posts you've opened are dimmed but stay where they are, so Home doesn't jump about as you read.
 - Posts on Shelf blogs dim after a week, whether you read them or not.
-- **Front** blogs are pinned above everything else, in the order you set. A Front blog's card shows two or three posts, as set in Settings, like every other card. Posts from the last 30 days that you haven't opened take those places before newer posts you've read, so an unopened post stays on the card until you open it or newer unopened ones fill it. The card is always newest first.
+- **Front** blogs are pinned above everything else, in the order you set. A Front blog's card shows two or three posts, as set in Settings, like every other card. Posts from the last 30 days that you haven't opened take those places before newer posts you've read, so an unopened post stays on the card until you open it or newer unopened ones fill it. The card is always newest first. So a Front card and a Shelf card can show different posts from the same history: if you read a blog's newest post but not the one before it, its Front card shows the unopened older post and your read one, while on Shelf it would show the two newest. This is on purpose: it's what keeps a Front blog from losing a post you haven't seen.
 - **Older**, at the foot of Home, collects Shelf blogs that haven't posted for 30 days, one line each. Tap it to open or close it. When such a blog posts again, it returns to the list by itself.
 - The magnifier in the top bar opens Search, and the menu beside Settings has **Everything**: every post Rex keeps, newest first, from every blog whatever its level.
 - Digest and Quiet blogs don't appear on Home. If every blog you have is on Digest or Quiet, Home says "All is quiet here" and points you to Levels.
@@ -66,7 +66,7 @@ Rex keeps its own copy of each blog's recent post titles. Miniflux deletes old p
 
 Every blog has one of four levels. New blogs start on Shelf, unless you choose another level in Settings.
 
-- **Front:** pinned at the top of Home, in your chosen order. For the few blogs you never want to miss.
+- **Front:** pinned at the top of Home, in your chosen order, with posts you haven't opened kept on the card. For the few blogs you never want to miss.
 - **Shelf:** in Home's list, ordered by when each blog last posted. The default.
 - **Digest:** off Home. Its posts are collected into issues on the Digest tab, weekly unless you choose otherwise. For blogs you like but don't need to see daily, or that post a lot.
 - **Quiet:** off Home and out of the Digest. Its posts are only on the blog's own page. For blogs you keep for reference, or that have stopped posting.
