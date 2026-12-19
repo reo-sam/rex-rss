@@ -97,6 +97,7 @@ fun RuleEditor(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (k in RuleKind.entries) {
                         FilterChip(
+                            elevation = flatFilterChipElevation(),
                             selected = draft.kind == k,
                             onClick = {
                                 if (draft.kind != k) {

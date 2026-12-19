@@ -136,6 +136,7 @@ private fun FontChipRow(selected: ReaderFont, onSelect: (ReaderFont) -> Unit) {
     ) {
         ReaderFont.entries.forEach { font ->
             FilterChip(
+                elevation = flatFilterChipElevation(),
                 selected = font == selected,
                 onClick = { onSelect(font) },
                 label = { Text(font.label, fontFamily = if (font.serif) FontFamily.Serif else FontFamily.SansSerif, maxLines = 1) },
