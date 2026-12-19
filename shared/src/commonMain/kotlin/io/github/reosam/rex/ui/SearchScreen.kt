@@ -248,7 +248,7 @@ fun FoundPostRow(p: FoundPost, age: String, modifier: Modifier = Modifier, onOpe
         }
         p.rule?.let { rule ->
             Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
-                AssistChip(onClick = { onRule(rule) }, label = { Text(rule.label) }, modifier = Modifier.testTag("ruleChip-${p.id}"))
+                AssistChip(elevation = flatAssistChipElevation(), onClick = { onRule(rule) }, label = { Text(rule.label) }, modifier = Modifier.testTag("ruleChip-${p.id}"))
             }
         }
     }

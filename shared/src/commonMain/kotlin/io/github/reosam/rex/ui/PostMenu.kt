@@ -107,6 +107,7 @@ fun HidePostsLikeThis(rex: RexApp, entryId: Long, onDismiss: () -> Unit, onHidde
                         tokens.forEachIndexed { i, word ->
                             val chosen = draft.kind == RuleKind.TitleContains && run?.contains(i) == true
                             FilterChip(
+                                elevation = flatFilterChipElevation(),
                                 selected = chosen,
                                 onClick = {
                                     val current = if (draft.kind == RuleKind.TitleContains) run else null
@@ -135,6 +136,7 @@ fun HidePostsLikeThis(rex: RexApp, entryId: Long, onDismiss: () -> Unit, onHidde
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         seed.tags.forEachIndexed { i, tag ->
                             FilterChip(
+                                elevation = flatFilterChipElevation(),
                                 selected = draft.kind == RuleKind.Tagged && draft.value == tag,
                                 onClick = { run = null; set(draft.copy(kind = RuleKind.Tagged, value = tag)) },
                                 label = { Text(tag) },
@@ -151,6 +153,7 @@ fun HidePostsLikeThis(rex: RexApp, entryId: Long, onDismiss: () -> Unit, onHidde
 @Composable
 private fun LengthChip(kind: RuleKind, words: Long, draft: RuleDraft, set: (RuleDraft) -> Unit) {
     FilterChip(
+        elevation = flatFilterChipElevation(),
         selected = draft.kind == kind && draft.value.trim() == words.toString(),
         onClick = { set(draft.copy(kind = kind, value = words.toString())) },
         label = { Text(io.github.reosam.rex.data.ruleLabel(kind, words.toString()).replaceFirstChar { it.uppercase() }) },

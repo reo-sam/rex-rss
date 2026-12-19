@@ -212,7 +212,7 @@ fun FilteredRow(f: FilteredPost, age: String, onOpen: () -> Unit, onRule: () -> 
     Column(Modifier.testTag("filteredPost-${f.post.id}")) {
         PostRow(f.post.title, age, f.post.read, onClick = onOpen)
         Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
-            AssistChip(onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
+            AssistChip(elevation = flatAssistChipElevation(), onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
             Spacer(Modifier.width(8.dp))
         }
     }
