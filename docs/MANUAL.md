@@ -307,6 +307,23 @@ What Rex does to keep posts from doing harm, and how to report a security proble
 
 Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
+## On iPhone
+
+Rex for iPhone needs iOS 16 or later. It isn't in the App Store: each release has an unsigned file, rex-<version>-ios-unsigned.ipa, that you install yourself ("sideload") with SideStore or AltStore, which sign it with your own Apple ID.
+
+- **First,** set up SideStore (or AltStore) on the iPhone, following its own instructions.
+- **Then,** on the iPhone, download the .ipa from the Releases page of github.com/reo-sam/rex-rss.
+- **Last,** in SideStore's My Apps, tap + and choose the file.
+
+With a free Apple ID, the signature lasts 7 days. Open SideStore and refresh Rex (My Apps → Refresh All) at least once a week. If a week passes, Rex won't open until you refresh it; your blogs, levels and settings are kept. A free Apple ID allows three sideloaded apps at a time, SideStore itself among them.
+
+Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters and settings. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
+
+What doesn't work yet:
+
+- **Posts open in Safari.** Tapping a post shows its title and byline with an Open in browser button. The reader, with footnotes, Full article and the Aa panel, comes to iPhone in a later version.
+- **No fetching in the background.** Rex fetches when you open it after 15 minutes away, and when you pull down on Home.
+
 ## For testers and volunteers
 
 When something looks wrong, a useful report says what you did, what you expected and what happened, ideally with a screenshot. If Rex crashed, share the crash report from Settings. The design and the reasons behind it are in docs/SPEC.md in the repository, and each stage of work is described in docs/tasks/.
