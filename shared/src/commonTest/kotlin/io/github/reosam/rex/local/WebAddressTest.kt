@@ -27,7 +27,9 @@ class WebAddressTest {
             "./g/." to "http://a/b/c/g/", "g/./h" to "http://a/b/c/g/h", "g/../h" to "http://a/b/c/h",
             "g;x=1/./y" to "http://a/b/c/g;x=1/y", "g;x=1/../y" to "http://a/b/c/y",
             "g?y/./x" to "http://a/b/c/g?y/./x", "g?y/../x" to "http://a/b/c/g?y/../x",
-            "g#s/./x" to "http://a/b/c/g#s/./x", "g#s/../x" to "http://a/b/c/g#s/../x", "http:g" to "http:g",
+            "g#s/./x" to "http://a/b/c/g#s/./x", "g#s/../x" to "http://a/b/c/g#s/../x",
+            // The RFC's strict reading gives "http:g"; browsers, and the RFC's note on older parsers, read it as relative
+            "http:g" to "http://a/b/c/g",
         )
         for ((reference, expected) in cases) {
             assertEquals(expected, WebAddress.resolve(base, reference), "\"$reference\"")
@@ -56,6 +58,18 @@ class WebAddressTest {
         // No base to resolve against
         assertNull(WebAddress.resolve("", "g"))
         assertNull(WebAddress.resolve("/relative", "g"))
+        // An absolute address needs no base
+        assertEquals("https://x.example/a", WebAddress.resolve("", "https://x.example/./a"))
+        // Backslashes read as slashes in web addresses, not in others
+        assertEquals("https://blog.example/a/b", WebAddress.resolve("https://blog.example/x", "/a\\b"))
+        assertEquals("https://blog.example/x?a\\b", WebAddress.resolve("https://blog.example/x", "?a\\b"))
+        // Spaces and quotes escaped, as a browser would send them
+        assertEquals("https://blog.example/a%20b/c%22d?q=x%20y", WebAddress.resolve("https://blog.example/", "a b/c\"d?q=x y"))
+        // No host, or one no browser accepts
+        assertNull(WebAddress.resolve("https://blog.example/", "///triple"))
+        assertNull(WebAddress.resolve("https://blog.example/", "https://ex ample.com/"))
+        assertNull(WebAddress.resolve("https://blog.example/", "https://ex%20ample.com/"))
+        assertEquals("mailto:a@b.example", WebAddress.resolve("https://blog.example/", "mailto:a@b.example"))
     }
 
     @Test

@@ -40,7 +40,11 @@ internal class WebAddress private constructor(
     /** [reference] made absolute against this address (RFC 3986, 5.2.2). */
     fun resolve(reference: String): WebAddress = resolve(parse(reference))
 
-    fun resolve(r: WebAddress): WebAddress {
+    fun resolve(reference: WebAddress): WebAddress {
+        // As browsers do, "https:page" against an https page is relative, not a new address
+        val r = if (reference.scheme != null && reference.authority == null && scheme != null &&
+            reference.scheme.equals(scheme, ignoreCase = true) && isWeb(scheme)
+        ) WebAddress(null, null, reference.rawPath, reference.rawQuery, reference.fragment) else reference
         if (r.scheme != null) {
             return WebAddress(r.scheme, r.authority, removeDotSegments(r.rawPath), r.rawQuery, r.fragment)
         }
@@ -54,18 +58,26 @@ internal class WebAddress private constructor(
         return WebAddress(scheme, authority, removeDotSegments(path), r.rawQuery, r.fragment)
     }
 
+    /** False for an http or https address with no host, or a host no browser would accept. */
+    val isUsable: Boolean
+        get() {
+            if (scheme == null || !isWeb(scheme)) return scheme != null
+            val h = host ?: return false
+            return h.none { it <= ' ' || it in FORBIDDEN_IN_HOST }
+        }
+
     /** RFC 3986, 5.2.3: the reference's path after this address's directory. */
     private fun merge(refPath: String): String =
         if (authority != null && rawPath.isEmpty()) "/$refPath"
         else rawPath.substringBeforeLast('/', missingDelimiterValue = "").let { if ('/' in rawPath) "$it/$refPath" else refPath }
 
-    /** RFC 3986, 5.3. */
+    /** RFC 3986, 5.3, with spaces and the characters browsers escape written as %-escapes. */
     override fun toString(): String = buildString {
         if (scheme != null) append(scheme).append(':')
         if (authority != null) append("//").append(authority)
-        append(rawPath)
-        if (rawQuery != null) append('?').append(rawQuery)
-        if (fragment != null) append('#').append(fragment)
+        appendEscaped(rawPath)
+        if (rawQuery != null) append('?').appendEscaped(rawQuery)
+        if (fragment != null) append('#').appendEscaped(fragment)
     }
 
     companion object {
@@ -78,7 +90,7 @@ internal class WebAddress private constructor(
          * "a b:c") makes the whole text a relative path.
          */
         fun parse(text: String): WebAddress {
-            val t = text.filterNot { it == '\t' || it == '\n' || it == '\r' }.trim { it <= ' ' }
+            val t = text.filterNot { it == '\t' || it == '\n' || it == '\r' }.trim { it <= ' ' }.let(::backslashesAsSlashes)
             val m = parts.matchEntire(t) ?: return WebAddress(null, null, t, null, null)
             val g = m.groupValues
             val scheme = g[2].takeIf { m.groups[2] != null }
@@ -95,11 +107,19 @@ internal class WebAddress private constructor(
             )
         }
 
-        /** [reference] made absolute against [base], or null when [base] isn't an absolute address. */
+        /**
+         * [reference] made absolute against [base]; null when that gives no address a browser would open,
+         * as when [reference] is relative and [base] isn't absolute, or an http address has no host.
+         */
         fun resolve(base: String, reference: String): String? {
+            val r = parse(reference)
             val b = parse(base)
-            if (!b.isAbsolute) return null
-            return b.resolve(reference).toString()
+            val out = when {
+                b.isAbsolute -> b.resolve(r)
+                r.isAbsolute -> WebAddress(r.scheme, r.authority, removeDotSegments(r.rawPath), r.rawQuery, r.fragment)
+                else -> return null
+            }
+            return if (out.isUsable) out.toString() else null
         }
 
         /** The scheme of [value] once made absolute against [base], in lower case; null when there is none. */
@@ -111,6 +131,37 @@ internal class WebAddress private constructor(
         }
     }
 }
+
+private const val FORBIDDEN_IN_HOST = "%<>\"\\^`{|}#/?@"
+
+private fun isWeb(scheme: String) = scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)
+
+/**
+ * As browsers do for web addresses, a backslash before the query reads as a slash: in an http or https
+ * address, or a relative one (which only a web page resolves here).
+ */
+private fun backslashesAsSlashes(t: String): String {
+    if ('\\' !in t) return t
+    val colon = t.indexOf(':')
+    val scheme = if (colon > 0 && t.substring(0, colon).all { it.isLetterOrDigit() || it in "+.-" }) t.substring(0, colon) else null
+    if (scheme != null && !isWeb(scheme)) return t
+    val end = t.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) t.length else it }
+    return t.substring(0, end).replace('\\', '/') + t.substring(end)
+}
+
+/** [s] with spaces, quotes, angle brackets, backticks and control characters %-escaped. */
+private fun StringBuilder.appendEscaped(s: String): StringBuilder {
+    for (c in s) {
+        if (c <= ' ' || c == '"' || c == '<' || c == '>' || c == '`' || c == '\u007f') {
+            append('%').append(HEX_DIGITS[c.code shr 4]).append(HEX_DIGITS[c.code and 15])
+        } else {
+            append(c)
+        }
+    }
+    return this
+}
+
+private const val HEX_DIGITS = "0123456789ABCDEF"
 
 /** RFC 3986, 5.2.4: "." and ".." taken out of a path. */
 private fun removeDotSegments(path: String): String {
