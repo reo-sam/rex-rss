@@ -82,6 +82,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 if (!restorer.active) shown(state)
                 // A short post ends on the first screen: the bar stays up
                 if (webView.scrollView.atEnd()) state.onScroll(0, true)
+                readerPageLoaded?.invoke(webView)
             },
         )
     }

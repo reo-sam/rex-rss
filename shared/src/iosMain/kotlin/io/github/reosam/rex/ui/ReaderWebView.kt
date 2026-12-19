@@ -169,6 +169,9 @@ internal class ReaderWebDelegate(
     ) = completionHandler(null)
 }
 
+/** Called with the reader's web view each time a page finishes loading; only the simulator check sets it. */
+internal var readerPageLoaded: ((WKWebView) -> Unit)? = null
+
 /** Pixels per point, to report scrolling in the same units as Android. */
 internal val screenScale: Double get() = UIScreen.mainScreen.scale
 
