@@ -4,7 +4,7 @@ import io.github.reosam.rex.db.RexDatabase
 
 /** A local database with blogs and posts written straight in, and a clock the test moves. */
 class LevelTestData(var now: Long = 1_800_000_000_000L, zoneId: String? = "UTC") {
-    val db: RexDatabase = jvmDatabase(null)
+    val db: RexDatabase = testDatabase()
     val q = db.rexQueries
     val repo = RexRepository(db, zoneId) { now }
     private var nextId = 1L

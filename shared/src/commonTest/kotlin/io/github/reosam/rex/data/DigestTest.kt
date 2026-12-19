@@ -1,8 +1,9 @@
 package io.github.reosam.rex.data
 
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -10,9 +11,9 @@ import kotlin.test.assertTrue
 
 class DigestTest {
     private fun at(local: String, zone: String): Long =
-        LocalDateTime.parse(local).atZone(ZoneId.of(zone)).toInstant().toEpochMilli()
+        LocalDateTime.parse(local).toInstant(TimeZone.of(zone)).toEpochMilliseconds()
 
-    private fun iso(ms: Long) = Instant.ofEpochMilli(ms).toString()
+    private fun iso(ms: Long) = Instant.fromEpochMilliseconds(ms).toString()
 
     @Test
     fun aWeekStartsMondayMidnightInTheGivenZone() {

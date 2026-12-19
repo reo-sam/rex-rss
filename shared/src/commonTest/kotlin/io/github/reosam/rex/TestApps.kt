@@ -3,7 +3,7 @@ package io.github.reosam.rex
 import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.MemorySecretStore
 import io.github.reosam.rex.data.NoCrashReports
-import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.data.testDatabase
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.PageException
 import io.github.reosam.rex.source.PageFetcher
@@ -24,7 +24,7 @@ fun testApp(
     pages: PageFetcher = NO_PAGES,
     crashes: CrashReports = NoCrashReports,
 ): RexApp =
-    RexApp(jvmDatabase(null), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes, sourceFactory = { url, key ->
+    RexApp(testDatabase(), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)

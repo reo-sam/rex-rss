@@ -10,7 +10,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.test.runTest
-import java.io.IOException
+import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -87,7 +87,7 @@ class MinifluxSourceTest {
         s.setRead(listOf(1, 2), true)
         val req = requests.single()
         assertEquals(HttpMethod.Put, req.method)
-        assertEquals("""{"entry_ids":[1,2],"status":"read"}""", String(req.body.toByteArray()))
+        assertEquals("""{"entry_ids":[1,2],"status":"read"}""", req.body.toByteArray().decodeToString())
     }
 
     @Test

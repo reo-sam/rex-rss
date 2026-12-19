@@ -12,7 +12,7 @@ import io.github.reosam.rex.source.SourceException
 /** An in-memory Miniflux that behaves like the real API for what Rex uses. */
 class FakeFeedSource : FeedSource {
     val feeds = mutableListOf<RemoteFeed>()
-    val entries = sortedMapOf<Long, RemoteEntry>()
+    val entries = mutableMapOf<Long, RemoteEntry>()
     val queries = mutableListOf<EntryQuery>()
     val statusCalls = mutableListOf<Pair<List<Long>, Boolean>>()
     var offline = false
@@ -20,6 +20,9 @@ class FakeFeedSource : FeedSource {
     val fullArticles = mutableMapOf<Long, String>()
     val fullArticleCalls = mutableListOf<Long>()
     var clockSeconds = 1_000_000L
+
+    /** The posts in order of id, as Miniflux lists them. */
+    private fun byId(): List<RemoteEntry> = entries.entries.sortedBy { it.key }.map { it.value }
 
     fun addFeed(id: Long, title: String = "Blog $id", feedUrl: String = "https://blog$id.example/feed") {
         feeds += RemoteFeed(id, title, "https://blog$id.example", feedUrl, 1)
@@ -42,7 +45,7 @@ class FakeFeedSource : FeedSource {
     override suspend fun entries(query: EntryQuery): EntryPage {
         check()
         queries += query
-        val matching = entries.values.filter { e ->
+        val matching = byId().filter { e ->
             (query.afterEntryId == null || e.id > query.afterEntryId) &&
                 (query.changedAfterEpochSeconds == null || e.changedAt / 1000 > query.changedAfterEpochSeconds)
         }
@@ -83,7 +86,7 @@ class FakeFeedSource : FeedSource {
         check()
         searches += text
         val words = text.lowercase().split(Regex("\\W+")).filter { it.isNotEmpty() }
-        return entries.values.filter { e -> words.all { w -> (e.title + " " + e.content).lowercase().contains(w) } }
+        return byId().filter { e -> words.all { w -> (e.title + " " + e.content).lowercase().contains(w) } }
             .sortedByDescending { it.published }.take(limit)
     }
 

@@ -83,7 +83,7 @@ class SearchTest {
             addEntry(14, 2, published = now - 30 * hour, title = "Open Thread 9", content = "<p>Talk about bridges.</p>")
             addEntry(15, 1, published = now - 3 * hour, title = "Café culture", content = "<p>Coffee.</p>")
         }
-        val database = jvmDatabase(null)
+        val database = testDatabase()
         SyncEngine(database).sync(server)
         return RexDatabaseAndRepo(database, RexRepository(database, now = { now }))
     }
@@ -156,7 +156,7 @@ class SearchTest {
             addEntry(10, 1, published = now - 10 * hour, title = "Bridges of Norway")
             addEntry(11, 1, published = now - 20 * hour, title = "Old bridge notes")
         }
-        val database = jvmDatabase(null)
+        val database = testDatabase()
         val engine = SyncEngine(database)
         engine.sync(server)
         val repo = RexRepository(database, now = { now })

@@ -85,8 +85,11 @@ private fun supportedCharset(name: String?): String? {
  * Whether [name] is a character set's own name or one of its aliases, as jsoup asked Java. Ksoup's
  * character sets also take looser spellings (x-mac-roman for x-MacRoman), which jsoup ignored.
  */
+/** A character set's aliases: Java's on Android and the desktop, Ksoup's own on iPhone. */
+internal expect fun charsetAliases(charset: Charset): Collection<String>
+
 private fun known(name: String): Boolean = runCatching {
     if (!Charsets.isSupported(name)) return@runCatching false
     val charset = Charsets.forName(name)
-    charset.name().equals(name, ignoreCase = true) || charset.aliases().any { it.equals(name, ignoreCase = true) }
+    charset.name().equals(name, ignoreCase = true) || charsetAliases(charset).any { it.equals(name, ignoreCase = true) }
 }.getOrDefault(false)

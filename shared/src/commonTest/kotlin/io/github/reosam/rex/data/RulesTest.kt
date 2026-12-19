@@ -185,7 +185,7 @@ class RulesTest {
     /** Posts that arrive after a rule is made are hidden as they are stored, tags included. */
     @Test
     fun newPostsAreHiddenAsTheyArrive() = runTest {
-        val db = jvmDatabase(null)
+        val db = testDatabase()
         var now = 1_800_000_000_000L
         val repo = RexRepository(db) { now }
         val server = FakeFeedSource()
@@ -240,7 +240,7 @@ class RulesTest {
 
     @Test
     fun filtersListEveryBlogRulesFirstThenEachBlogByName() = runTest {
-        val db = jvmDatabase(null)
+        val db = testDatabase()
         val server = FakeFeedSource().apply { addFeed(1, "Zebra notes"); addFeed(2, "Aardvark weekly"); addEntry(10, 1, 1000) }
         SyncEngine(db).sync(server)
         val repo = RexRepository(db)

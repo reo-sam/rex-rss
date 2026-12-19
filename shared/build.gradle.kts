@@ -40,6 +40,37 @@ val generateManual = tasks.register("generateManual") {
     }
 }
 
+/** Writes M1's database schema (jvmTest's schema-v1.sql) into a Kotlin string for the iOS migration test. */
+val generateTestSchemas = tasks.register("generateTestSchemas") {
+    val source = file("src/jvmTest/resources/schema-v1.sql")
+    val outDir = layout.buildDirectory.dir("generated/testSchemas/kotlin")
+    inputs.file(source)
+    outputs.dir(outDir)
+    doLast {
+        val text = source.readText()
+        val literal = buildString {
+            append('"')
+            for (c in text) when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '$' -> append("\\$")
+                '\n' -> append("\\n")
+                '\r' -> {}
+                else -> append(c)
+            }
+            append('"')
+        }
+        val file = outDir.get().file("io/github/reosam/rex/data/TestSchemas.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "// Generated from shared/src/jvmTest/resources/schema-v1.sql by the generateTestSchemas task.\n" +
+                "package io.github.reosam.rex.data\n\n" +
+                "/** The database as M1 (schema version 1) created it. */\n" +
+                "const val SCHEMA_V1: String = $literal\n"
+        )
+    }
+}
+
 kotlin {
     jvm()
 
@@ -56,6 +87,10 @@ kotlin {
         }
         withHostTest {}
     }
+
+    // iPhone (M6). Built and tested only on macOS (CI's ios job); other hosts skip these targets.
+    iosArm64()
+    iosSimulatorArm64()
 
     compilerOptions {
         optIn.add("kotlin.time.ExperimentalTime")
@@ -98,6 +133,12 @@ kotlin {
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }
+        // M1's schema for the iOS migration test, from the file the JVM's migration test reads
+        iosTest { kotlin.srcDir(generateTestSchemas) }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sqldelight.nativeDriver)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
@@ -105,6 +146,10 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.compose.uiTest)
+        }
+        // The common tests' database on the computer, where Android's own SQLite isn't
+        getByName("androidHostTest").dependencies {
+            implementation(libs.sqldelight.sqliteDriver)
         }
     }
 }
@@ -117,6 +162,11 @@ sqldelight {
             dialect("app.cash.sqldelight:sqlite-3-18-dialect:${libs.versions.sqldelight.get()}")
         }
     }
+}
+
+// The iOS tests run on the simulator CI picks (REX_IOS_SIMULATOR, a device id), or Kotlin's default one
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let { device.set(it) }
 }
 
 // The tests over real posts run only when the test server or test data is there (CI's test-server job)
