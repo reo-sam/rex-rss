@@ -144,6 +144,7 @@ jobs:
       - name: Compare them, signature aside
         run: |
           pip install --quiet apksigcopier==1.1.1
+          export PATH="$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"):$PATH"
           signed=first/androidApp/build/outputs/apk/release/androidApp-release.apk
           unsigned=elsewhere/second/androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
           ls -l "$signed" "$unsigned"
