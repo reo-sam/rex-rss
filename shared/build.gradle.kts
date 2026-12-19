@@ -88,9 +88,14 @@ kotlin {
         withHostTest {}
     }
 
-    // iPhone (M6). Built and tested only on macOS (CI's ios job); other hosts skip these targets.
-    iosArm64()
-    iosSimulatorArm64()
+    // iPhone (M6). Built and tested only on macOS (CI's ios job); other hosts skip these targets. The
+    // framework is what the Xcode app (iosApp) links; static, so the app also links SQLite itself.
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+        }
+    }
 
     compilerOptions {
         optIn.add("kotlin.time.ExperimentalTime")

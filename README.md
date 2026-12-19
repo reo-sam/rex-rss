@@ -1,6 +1,6 @@
 # Rex RSS
 
-A calm feed reader for Android, Windows and Linux, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts. Filters hide what you never want to see, each hidden post still a tap away with its reason, and search finds any post by a word in its text.
+A calm feed reader for Android, Windows, Linux and (sideloaded) iPhone, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts. Filters hide what you never want to see, each hidden post still a tap away with its reason, and search finds any post by a word in its text.
 
 Rex works on its own, fetching each blog itself, or with your [Miniflux](https://miniflux.app) server, which keeps several devices in step.
 
@@ -11,13 +11,13 @@ Rex works on its own, fetching each blog itself, or with your [Miniflux](https:/
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06-search.png" width="200" alt="Search">
 </p>
 
-**Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows and a `.deb` for Debian and Ubuntu. No server is needed: choose "Start on this phone" and import an OPML file from your old reader, or add blogs one by one. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
+**Download:** the latest release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases): an APK for Android 10 and later, an `.msi` for Windows, a `.deb` for Debian and Ubuntu, and an unsigned `.ipa` for iPhone (iOS 16 or later) to sideload with SideStore or AltStore (see "On iPhone" in the manual). No server is needed: choose "Start on this phone" and import an OPML file from your old reader, or add blogs one by one. How every screen and option works is in the [manual](docs/MANUAL.md), which is also in the app under Settings → Help.
 
 Rex doesn't update itself. To be told of new versions and install them in a tap, add it to [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss), which follows this repository's releases.
 
 On Windows and Linux, Rex shows Home, levels and the Digest like the phone app, with or without Miniflux, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
-CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, versioned 0.1.<run>.
+CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, and the iPhone `.ipa` (`rex-ios-ipa`) when shared or iOS code changed, versioned 0.1.<run>.
 
 ## Build
 

@@ -25,9 +25,12 @@ write(f"{res}/mipmap-anydpi-v26/ic_launcher.xml", adaptive)
 write(f"{res}/mipmap-anydpi-v26/ic_launcher_round.xml", adaptive)
 
 # Desktop: the visible 72 units of the canvas as a rounded square
-def desktop_png(px):
+def square_png(px):
     svg = R.svg().replace('viewBox="0 0 108 108"', 'viewBox="18 18 72 72"')
-    img = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode(), output_width=px * 4, output_height=px * 4))).convert("RGBA")
+    return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode(), output_width=px * 4, output_height=px * 4)))
+
+def desktop_png(px):
+    img = square_png(px).convert("RGBA")
     mask = Image.new("L", img.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, img.size[0] - 1, img.size[1] - 1], radius=img.size[0] * 14 // 72, fill=255)
     img.putalpha(mask)
@@ -37,4 +40,8 @@ big = desktop_png(512)
 big.save("desktopApp/icons/rex.png")
 big.save("desktopApp/src/main/resources/rex.png")
 desktop_png(256).save("desktopApp/icons/rex.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+# iPhone: the same visible square, opaque and unrounded, since iOS draws its own rounded corners
+os.makedirs("iosApp/iosApp/Assets.xcassets/AppIcon.appiconset", exist_ok=True)
+square_png(1024).convert("RGB").resize((1024, 1024), Image.LANCZOS).save("iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
 print("icons written")

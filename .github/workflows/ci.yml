@@ -179,9 +179,15 @@ jobs:
     needs: ios-changes
     if: needs.ios-changes.outputs.run == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+
+      # The same version as the Android build: the release tag (v0.1.0 gives 0.1.0), or 0.1.0-dev.<run>
+      - name: Version name
+        run: |
+          if [[ -n "$REX_RELEASE" ]]; then echo "REX_VERSION_NAME=${REX_RELEASE#v}" >> "$GITHUB_ENV"
+          else echo "REX_VERSION_NAME=0.1.0-dev.${{ github.run_number }}" >> "$GITHUB_ENV"; fi
 
       - uses: actions/setup-java@v5
         with:
@@ -209,8 +215,8 @@ jobs:
           xcrun simctl list devices available | grep "$id"
           echo "REX_IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
 
-      - name: Shared code for iPhone, and its tests on the simulator
-        run: ./gradlew --console=plain :shared:compileKotlinIosArm64 :shared:iosSimulatorArm64Test
+      - name: Shared code for iPhone, its framework, and its tests on the simulator
+        run: ./gradlew --console=plain :shared:compileKotlinIosArm64 :shared:linkDebugFrameworkIosSimulatorArm64 :shared:iosSimulatorArm64Test
 
       - name: iOS test report
         if: always()
@@ -220,6 +226,75 @@ jobs:
           done
           # Failures' messages: the tests' own words, never a post's or the server's
           grep -h -A2 '<failure' shared/build/test-results/iosSimulatorArm64Test/*.xml || true
+
+      # The Xcode app (iosApp) built for the simulator and started there for 30 seconds: it must stay up,
+      # write no crash report and create its database, as the Windows installer's check asks of the desktop
+      # app. A picture of its first screen is uploaded; nothing on it is a post or a server's.
+      - name: Start the app on the simulator for 30 seconds
+        run: |
+          xcodebuild -quiet -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -destination "id=$REX_IOS_SIMULATOR" -derivedDataPath build/ios-simulator \
+            CODE_SIGNING_ALLOWED=NO REX_VERSION_NAME="$REX_VERSION_NAME" \
+            MARKETING_VERSION="${REX_VERSION_NAME%%-*}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" build
+          app=build/ios-simulator/Build/Products/Debug-iphonesimulator/Rex.app
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          /usr/libexec/PlistBuddy -c 'Print :RexVersionName' "$app/Info.plist"
+          ls "$app/fonts"
+          xcrun simctl boot "$REX_IOS_SIMULATOR" 2>/dev/null || true
+          xcrun simctl bootstatus "$REX_IOS_SIMULATOR" -b
+          xcrun simctl install "$REX_IOS_SIMULATOR" "$app"
+          launched=$(xcrun simctl launch "$REX_IOS_SIMULATOR" "$bundle")
+          echo "$launched"
+          pid=${launched##*: }
+          sleep 30
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-first-screen.png
+          data=$(xcrun simctl get_app_container "$REX_IOS_SIMULATOR" "$bundle" data)
+          crashes="$data/Library/Application Support/crashes"
+          if [ -d "$crashes" ] && [ -n "$(ls -A "$crashes")" ]; then cat "$crashes"/*; echo "Rex wrote a crash report"; exit 1; fi
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "Rex exited after starting"
+            latest=$(ls -t ~/Library/Logs/DiagnosticReports/Rex* 2>/dev/null | head -1)
+            [ -n "$latest" ] && head -c 6000 "$latest"
+            exit 1
+          fi
+          db=$(find "$data" -name rex.db | head -1)
+          if [ -z "$db" ]; then echo "Rex did not create its database"; find "$data" | head -40; exit 1; fi
+          echo "Rex started, created its database and stayed up for 30 seconds"
+
+      - name: Upload the simulator's first screen
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: rex-ios-simulator-screenshot
+          path: rex-ios-first-screen.png
+          if-no-files-found: warn
+
+      # The .ipa for sideloading: the app built for iPhone without signing (SideStore or AltStore signs it
+      # with the tester's own Apple ID when installing it), Rex.app in a Payload folder, zipped
+      - name: Build the unsigned .ipa
+        run: |
+          xcodebuild -quiet archive -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Rex.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            REX_VERSION_NAME="$REX_VERSION_NAME" MARKETING_VERSION="${REX_VERSION_NAME%%-*}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R build/Rex.xcarchive/Products/Applications/Rex.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../../rex-ios.ipa Payload)
+          plist=build/ipa/Payload/Rex.app/Info.plist
+          for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion RexVersionName MinimumOSVersion; do
+            echo "$key: $(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
+          done
+          lipo -info build/ipa/Payload/Rex.app/Rex
+          ls build/ipa/Payload/Rex.app/fonts
+          ls -l rex-ios.ipa
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v5
+        with:
+          name: rex-ios-ipa
+          path: rex-ios.ipa
+          if-no-files-found: error
 
   test-server:
     name: Test server, seed and fixtures
@@ -377,7 +452,7 @@ jobs:
         working-directory: server
         run: docker compose logs --tail=200 miniflux
 
-  # On a version tag: a GitHub release with the APK, the .msi and the .deb, once every job has passed
+  # On a version tag: a GitHub release with the APK, the .msi, the .deb and the iPhone .ipa, once every job has passed
   release:
     name: Publish the release
     if: github.event.inputs.release != '' || startsWith(github.ref, 'refs/tags/v')
@@ -394,19 +469,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # One naming for all three: rex-<version>-<platform>
+          # One naming for all four: rex-<version>-<platform>
           ver="${REX_RELEASE#v}"
           mkdir -p out
           cp artifacts/rex-android-release-apk/*.apk "out/rex-$ver-android.apk"
           cp artifacts/rex-windows-msi/*.msi "out/rex-$ver-windows.msi"
           cp artifacts/rex-linux-deb/*.deb "out/rex-$ver-linux-amd64.deb"
-          files="out/rex-$ver-android.apk out/rex-$ver-windows.msi out/rex-$ver-linux-amd64.deb"
+          cp artifacts/rex-ios-ipa/rex-ios.ipa "out/rex-$ver-ios-unsigned.ipa"
+          files="out/rex-$ver-android.apk out/rex-$ver-windows.msi out/rex-$ver-linux-amd64.deb out/rex-$ver-ios-unsigned.ipa"
+          # The notes written for this release, then what the iPhone file is for
+          cp "docs/releases/$REX_RELEASE.md" notes.md
+          printf '\n%s\n' "**iPhone:** rex-$ver-ios-unsigned.ipa is an unsigned build for sideloading with SideStore or AltStore, which sign it with your own Apple ID. See \"On iPhone\" in the manual." >> notes.md
           if gh release view "$REX_RELEASE" >/dev/null 2>&1; then
             # Made by hand on GitHub first: add the files and notes to it
             gh release upload "$REX_RELEASE" $files --clobber
-            gh release edit "$REX_RELEASE" --notes-file "docs/releases/$REX_RELEASE.md"
+            gh release edit "$REX_RELEASE" --notes-file notes.md
           else
             # Creates the tag too, on the commit this run built
             gh release create "$REX_RELEASE" $files --target "$GITHUB_SHA" \
-              --title "Rex ${REX_RELEASE#v}" --notes-file "docs/releases/$REX_RELEASE.md"
+              --title "Rex ${REX_RELEASE#v}" --notes-file notes.md
           fi
