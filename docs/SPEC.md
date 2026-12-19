@@ -200,6 +200,7 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 | Milestone | What shipped | Release |
 | --- | --- | --- |
+| M6 iPhone build | An unsigned .ipa sideloaded with SideStore; the HTML and feed code in common code on Ksoup, with web addresses read as RFC 3986 and browsers read them; Keychain, native SQLite and Darwin networking; the reader on WKWebView with page scripts off; background refresh with BGAppRefreshTask; full articles on iPhone only through Miniflux; the release APK made reproducible | 0.4.2; background refresh in the next release |
 | M5 Filters and search | Three rule kinds per blog or global, a Filtered section with reasons, Hide posts like this, Settings → Filters, thumbs-down with suggested rules, tags kept from Miniflux and feeds, search of blogs and of post text (FTS4) with Miniflux’s server search, the Everything view, rules in the settings file | 0.4 |
 | M4 Standalone | On-device fetching of RSS, Atom and JSON Feed; first-run choice between Miniflux and the phone; OPML import and export; adding a blog by its address; unsubscribe with undo; moving between modes with levels kept | 0.3 |
 | M3.1 Settings | Start level for new blogs; Digest weekly, fortnightly or monthly; the settings file (export and import, never the API key); in-app manual; Sponsors link | 0.3 |
@@ -210,10 +211,9 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M6 iPhone build.** An unsigned `.ipa` for one tester, who sideloads it with SideStore under his own Apple ID; no App Store and no Apple signing. Five parts, one session each: the HTML and feed code moves to common code on Ksoup (a Kotlin port of jsoup), with the same output over the 443 posts; iOS targets with Keychain, native SQLite and Darwin networking; the app shell and the `.ipa` from a macOS CI job; the reader on `WKWebView` with page scripts off; background refresh with `BGAppRefreshTask`. Full articles on iPhone come only through Miniflux, since Readability has no iOS version. The release APK became reproducible alongside (0.4.2), so F-Droid can publish it with Rex’s own signature; the metadata is ready, and the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for. *Gate:* the tester uses Rex on his iPhone as on Android, reader included. The brief is `docs/tasks/M6.md`.
-2. **M7 Listening.** Text-to-speech as described under Listening. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
-3. **M8 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
-4. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
+1. **M7 Listening.** Text-to-speech as described under Listening. *Gate:* a long post plays to the end with the screen off, and the reader picks up where the listening stopped.
+2. **M8 Wider release.** Share-to-subscribe from the browser, code shrinking for a smaller APK, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
+3. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
 
