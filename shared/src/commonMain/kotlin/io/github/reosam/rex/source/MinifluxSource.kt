@@ -1,5 +1,7 @@
 package io.github.reosam.rex.source
 
+import io.github.reosam.rex.data.withoutInlineTags
+
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.defaultRequest
@@ -223,7 +225,7 @@ private data class EntryJson(
     fun toRemote() = RemoteEntry(
         id = id,
         feedId = feedId,
-        title = title,
+        title = withoutInlineTags(title),
         url = url,
         author = author,
         published = parseTime(publishedAt),
