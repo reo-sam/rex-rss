@@ -6,7 +6,7 @@ Copied from the living proposal on 16 Dec 2026 (https://claude.ai/artifact/9BKDf
 
 Rex is an open-source feed reader for Android, Windows and Linux with no unread counts. Its home screen lists blogs, not posts. It works on its own, fetching each blog itself, or with a Miniflux server, which then fetches and keeps several devices in step. The app adds what no current reader combines: a home view of blogs sorted by when they last published, each showing its latest two posts; four subscription levels on one screen; per-blog filters that stay visible, with the reason each post was hidden; rule suggestions drawn from a dislike button; and a reader that remembers its place and renders footnotes, tables and embedded media properly.
 
-The design follows dynomight's essay "Feed readers have colossal screaming design issues" (December 2026) where its argument holds, and departs from it where it doesn't (next section). Name: Rex RSS. Licence: GPL-3.0.
+The design follows dynomight's essay "Feed readers have colossal screaming design issues" (December 2026) where its argument holds, and departs from it where it doesn't (next section). Name: Rex RSS. Licence: GPL-3.0-or-later.
 
 ## Problem and what we take from the essay
 
@@ -43,7 +43,7 @@ Rex is a native app for Android 10 or later, with Windows and Linux builds from 
 - **Platform:** Android 10 or later first, then Windows and Linux. Kotlin Multiplatform with Compose Multiplatform, SQLDelight for the database, and WorkManager for background work on Android. The reader's web view and background fetching are written per platform; the desktop has no reader yet and opens posts in the browser.
 - **Sources:** everything goes through one `FeedSource` interface with two implementations: the Miniflux REST API with an API key, and on-device fetching of RSS, Atom and JSON Feed with conditional requests. FreshRSS (Google Reader API) could be a third.
 - **Source of truth:** with Miniflux, the server owns feeds, entries and read status, and Rex writes read and starred back so its web pages agree. On its own, the device owns everything. Either way Rex owns levels, rules, ratings and reading positions; a settings file carries them, and the subscription list, between devices and modes.
-- **Licence:** GPL-3.0, so anyone who distributes a modified version must publish its source.
+- **Licence:** GPL-3.0-or-later, so anyone who distributes a modified version must publish its source.
 - **Distribution:** GitHub releases (0.1 to 0.4 so far: a signed APK, a Windows installer and a Debian package), which Obtainium can follow for updates; F-Droid requested after M5; Play Store later. Free everywhere with every feature; a GitHub Sponsors link for anyone who wants to say thanks.
 
 **Not planned for now:** an App Store build and Mac (the iPhone gets only an unsigned build for sideloading, M6); syncing Rex’s own state across devices (the settings file copies it, and Miniflux keeps posts and read status in step); discovering new blogs; podcasts and video; AI summaries; notifications or an app badge.

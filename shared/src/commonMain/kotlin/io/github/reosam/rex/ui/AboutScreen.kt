@@ -58,7 +58,7 @@ fun AboutScreen(licenceText: (String) -> String?, openUrl: (String) -> Unit, mod
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Rex", style = MaterialTheme.typography.titleLarge)
-        Text("A calm feed reader that works on its own or with your Miniflux server. Free software under the GNU General Public License, version 3.",
+        Text("A calm feed reader that works on its own or with your Miniflux server. Free software under the GNU General Public License, version 3 or later.",
             style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { openUrl("https://github.com/reo-sam/rex-rss") }) { Text("Source code") }
         HorizontalDivider()
