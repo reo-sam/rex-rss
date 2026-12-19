@@ -54,7 +54,7 @@ class WebAddressTest {
         // Tabs and line breaks inside are dropped, spaces around are trimmed
         assertEquals("https://example.com/a", WebAddress.resolve(base, "  https://exam\tple.com/\na  "))
         // Not a scheme name, so a relative path
-        assertEquals("http://a/b/c/a b:c", WebAddress.resolve(base, "a b:c"))
+        assertEquals("http://a/b/c/a%20b:c", WebAddress.resolve(base, "a b:c"))
         // No base to resolve against
         assertNull(WebAddress.resolve("", "g"))
         assertNull(WebAddress.resolve("/relative", "g"))

@@ -242,7 +242,7 @@ internal data class EmbedCard(val link: String, val label: String, val thumbnail
 /** The card for an iframe's [src], or null when it has no address worth linking to. */
 internal fun embedCard(src: String): EmbedCard? {
     val raw = src.trim().let { if (it.startsWith("//")) "https:$it" else it }
-    val uri = WebAddress.parse(raw)
+    val uri = WebAddress.parse(raw).takeIf { it.isUsable } ?: return null
     val scheme = uri.scheme?.lowercase()
     if (scheme != "https" && scheme != "http") return null
     val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
