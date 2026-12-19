@@ -17,7 +17,9 @@ Rex doesn't update itself. To be told of new versions and install them in a tap,
 
 On Windows and Linux, Rex shows Home, levels and the Digest like the phone app, with or without Miniflux, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
-CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, and the iPhone `.ipa` (`rex-ios-ipa`) when shared or iOS code changed, versioned 0.1.<run>.
+CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, and the iPhone `.ipa` (`rex-ios-ipa`) when shared or iOS code changed. Test builds carry the next release's version with `-dev.<run>`, and install over the last release.
+
+**Releasing:** raise `versionCode` and `versionName` in `androidApp/build.gradle.kts` (0.4.2 is 402), add `docs/releases/v<version>.md` and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, merge, then start CI from the Actions tab with the release, such as `v0.4.2`. CI refuses a release that doesn't match the version in the build file. The release APK is reproducible: F-Droid builds the same bytes from the tag, which the `Reproducible release APK` job checks on every push.
 
 ## Build
 

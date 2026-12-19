@@ -1,0 +1,3 @@
+Titles from Miniflux no longer show HTML tags: Google Alerts and similar feeds wrap the search term in a bold tag, and Rex showed the tag. Titles already stored are cleaned the first time Rex opens.
+
+The first release that F-Droid can build from source, byte for byte the same as the APK on GitHub.

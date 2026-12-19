@@ -48,11 +48,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: signing
 
-      # A release tag (v0.1.0) names the version 0.1.0; any other build is 0.1.0-dev.<run>
+      # The version is written in androidApp/build.gradle.kts, where F-Droid reads it. A release must
+      # name that version (v0.4.2 for 0.4.2); any other build is <that version>-dev.<run>.
       - name: Version name
-        run: |
-          if [[ -n "$REX_RELEASE" ]]; then echo "REX_VERSION_NAME=${REX_RELEASE#v}" >> "$GITHUB_ENV"
-          else echo "REX_VERSION_NAME=0.1.0-dev.${{ github.run_number }}" >> "$GITHUB_ENV"; fi
+        run: tools/version.sh "${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - name: Unit tests, Android debug APK, desktop app
         env:
@@ -62,8 +61,6 @@ jobs:
       # Releases ship a release build: not debuggable, no "Crash now". Same key, so it installs over test builds.
       - name: Android release APK
         if: env.REX_RELEASE != ''
-        env:
-          REX_VERSION_CODE: ${{ github.run_number }}
         run: |
           ./gradlew --console=plain :androidApp:assembleRelease
           mkdir -p release-apk
@@ -100,6 +97,65 @@ jobs:
           name: rex-linux-deb
           path: desktopApp/build/compose/binaries/main/deb/*.deb
           if-no-files-found: error
+
+  # F-Droid builds Rex's release APK itself from the release tag and publishes it with Rex's own signature
+  # only if its build matches ours byte for byte, signature aside. This job makes the same comparison:
+  # a signed release APK built in one folder against an unsigned one built in another, without caches.
+  reproducible:
+    name: Reproducible release APK
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: first
+
+      - uses: actions/checkout@v5
+        with:
+          path: elsewhere/second
+
+      - name: Check out the signing key
+        uses: actions/checkout@v5
+        with:
+          repository: reo-sam/rex-rss-testdata
+          ssh-key: ${{ secrets.REX_TESTDATA_SSH_KEY }}
+          path: first/testdata
+          persist-credentials: false
+          sparse-checkout: signing
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-disabled: true
+
+      - name: Signed release APK, as the release job makes it
+        working-directory: first
+        run: ./gradlew --console=plain --no-build-cache --no-configuration-cache :androidApp:assembleRelease
+
+      - name: Unsigned release APK from another folder, as F-Droid makes it
+        working-directory: elsewhere/second
+        run: ./gradlew --console=plain --no-build-cache --no-configuration-cache :androidApp:assembleRelease
+
+      - name: Compare them, signature aside
+        run: |
+          pip install --quiet apksigcopier==1.1.1
+          export PATH="$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"):$PATH"
+          signed=first/androidApp/build/outputs/apk/release/androidApp-release.apk
+          unsigned=elsewhere/second/androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+          ls -l "$signed" "$unsigned"
+          if apksigcopier compare "$signed" --unsigned "$unsigned"; then
+            echo "The release APK is reproducible."
+          else
+            echo "::error::The two release APKs differ; F-Droid could not publish Rex with its own signature."
+            mkdir -p a b && (cd a && unzip -q "../$signed") && (cd b && unzip -q "../$unsigned")
+            diff -rq a b || true
+            exit 1
+          fi
 
   windows:
     name: Windows installer
@@ -183,11 +239,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The same version as the Android build: the release tag (v0.1.0 gives 0.1.0), or 0.1.0-dev.<run>
+      # The same version as the Android build (tools/version.sh)
       - name: Version name
-        run: |
-          if [[ -n "$REX_RELEASE" ]]; then echo "REX_VERSION_NAME=${REX_RELEASE#v}" >> "$GITHUB_ENV"
-          else echo "REX_VERSION_NAME=0.1.0-dev.${{ github.run_number }}" >> "$GITHUB_ENV"; fi
+        run: tools/version.sh "${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v5
         with:

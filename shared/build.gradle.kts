@@ -71,6 +71,9 @@ val generateTestSchemas = tasks.register("generateTestSchemas") {
     }
 }
 
+/** Whether to build for iPhone: on a Mac, or when asked with -Prex.ios. */
+val buildIos = System.getProperty("os.name").startsWith("Mac") || providers.gradleProperty("rex.ios").isPresent
+
 kotlin {
     jvm()
 
@@ -88,12 +91,15 @@ kotlin {
         withHostTest {}
     }
 
-    // iPhone (M6). Built and tested only on macOS (CI's ios job); other hosts skip these targets. The
-    // framework is what the Xcode app (iosApp) links; static, so the app also links SQLite itself.
-    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
-        target.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
+    // iPhone (M6), declared only on a Mac (or with -Prex.ios), so Android and desktop builds elsewhere,
+    // F-Droid's among them, never fetch the iPhone toolchain. The framework is what the Xcode app (iosApp)
+    // links; static, so the app also links SQLite itself.
+    if (buildIos) {
+        listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+            target.binaries.framework {
+                baseName = "Shared"
+                isStatic = true
+            }
         }
     }
 
@@ -138,11 +144,13 @@ kotlin {
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }
-        // M1's schema for the iOS migration test, from the file the JVM's migration test reads
-        iosTest { kotlin.srcDir(generateTestSchemas) }
-        iosMain.dependencies {
-            implementation(libs.ktor.client.darwin)
-            implementation(libs.sqldelight.nativeDriver)
+        if (buildIos) {
+            // M1's schema for the iOS migration test, from the file the JVM's migration test reads
+            iosTest { kotlin.srcDir(generateTestSchemas) }
+            iosMain.dependencies {
+                implementation(libs.ktor.client.darwin)
+                implementation(libs.sqldelight.nativeDriver)
+            }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

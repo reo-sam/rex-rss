@@ -1,0 +1,15 @@
+Rex is a feed reader for blogs and newsletters that doesn't count what you haven't read. Home lists blogs, not posts, newest first, each with its latest two or three posts.
+
+<b>Levels, not folders.</b> Each blog sits at a level: Front for the ones you never want to miss, Shelf for the rest, a Digest that gathers a blog's posts weekly, fortnightly or monthly, and Quiet for blogs you keep but rarely visit. Rex may suggest moving a blog you've stopped reading, but nothing moves unless you accept.
+
+<b>A reader that respects the page.</b> Rex remembers where you stopped, opens footnotes in a sheet, shows tables that scroll, turns embedded videos into cards, and lets you zoom into images. It runs no scripts from posts, and links open only in your browser or mail app.
+
+<b>Filters with reasons.</b> Hide posts by a phrase in the title, by length or by tag, on one blog or all of them. Nothing is deleted: every hidden post waits at the foot of its blog's page with the rule that hid it. A thumbs-down at the end of a post lets Rex suggest a rule once three posts have something in common.
+
+<b>Search.</b> Find a blog as you type, or any post by a word in its title or text, accents ignored.
+
+<b>On its own or with Miniflux.</b> Rex can fetch each blog itself, with no account and no server: import an OPML file from your old reader, or add blogs by their address. Or sign in to your own Miniflux server, which fetches for you and keeps several devices in step; Rex then also searches the server for posts the phone no longer keeps.
+
+<b>Yours to move.</b> Your levels, rules and settings go into one file you can export and import on another device. Your Miniflux API key is never put in it.
+
+Rex connects only to the blogs you follow, the sites their posts draw on, and your Miniflux server if you use one. No ads, no tracking, no account.
