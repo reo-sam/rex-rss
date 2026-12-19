@@ -179,9 +179,15 @@ jobs:
     needs: ios-changes
     if: needs.ios-changes.outputs.run == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+
+      # The same version as the Android build: the release tag (v0.1.0 gives 0.1.0), or 0.1.0-dev.<run>
+      - name: Version name
+        run: |
+          if [[ -n "$REX_RELEASE" ]]; then echo "REX_VERSION_NAME=${REX_RELEASE#v}" >> "$GITHUB_ENV"
+          else echo "REX_VERSION_NAME=0.1.0-dev.${{ github.run_number }}" >> "$GITHUB_ENV"; fi
 
       - uses: actions/setup-java@v5
         with:
@@ -220,6 +226,48 @@ jobs:
           done
           # Failures' messages: the tests' own words, never a post's or the server's
           grep -h -A2 '<failure' shared/build/test-results/iosSimulatorArm64Test/*.xml || true
+
+      # The Xcode app (iosApp) built for the simulator and started there for 30 seconds: it must stay up,
+      # write no crash report and create its database, as the Windows installer's check asks of the desktop
+      # app. A picture of its first screen is uploaded; nothing on it is a post or a server's.
+      - name: Start the app on the simulator for 30 seconds
+        run: |
+          xcodebuild -quiet -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -destination "id=$REX_IOS_SIMULATOR" -derivedDataPath build/ios-simulator \
+            CODE_SIGNING_ALLOWED=NO REX_VERSION_NAME="$REX_VERSION_NAME" \
+            MARKETING_VERSION="${REX_VERSION_NAME%%-*}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" build
+          app=build/ios-simulator/Build/Products/Debug-iphonesimulator/Rex.app
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          /usr/libexec/PlistBuddy -c 'Print :RexVersionName' "$app/Info.plist"
+          ls "$app/fonts"
+          xcrun simctl boot "$REX_IOS_SIMULATOR" 2>/dev/null || true
+          xcrun simctl bootstatus "$REX_IOS_SIMULATOR" -b
+          xcrun simctl install "$REX_IOS_SIMULATOR" "$app"
+          launched=$(xcrun simctl launch "$REX_IOS_SIMULATOR" "$bundle")
+          echo "$launched"
+          pid=${launched##*: }
+          sleep 30
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-first-screen.png
+          data=$(xcrun simctl get_app_container "$REX_IOS_SIMULATOR" "$bundle" data)
+          crashes="$data/Library/Application Support/crashes"
+          if [ -d "$crashes" ] && [ -n "$(ls -A "$crashes")" ]; then cat "$crashes"/*; echo "Rex wrote a crash report"; exit 1; fi
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "Rex exited after starting"
+            latest=$(ls -t ~/Library/Logs/DiagnosticReports/Rex* 2>/dev/null | head -1)
+            [ -n "$latest" ] && head -c 6000 "$latest"
+            exit 1
+          fi
+          db=$(find "$data" -name rex.db | head -1)
+          if [ -z "$db" ]; then echo "Rex did not create its database"; find "$data" | head -40; exit 1; fi
+          echo "Rex started, created its database and stayed up for 30 seconds"
+
+      - name: Upload the simulator's first screen
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: rex-ios-simulator-screenshot
+          path: rex-ios-first-screen.png
+          if-no-files-found: warn
 
   test-server:
     name: Test server, seed and fixtures

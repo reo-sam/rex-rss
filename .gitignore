@@ -12,3 +12,7 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+
+# Xcode (iosApp)
+xcuserdata/
+*.xcarchive
