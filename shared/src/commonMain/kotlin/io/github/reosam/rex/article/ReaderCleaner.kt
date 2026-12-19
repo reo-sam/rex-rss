@@ -6,7 +6,7 @@ import com.fleeksoft.ksoup.nodes.Document
 import com.fleeksoft.ksoup.nodes.Element
 import com.fleeksoft.ksoup.safety.Cleaner
 import com.fleeksoft.ksoup.safety.Safelist
-import io.github.reosam.rex.local.Uri
+import io.github.reosam.rex.local.WebAddress
 
 // The reader's own allow-list, applied to every post body right before it is shown, whichever way the
 // HTML came: Miniflux's copy, the phone's own feed reading (already cleaned by PostCleaner), Miniflux's
@@ -35,7 +35,7 @@ internal val MATHML_TAGS = arrayOf(
 )
 
 /** The reader's allow-list. Elements not on it are dropped and their text kept; attributes not on it go. */
-private val readerSafelist: Safelist = JsoupCheckedSafelist().apply {
+private val readerSafelist: Safelist = ProtocolCheckedSafelist().apply {
     addTags(
         "a", "abbr", "acronym", "address", "article", "aside", "audio", "b", "bdi", "bdo", "big", "blockquote",
         "br", "caption", "center", "cite", "code", "col", "colgroup", "dd", "del", "details", "dfn", "div",
@@ -135,7 +135,7 @@ private fun playersToFrames(body: Element) {
 
 private fun absoluteOf(context: Element, url: String): String = try {
     val base = context.baseUri()
-    if (base.isBlank()) url.trim() else Uri.parse(base).resolve(url.trim().replace(" ", "%20")).toString()
+    if (base.isBlank()) url.trim() else WebAddress.resolve(base, url.trim().replace(" ", "%20")) ?: url.trim()
 } catch (e: Exception) {
     url.trim()
 }
@@ -148,14 +148,14 @@ private fun webAddress(context: Element, url: String): Boolean {
 }
 
 /**
- * A Ksoup allow-list whose address checks are jsoup's (LinkCheck.kt): Ksoup makes addresses absolute more
- * simply than jsoup did, and the check must keep and drop exactly what it did before M6.
+ * A Ksoup allow-list that checks an address's scheme with [allowedProtocol], which reads addresses as
+ * RFC 3986 and browsers do, rather than with Ksoup's own, simpler resolving.
  */
-internal class JsoupCheckedSafelist : Safelist() {
+internal class ProtocolCheckedSafelist : Safelist() {
     private val protocols = HashMap<String, HashMap<String, List<String>>>()
 
     /** Allows [attribute] on [tag] only with one of [names] as its scheme ("#" for a place in the page). */
-    fun checkProtocols(tag: String, attribute: String, vararg names: String): JsoupCheckedSafelist {
+    fun checkProtocols(tag: String, attribute: String, vararg names: String): ProtocolCheckedSafelist {
         val forTag = protocols.getOrPut(tag) { HashMap() }
         forTag[attribute] = (forTag[attribute].orEmpty() + names).distinct()
         return this
@@ -166,4 +166,16 @@ internal class JsoupCheckedSafelist : Safelist() {
         val allowed = protocols[tagName]?.get(attr.key) ?: return true
         return allowedProtocol(el.baseUri(), attr.value, allowed)
     }
+}
+
+/**
+ * Whether [value], an attribute of an element whose page is at [base], may stay under an allow-list entry
+ * naming [protocols]: its scheme once made absolute against the page, read as a browser reads it (tabs,
+ * line breaks and surrounding spaces ignored, so "java\tscript:" is javascript). "#" stands for a link to a
+ * place in the page. A relative value with no page address to resolve it against is refused.
+ */
+internal fun allowedProtocol(base: String, value: String, protocols: Collection<String>): Boolean {
+    if ("#" in protocols && value.startsWith('#') && value.none { it.isWhitespace() }) return true
+    val scheme = WebAddress.schemeOf(base, value) ?: return false
+    return scheme in protocols
 }

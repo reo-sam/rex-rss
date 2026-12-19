@@ -128,8 +128,7 @@ class HttpFeedFetcher(
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         fun resolveAgainst(base: String, location: String): String =
-            runCatching { Uri.parse(base).resolve(location.trim()).toString() }.getOrElse {
-                throw FeedFetchException("the site redirected to an address that doesn't work")
-            }
+            WebAddress.resolve(base, location.trim())
+                ?: throw FeedFetchException("the site redirected to an address that doesn't work")
     }
 }
