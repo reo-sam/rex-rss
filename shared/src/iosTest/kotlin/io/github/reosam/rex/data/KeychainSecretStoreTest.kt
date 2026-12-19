@@ -5,8 +5,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class KeychainSecretStoreTest {
-    /** errSecMissingEntitlement: the simulator can refuse the Keychain to a test that runs without an app. */
-    private val missingEntitlement = -34018
+    /**
+     * The simulator has no Keychain for a test that runs without an app around it: errSecNotAvailable
+     * (-25291, what CI's simulator answers) or errSecMissingEntitlement (-34018). The app itself has one, so
+     * the store is checked on a phone from Part 3 on.
+     */
+    private val noKeychainHere = setOf(-25291, -34018)
 
     @Test
     fun theKeyIsWrittenReadReplacedAndCleared() {
@@ -15,7 +19,7 @@ class KeychainSecretStoreTest {
         try {
             store.writeApiKey("first-key")
         } catch (e: KeychainException) {
-            if (e.status == missingEntitlement) {
+            if (e.status in noKeychainHere) {
                 println("KeychainSecretStoreTest: no Keychain for a test without an app (status ${e.status}); not checked")
                 return
             }
