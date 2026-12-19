@@ -71,7 +71,7 @@ jobs:
 
       - name: Upload Android release APK
         if: env.REX_RELEASE != ''
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-android-release-apk
           path: release-apk/*.apk
@@ -85,14 +85,14 @@ jobs:
           grep -qi "SHA-256 digest: $(echo 'DD:34:C7:3D:B3:44:55:37:B5:6A:1C:85:53:84:66:1A:47:F0:7B:E2:DB:FF:24:35:88:ED:90:BE:05:7C:53:FB' | tr -d ':' | tr 'A-Z' 'a-z')" certs.txt
 
       - name: Upload Android APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-android-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload Linux package
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-linux-deb
           path: desktopApp/build/compose/binaries/main/deb/*.deb
@@ -198,7 +198,7 @@ jobs:
           Write-Host "Rex started, created its database and stayed up for 30 seconds"
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-windows-msi
           path: desktopApp/build/compose/binaries/main/msi/*.msi
@@ -253,7 +253,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       # Kotlin/Native's compiler and its toolchain, downloaded once per Kotlin version
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -339,7 +339,7 @@ jobs:
 
       - name: Upload the simulator's screens
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-ios-simulator-screenshot
           path: |
@@ -368,7 +368,7 @@ jobs:
           ls -l rex-ios.ipa
 
       - name: Upload the .ipa
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: rex-ios-ipa
           path: rex-ios.ipa
@@ -540,7 +540,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           path: artifacts
       - name: Create the release
@@ -555,9 +555,9 @@ jobs:
           cp artifacts/rex-linux-deb/*.deb "out/rex-$ver-linux-amd64.deb"
           cp artifacts/rex-ios-ipa/rex-ios.ipa "out/rex-$ver-ios-unsigned.ipa"
           files="out/rex-$ver-android.apk out/rex-$ver-windows.msi out/rex-$ver-linux-amd64.deb out/rex-$ver-ios-unsigned.ipa"
-          # The notes written for this release, then what the iPhone file is for
+          # The notes written for this release, then what the iPhone file is for, unless the notes say so already
           cp "docs/releases/$REX_RELEASE.md" notes.md
-          printf '\n%s\n' "**iPhone:** rex-$ver-ios-unsigned.ipa is an unsigned build for sideloading with SideStore or AltStore, which sign it with your own Apple ID. See \"On iPhone\" in the manual." >> notes.md
+          grep -q "ios-unsigned" notes.md || printf '\n%s\n' "**iPhone:** rex-$ver-ios-unsigned.ipa is an unsigned build for sideloading with SideStore or AltStore, which sign it with your own Apple ID. See \"On iPhone\" in the manual." >> notes.md
           if gh release view "$REX_RELEASE" >/dev/null 2>&1; then
             # Made by hand on GitHub first: add the files and notes to it
             gh release upload "$REX_RELEASE" $files --clobber
