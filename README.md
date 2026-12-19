@@ -42,6 +42,6 @@ Kotlin Multiplatform with Compose Multiplatform. Needs JDK 17 or later and the A
 - Test server and fixtures: [docs/testing.md](docs/testing.md)
 - Security, and how to report a problem privately: [SECURITY.md](SECURITY.md)
 
-Licence: [GPL-3.0](LICENSE).
+Licence: [GPL-3.0-or-later](LICENSE): the GNU General Public License, version 3 or, at your choice, any later version.
 
 Rex is free and always will be. If it's useful to you and you'd like to say thanks, you can [sponsor it on GitHub](https://github.com/sponsors/reo-sam). Nothing in the app depends on it.
