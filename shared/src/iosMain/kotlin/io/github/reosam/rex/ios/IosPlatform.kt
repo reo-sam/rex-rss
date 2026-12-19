@@ -6,7 +6,6 @@ import io.github.reosam.rex.ui.RexPlatform
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
@@ -33,7 +32,7 @@ import kotlin.experimental.ExperimentalNativeApi
 /**
  * What the shared app needs from iPhone: Safari for links, the share sheet, the Files app's picker for
  * settings and OPML files, and the licence texts bundled with the app. [host] is the screen that shows
- * the share sheet and picker. Background fetching comes in M6 Part 5; until then the app syncs when opened.
+ * the share sheet and picker. Background fetching is BackgroundRefresh's, which follows sign-in by itself.
  */
 internal class IosPlatform(
     private val rex: RexApp,
@@ -62,8 +61,9 @@ internal class IosPlatform(
         return NSString.stringWithContentsOfFile("$dir/$path", NSUTF8StringEncoding, null)
     }
 
+    /** Sends read status now, finishing even if Rex is left at once; what can't be sent waits for the next sync. */
     override fun pushStatusSoon() {
-        background.launch { runCatching { rex.pushOutbox() } }
+        background.launchFinishingInBackground("Send read status") { runCatching { rex.pushOutbox() } }
     }
 
     override val deviceName: String get() = "iPhone"

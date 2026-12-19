@@ -54,6 +54,21 @@ import kotlin.time.Clock
 /** What the sync is doing, for the pull-to-refresh spinner and Settings. */
 data class SyncStatus(val running: Boolean = false, val lastError: String? = null)
 
+/** What one [RexApp.backgroundSync] did. */
+enum class BackgroundSync {
+    /** Nobody signed in, or Rex not set up: nothing to do, and nothing to schedule. */
+    NotSignedIn,
+
+    /** Phone-only mode on mobile data with "Fetch on mobile data" off: nothing fetched. */
+    WaitingForWifi,
+
+    /** Read status sent and posts fetched. */
+    Synced,
+
+    /** The server or the blogs couldn't be reached, or refused; Settings shows the error. */
+    Failed,
+}
+
 /**
  * The app's parts wired together: database, key store, server and sync. One per process.
  *
@@ -305,6 +320,8 @@ class RexApp(
         val report = try {
             engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
         } catch (e: CancellationException) {
+            // Stopped (iPhone's background time ran out, say): not running any more, so the next sync starts
+            _status.value = _status.value.copy(running = false)
             throw e
         } catch (e: Exception) {
             _status.value = SyncStatus(running = false, lastError = e.message)
@@ -387,6 +404,26 @@ class RexApp(
         runCatching { repo.cleanStoredTitlesOnce() }
         runCatching { repo.rematchTitleRulesOnce() }
         if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
+    }
+
+    /**
+     * One sync with nobody watching (iPhone's background refresh): sends queued read status and syncs, as
+     * Sync now does, and never throws. In phone-only mode on mobile data with "Fetch on mobile data" off it
+     * fetches nothing and leaves Settings' last error as it was, as Android's worker waiting for Wi-Fi does.
+     */
+    suspend fun backgroundSync(): BackgroundSync {
+        if (!_signedIn.value) return BackgroundSync.NotSignedIn
+        if (isPhoneOnly && !repo.fetchOnMobileData && onMobileData()) return BackgroundSync.WaitingForWifi
+        return try {
+            sync()
+            BackgroundSync.Synced
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SourceException.WaitingForWifi) {
+            BackgroundSync.WaitingForWifi
+        } catch (e: Exception) {
+            BackgroundSync.Failed
+        }
     }
 
     /** True when the last successful sync is older than [maxAgeMillis] (or there was none). */

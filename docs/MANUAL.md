@@ -319,9 +319,7 @@ With a free Apple ID, the signature lasts 7 days. Open SideStore and refresh Rex
 
 Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters, settings and the reader, with footnotes, the image viewer, the Aa panel, Next post, Star, Mark unread and Not for me. The image viewer shows JPEG, PNG, WebP, GIF (its first frame) and SVG; for other kinds, such as HEIC or AVIF, it offers Safari. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
 
-What doesn't work yet:
-
-- **No fetching in the background.** Rex fetches when you open it after 15 minutes away, and when you pull down on Home.
+On iPhone, new posts arrive mostly when you open Rex. iOS, not Rex, decides when an app may fetch in the background: Rex asks for one every hour, and iOS allows it now and then (often a few times a day, more for apps you use daily) and never once you've swiped Rex away in the app switcher (until you open it again). So Rex also fetches whenever you open it after 15 minutes away, and when you pull down on Home. A background fetch, like any other, sends what you've read to Miniflux and, on this phone, keeps to Wi-Fi when Fetch on mobile data is off. If Background App Refresh is off for Rex (iPhone Settings → General → Background App Refresh), or Low Power Mode is on, it fetches only while open.
 
 ## For testers and volunteers
 
