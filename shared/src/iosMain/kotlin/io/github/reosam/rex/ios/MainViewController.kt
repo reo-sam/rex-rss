@@ -21,6 +21,7 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
 import platform.posix.uname
@@ -38,9 +39,19 @@ fun MainViewController(): UIViewController {
     lateinit var host: RexHostController
     val platform = IosPlatform(rex, IosApp.background) { host }
     host = RexHostController(ComposeUIViewController { App(rex, platform) })
-    // Opening the app (or coming back to it) syncs when the last sync is over 15 minutes old, as on Android
+    // Opening the app (or coming back to it) syncs when the last sync is over 15 minutes old, as on Android.
+    // On iPhone this is where most new posts come from: iOS runs the background refresh only now and then.
     NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidBecomeActiveNotification, null,
-        NSOperationQueue.mainQueue) { _ -> IosApp.background.launch { runCatching { rex.syncIfStale() } } }
+        NSOperationQueue.mainQueue) { _ ->
+        IosApp.background.launch {
+            NetworkWatch.awaitFirstAnswer()
+            runCatching { rex.syncIfStale() }
+        }
+    }
+    // Leaving the app asks iOS for the next background refresh (BackgroundRefresh.kt)
+    val refresh = IosApp.refresh
+    NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidEnterBackgroundNotification, null,
+        NSOperationQueue.mainQueue) { _ -> refresh.schedule() }
     return host
 }
 
@@ -63,6 +74,15 @@ internal object IosApp {
         NetworkWatch.start()
         RexApp(iosDatabase(), KeychainSecretStore(), crashReports = crashes, appVersion = version,
             onMobileData = { NetworkWatch.expensive })
+    }
+
+    /**
+     * The background refresh, following the app from first use: from the window opening, or from iOS
+     * starting Rex in the background to run it.
+     */
+    val refresh: BackgroundRefresh by lazy {
+        BackgroundRefresh(rex, background, SystemRefreshScheduler, networkReady = { NetworkWatch.awaitFirstAnswer() })
+            .also { it.follow() }
     }
 
     private fun info(key: String): String? =

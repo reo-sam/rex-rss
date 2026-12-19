@@ -285,7 +285,10 @@ jobs:
 
       # The Xcode app (iosApp) built for the simulator and started there for 30 seconds: it must stay up,
       # write no crash report and create its database, as the Windows installer's check asks of the desktop
-      # app. A picture of its first screen is uploaded; nothing on it is a post or a server's.
+      # app. A picture of its first screen is uploaded; nothing on it is a post or a server's. Then it is sent
+      # to the background, which asks iOS for the next background refresh, and brought back: it must stay up
+      # through both. Its background refresh is registered at launch under the name Info.plist permits (iOS
+      # stops an app that registers any other), and that name must be the one the code uses.
       - name: Start the app on the simulator for 30 seconds
         run: |
           xcodebuild -quiet -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
@@ -296,6 +299,12 @@ jobs:
           bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           /usr/libexec/PlistBuddy -c 'Print :RexVersionName' "$app/Info.plist"
           ls "$app/fonts"
+          mode=$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist")
+          task=$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$app/Info.plist")
+          echo "Background mode $mode, refresh task $task"
+          [ "$mode" = fetch ] || { echo "Info.plist lacks the fetch background mode"; exit 1; }
+          grep -q "REFRESH_TASK_ID = \"$task\"" shared/src/iosMain/kotlin/io/github/reosam/rex/ios/BackgroundRefresh.kt \
+            || { echo "Info.plist permits $task, which isn't the refresh task the code registers"; exit 1; }
           xcrun simctl boot "$REX_IOS_SIMULATOR" 2>/dev/null || true
           xcrun simctl bootstatus "$REX_IOS_SIMULATOR" -b
           xcrun simctl install "$REX_IOS_SIMULATOR" "$app"
@@ -316,6 +325,22 @@ jobs:
           db=$(find "$data" -name rex.db | head -1)
           if [ -z "$db" ]; then echo "Rex did not create its database"; find "$data" | head -40; exit 1; fi
           echo "Rex started, created its database and stayed up for 30 seconds"
+          # To the background (the Settings app in front) and back
+          stopped() {
+            echo "Rex exited $1"
+            latest=$(ls -t ~/Library/Logs/DiagnosticReports/Rex* 2>/dev/null | head -1)
+            [ -n "$latest" ] && head -c 6000 "$latest"
+            exit 1
+          }
+          xcrun simctl launch "$REX_IOS_SIMULATOR" com.apple.Preferences
+          sleep 10
+          kill -0 "$pid" 2>/dev/null || stopped "going to the background"
+          back=$(xcrun simctl launch "$REX_IOS_SIMULATOR" "$bundle")
+          echo "$back"
+          sleep 10
+          kill -0 "${back##*: }" 2>/dev/null || stopped "coming back from the background"
+          if [ -d "$crashes" ] && [ -n "$(ls -A "$crashes")" ]; then cat "$crashes"/*; echo "Rex wrote a crash report going to the background"; exit 1; fi
+          echo "Rex went to the background and came back without stopping"
 
       # The reader on the simulator: the debug app started with REX_READER_CHECK=1 shows a sample post made
       # up in the app (ReaderCheck.kt; it fetches nothing) in the real reader, opened at its middle, and
@@ -360,7 +385,8 @@ jobs:
           cp -R build/Rex.xcarchive/Products/Applications/Rex.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../../rex-ios.ipa Payload)
           plist=build/ipa/Payload/Rex.app/Info.plist
-          for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion RexVersionName MinimumOSVersion; do
+          for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion RexVersionName MinimumOSVersion \
+            UIBackgroundModes:0 BGTaskSchedulerPermittedIdentifiers:0; do
             echo "$key: $(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
           done
           lipo -info build/ipa/Payload/Rex.app/Rex

@@ -4,6 +4,7 @@ import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.MemorySecretStore
 import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.testDatabase
+import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.PageException
 import io.github.reosam.rex.source.PageFetcher
@@ -17,14 +18,20 @@ const val GOOD_KEY = "good-key"
 /** Pages for the full-article fallback; tests never reach live sites, so by default none loads. */
 val NO_PAGES = PageFetcher { throw PageException("No pages in tests.") }
 
-/** A RexApp on an in-memory database whose server is [server]; only [GOOD_KEY] is accepted. */
+/**
+ * A RexApp on an in-memory database whose server is [server]; only [GOOD_KEY] is accepted. Phone-only mode
+ * fetches with [feeds] (none by default: tests never reach live sites).
+ */
 fun testApp(
     server: FakeFeedSource = FakeFeedSource(),
     now: () -> Long = { 1_800_000_000_000L },
     pages: PageFetcher = NO_PAGES,
     crashes: CrashReports = NoCrashReports,
+    onMobileData: () -> Boolean = { false },
+    feeds: FeedFetcher? = null,
 ): RexApp =
-    RexApp(testDatabase(), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes, sourceFactory = { url, key ->
+    RexApp(testDatabase(), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes,
+        onMobileData = onMobileData, feedFetcher = feeds, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)
