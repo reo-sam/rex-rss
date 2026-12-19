@@ -1,6 +1,6 @@
 package io.github.reosam.rex.local
 
-import java.time.Instant
+import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /** Short feeds written for these tests, one per format, plus the cases real feeds get wrong. */
 class FeedParserTest {
     private fun parse(text: String, url: String = "https://blog.example/feed.xml") = parseFeed(text.encodeToByteArray(), url)
-    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilliseconds()
 
     @Test
     fun rss2WithFullContentAuthorsAndDates() {
@@ -208,7 +208,7 @@ class FeedParserTest {
             <rss version="2.0"><channel><title><![CDATA[Café & Co]]></title>
             <item><title><![CDATA[Tom & Jerry's <b>best</b>]]></title><guid>x</guid>
             <description>caf&eacute;&nbsp;open & unescaped</description></item>
-            </channel></rss>""".toByteArray(Charsets.ISO_8859_1),
+            </channel></rss>""".latin1(),
             "https://c.example/feed",
         )
         assertEquals("Café & Co", feed.title)
@@ -301,3 +301,6 @@ class FeedParserTest {
         assertEquals(emptyList(), parse("""<rss version="2.0"><channel><item><title>A</title></item></channel></rss>""").entries.single().tags)
     }
 }
+
+/** The text as ISO-8859-1 bytes (every character here is below U+0100). */
+private fun String.latin1(): ByteArray = ByteArray(length) { this[it].code.toByte() }

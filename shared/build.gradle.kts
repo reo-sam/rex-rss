@@ -114,6 +114,10 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.compose.uiTest)
         }
+        // The common tests' database on the computer, where Android's own SQLite isn't
+        getByName("androidHostTest").dependencies {
+            implementation(libs.sqldelight.sqliteDriver)
+        }
     }
 }
 

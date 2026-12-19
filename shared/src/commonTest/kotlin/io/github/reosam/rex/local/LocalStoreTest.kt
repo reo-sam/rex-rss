@@ -1,14 +1,14 @@
 package io.github.reosam.rex.local
 
 import io.github.reosam.rex.data.RexRepository
-import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.data.testDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LocalStoreTest {
     private var clock = 1_000_000L
-    private val db = jvmDatabase(null)
+    private val db = testDatabase()
     private val store = LocalStore(db) { clock }
     private val q = db.rexQueries
 

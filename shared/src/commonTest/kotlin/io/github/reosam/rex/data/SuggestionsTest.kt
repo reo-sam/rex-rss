@@ -73,7 +73,7 @@ class SuggestionsTest {
     private class Setup(val repo: RexRepository, val clock: LongArray)
 
     private suspend fun setup(): Setup {
-        val db = jvmDatabase(null)
+        val db = testDatabase()
         val clock = longArrayOf(now0)
         val repo = RexRepository(db) { clock[0] }
         val server = FakeFeedSource()

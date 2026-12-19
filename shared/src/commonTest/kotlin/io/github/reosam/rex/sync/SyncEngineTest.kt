@@ -1,7 +1,7 @@
 package io.github.reosam.rex.sync
 
 import io.github.reosam.rex.data.RexRepository
-import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.data.testDatabase
 import io.github.reosam.rex.source.SourceException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class SyncEngineTest {
     private val day = 24L * 3600 * 1000
     private var now = 100L * day
-    private val db = jvmDatabase(null)
+    private val db = testDatabase()
     private val repo = RexRepository(db) { now }
     private val sync = SyncEngine(db) { now }
     private val server = FakeFeedSource()
