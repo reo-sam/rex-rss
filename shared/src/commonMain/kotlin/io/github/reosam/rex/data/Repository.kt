@@ -177,6 +177,25 @@ class RexRepository(
      * Once, after the update that made title rules ignore accents and keep vowel signs inside words:
      * works out again which posts each title rule hides, so posts stored before it follow the new matching.
      */
+    /**
+     * Once: takes formatting tags such as `<b>` out of titles stored before Rex removed them from what
+     * Miniflux sends, and indexes those posts again. Title rules are matched again after it, as
+     * [TITLE_RULE_MATCHING] was raised with this change.
+     */
+    fun cleanStoredTitlesOnce() {
+        if (value(KEY_TITLES_CLEANED) == "1") return
+        db.transaction {
+            for (row in q.entriesWithAngleInTitle().executeAsList()) {
+                val clean = withoutInlineTags(row.title)
+                if (clean != row.title) {
+                    q.setEntryTitle(clean, row.id)
+                    SearchIndex.reindex(q, row.id)
+                }
+            }
+        }
+        putValue(KEY_TITLES_CLEANED, "1")
+    }
+
     fun rematchTitleRulesOnce() {
         if (value(KEY_TITLE_RULE_MATCHING) == TITLE_RULE_MATCHING) return
         db.transaction {
@@ -637,7 +656,8 @@ class RexRepository(
         const val KEY_IN_USE_SINCE = "inUseSince"
         const val KEY_TITLE_RULE_MATCHING = "titleRuleMatching"
         /** Raised when title-rule matching changes, so stored posts are matched again once. */
-        const val TITLE_RULE_MATCHING = "2"
+        const val TITLE_RULE_MATCHING = "3"
+        const val KEY_TITLES_CLEANED = "titlesCleaned"
 
         /** Past Digest issues kept on the Digest tab. */
         const val DIGEST_PAST_WEEKS = 12

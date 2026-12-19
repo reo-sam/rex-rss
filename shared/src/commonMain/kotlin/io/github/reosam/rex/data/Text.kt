@@ -28,3 +28,19 @@ fun ageLabel(nowMillis: Long, thenMillis: Long): String {
         else -> "${age / (365 * DAY)}y"
     }
 }
+
+private val inlineTag = Regex(
+    """</?(a|abbr|b|big|br|cite|del|em|font|i|ins|mark|q|s|small|span|strike|strong|sub|sup|u|wbr)\b[^<>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * A post title with inline formatting tags taken out. Some feeds send HTML in titles, as Google Alerts puts
+ * `<b>` round the search term, and Miniflux passes it on as it is. Only tags that format text go; other
+ * angle brackets stay, so "Why <details> is useful" keeps its tag name. A line break becomes a space.
+ */
+fun withoutInlineTags(title: String): String {
+    if ('<' !in title) return title
+    return title.replace(inlineTag) { if (it.groupValues[1].lowercase() == "br") " " else "" }
+        .replace(Regex("\\s+"), " ").trim()
+}

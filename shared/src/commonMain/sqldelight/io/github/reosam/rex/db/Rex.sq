@@ -927,3 +927,10 @@ clearLocalFeeds:
 DELETE FROM LocalFeed;
 clearLocalEntries:
 DELETE FROM LocalEntry;
+
+-- Titles that may hold HTML tags, for the one-time clean-up of titles Miniflux passed on with tags in them
+entriesWithAngleInTitle:
+SELECT id, title FROM Entry WHERE title LIKE '%<%';
+
+setEntryTitle:
+UPDATE Entry SET title = ? WHERE id = ?;
