@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.DigestIssue
 import io.github.reosam.rex.data.ageLabel
+import io.github.reosam.rex.data.readingTimeLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -134,7 +135,8 @@ private fun LazyListScope.issueItems(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
             for (post in blog.posts) {
-                PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}")) {
+                PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}"),
+                    length = readingTimeLabel(post.length)) {
                     onOpenPost(post.id, issue.weekStart)
                 }
             }

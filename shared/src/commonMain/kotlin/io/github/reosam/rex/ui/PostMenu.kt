@@ -57,17 +57,19 @@ fun PostWithMenu(
     age: String,
     dimmed: Boolean,
     modifier: Modifier = Modifier,
+    /** A long post's reading time, before the age; see [PostRow]. */
+    length: String? = null,
     onHideLikeThis: ((Long) -> Unit)?,
     onClick: () -> Unit,
 ) {
     if (onHideLikeThis == null) {
-        PostRow(title, age, dimmed, modifier, onClick = onClick)
+        PostRow(title, age, dimmed, modifier, length = length, onClick = onClick)
         return
     }
     var open by remember(entryId) { mutableStateOf(false) }
     val openMenu by rememberUpdatedState({ open = true })
     Box {
-        PostRow(title, age, dimmed, modifier, onMenu = { openMenu() }, onClick = onClick)
+        PostRow(title, age, dimmed, modifier, length = length, onMenu = { openMenu() }, onClick = onClick)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag("postMenu")) {
             DropdownMenuItem(
                 text = { Text("Hide posts like this…") },
@@ -124,7 +126,7 @@ fun HidePostsLikeThis(rex: RexApp, entryId: Long, onDismiss: () -> Unit, onHidde
                 val under = roundedLength(seed.wordCount, under = true)
                 val over = roundedLength(seed.wordCount, under = false)
                 if (under != null) {
-                    Caption("Length: about ${seed.wordCount} words")
+                    Caption("Length: about ${seed.length} words")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         LengthChip(RuleKind.Under, under, draft, { run = null; set(it) })
                         if (over != null) LengthChip(RuleKind.Over, over, draft, { run = null; set(it) })

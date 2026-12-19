@@ -159,7 +159,18 @@ fun io.github.reosam.rex.db.Rule.toRule() =
     Rule(id, feedId, RuleKind.fromCode(kind), value_, createdAt, fromSuggestion != 0L)
 
 /** What "Hide posts like this…" starts from: the post's blog, title, length and tags. */
-data class RuleSeed(val entryId: Long, val feedId: Long, val title: String, val wordCount: Long, val tags: List<String>)
+/**
+ * What "Hide posts like this…" starts from. [wordCount] is the feed text's, which length rules match on;
+ * [length] is the post's length as lists show it, the longer of that and a stored full article.
+ */
+data class RuleSeed(
+    val entryId: Long,
+    val feedId: Long,
+    val title: String,
+    val wordCount: Long,
+    val tags: List<String>,
+    val length: Long = wordCount,
+)
 
 /**
  * A post's length rounded to a number a person would write, for a rule that still hides that post:

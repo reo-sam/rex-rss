@@ -11,8 +11,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.yield
 import kotlin.time.Clock
 
-/** A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. */
-data class HomePost(val id: Long, val title: String, val published: Long, val read: Boolean, val dimmed: Boolean = read)
+/**
+ * A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. [length] in words: the
+ * longer of the feed's text and a stored full article (see [RexRepository.postLength]).
+ */
+data class HomePost(
+    val id: Long,
+    val title: String,
+    val published: Long,
+    val read: Boolean,
+    val dimmed: Boolean = read,
+    val length: Long = 0,
+)
 
 data class HomeBlog(
     val feedId: Long,
@@ -31,6 +41,8 @@ data class BlogPost(
     val published: Long,
     val read: Boolean,
     val serverGone: Boolean,
+    /** In words; see [RexRepository.postLength]. */
+    val length: Long = 0,
 )
 
 /** A post on a blog page's Filtered section and the rule that hides it. */
@@ -67,7 +79,7 @@ sealed interface ReaderOrigin {
     data object Everything : ReaderOrigin
 }
 
-data class DigestPost(val id: Long, val title: String, val published: Long, val read: Boolean)
+data class DigestPost(val id: Long, val title: String, val published: Long, val read: Boolean, val length: Long = 0)
 
 data class DigestBlog(val feedId: Long, val title: String, val posts: List<DigestPost>)
 
@@ -103,13 +115,14 @@ class RexRepository(
             val (recent, older) = shelf.partition { it.lastShown != null && n - it.lastShown < OLDER_AFTER_MS }
 
             fun latest(feedId: Long, count: Long, dimOld: Boolean) =
-                q.latestPosts(feedId, count) { id, title, published, read ->
-                    HomePost(id, title, published, read != 0L, read != 0L || (dimOld && n - published > DIM_AFTER_MS))
+                q.latestPosts(feedId, count) { id, title, published, read, length ->
+                    HomePost(id, title, published, read != 0L, read != 0L || (dimOld && n - published > DIM_AFTER_MS),
+                        length ?: 0)
                 }.executeAsList()
 
             front.map { f ->
-                val pinned = q.unreadSince(f.id, n - FRONT_PIN_WINDOW_MS, limit) { id, title, published, _ ->
-                    HomePost(id, title, published, read = false)
+                val pinned = q.unreadSince(f.id, n - FRONT_PIN_WINDOW_MS, limit) { id, title, published, _, length ->
+                    HomePost(id, title, published, read = false, length = length ?: 0)
                 }.executeAsList()
                 val pinnedIds = pinned.mapTo(HashSet()) { it.id }
                 val rest = latest(f.id, limit + pinned.size, dimOld = false)
@@ -129,11 +142,12 @@ class RexRepository(
 
     /** Emits whenever feeds or posts change, so Home redraws after a sync or after reading. */
     fun homeChanges(): Flow<Unit> =
-        combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow(), q.allRules().asFlow()) { _, _, _ -> }
+        combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow(), q.allRules().asFlow(),
+            q.fullContentChangeMarker().asFlow()) { _, _, _, _ -> }
 
     fun blogChanges(feedId: Long): Flow<Unit> =
         combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow(),
-            q.allRules().asFlow(), q.allRuleSuggestions().asFlow()) { _, _, _, _, _ -> }
+            q.allRules().asFlow(), q.allRuleSuggestions().asFlow(), q.fullContentChangeMarker().asFlow()) { _ -> }
 
     /** Emits whenever a level, a blog or a suggestion changes, so the Levels screen redraws. */
     fun levelChanges(): Flow<Unit> =
@@ -142,8 +156,8 @@ class RexRepository(
     fun feed(id: Long): Feed? = q.feedById(id).executeAsOneOrNull()
 
     fun blogPage(feedId: Long, limit: Int, offset: Int): List<BlogPost> =
-        q.blogEntries(feedId, limit.toLong(), offset.toLong()) { id, _, title, published, read, gone ->
-            BlogPost(id, title, published, read != 0L, gone != 0L)
+        q.blogEntries(feedId, limit.toLong(), offset.toLong()) { id, _, title, published, read, gone, length ->
+            BlogPost(id, title, published, read != 0L, gone != 0L, length ?: 0)
         }.executeAsList()
 
     /** The blog page's Filtered section: posts rules hide, newest first, each with the first rule made that hides it. */
@@ -160,7 +174,7 @@ class RexRepository(
         val rules = RuleEngine.rules(q).associateBy { it.id }
         return q.filteredEntries(feedId).executeAsList().mapNotNull { row ->
             val rule = row.ruleId?.let { rules[it] } ?: return@mapNotNull null
-            FilteredPost(BlogPost(row.id, row.title, row.published, row.read != 0L, row.serverGone != 0L), rule)
+            FilteredPost(BlogPost(row.id, row.title, row.published, row.read != 0L, row.serverGone != 0L, row.length ?: 0), rule)
         }
     }
 
@@ -251,7 +265,7 @@ class RexRepository(
     /** What "Hide posts like this…" fills in from a post. */
     fun ruleSeed(entryId: Long): RuleSeed? {
         val e = q.entryById(entryId).executeAsOneOrNull() ?: return null
-        return RuleSeed(e.id, e.feedId, e.title, e.wordCount, q.tagsOf(entryId).executeAsList())
+        return RuleSeed(e.id, e.feedId, e.title, e.wordCount, q.tagsOf(entryId).executeAsList(), postLength(entryId))
     }
 
     /** Every rule with its blog's name (null for every blog), every-blog rules first, then by blog name. */
@@ -479,7 +493,7 @@ class RexRepository(
     private fun issue(start: Long, end: Long, rows: List<io.github.reosam.rex.db.DigestEntries>): DigestIssue {
         // Rows come newest first, so blogs come in the order of their newest post that week
         val blogs = rows.groupBy { it.feedId }.map { (feedId, posts) ->
-            DigestBlog(feedId, posts.first().feedTitle, posts.map { DigestPost(it.id, it.title, it.published, it.read != 0L) })
+            DigestBlog(feedId, posts.first().feedTitle, posts.map { DigestPost(it.id, it.title, it.published, it.read != 0L, it.length ?: 0) })
         }
         return DigestIssue(start, end, blogs)
     }
