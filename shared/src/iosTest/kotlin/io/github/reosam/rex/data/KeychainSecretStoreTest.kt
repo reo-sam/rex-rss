@@ -19,7 +19,7 @@ class KeychainSecretStoreTest {
                 println("KeychainSecretStoreTest: no Keychain for a test without an app (status ${e.status}); not checked")
                 return
             }
-            throw e
+            throw AssertionError("Keychain refused the key with status ${e.status}", e)
         }
         assertEquals("first-key", store.readApiKey())
         store.writeApiKey("second key ✓")

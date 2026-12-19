@@ -218,6 +218,8 @@ jobs:
           for f in shared/build/test-results/iosSimulatorArm64Test/*.xml; do
             grep -ho '<testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" || true
           done
+          # Failures' messages: the tests' own words, never a post's or the server's
+          grep -h -A2 '<failure' shared/build/test-results/iosSimulatorArm64Test/*.xml || true
 
   test-server:
     name: Test server, seed and fixtures
