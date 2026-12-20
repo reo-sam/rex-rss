@@ -1,6 +1,6 @@
 # Screenshots of Rex for the README, the Releases page and app listings. Runs Rex on GitHub's emulator in
-# "Start on this phone" mode with five public blogs (Astral Codex Ten, Wait But Why, Gwern, Dynomight and
-# Tim Ferriss's blog), and saves Home, a blog's page, the reader, Levels, Digest, Search, Settings and
+# "Start on this phone" mode with five public blogs (Astral Codex Ten, Tim Ferriss's blog, Marginal
+# Revolution, Dynomight and Wait But Why), and saves Home, a blog's page, the reader, Levels, Digest, Search, Settings and
 # Filters in light and dark as the artifact rex-screenshots.
 #
 # This is the one job that fetches real blogs, and only these five: the tests never do, and nothing here
