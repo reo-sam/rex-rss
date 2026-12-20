@@ -4,7 +4,7 @@ levels and one sample rule. Nothing here is committed: the feeds are read on the
 settings file goes to the emulator.
 
 Each blog's feed is taken from its own home page (<link rel="alternate">), falling back to the address
-the site is known to use. Gwern.net has no feed of its own; its newsletter on Substack does.
+the site is known to use.
 
 Usage: blogs.py <out dir>   writes <out dir>/rex-screenshots-settings.json and plan.json
 """
@@ -22,19 +22,22 @@ from urllib.parse import urljoin
 # (Repository.home in shared/.../data/Repository.kt):
 # - Front holds the two blogs that post often, Astral Codex Ten and Tim Ferriss; each card shows the
 #   posts per blog set in Settings, so recent posts sit at the top of Home.
-# - Wait But Why and Gwern post rarely. On Shelf, a blog with no post for 30 days folds into the
-#   collapsed Older section, which shows how Rex keeps quiet blogs out of the way.
+# - Marginal Revolution posts several times a day and sits on Shelf: one card on Home however much it
+#   posts, which shows how frequency can't buy attention.
+# - Wait But Why has hardly posted in years and sits on Quiet, so Levels shows a Quiet blog with its last
+#   post's age ("1y · Quiet"): off Home, but visible when looked for. (Gwern's newsletter, which sat on
+#   Shelf before, is on Substack, which refuses GitHub's runners.)
 # - Dynomight fills the Digest tab.
 # The reader shot uses the first blog in READER_ORDER that answered: Dynomight first, whose posts show
 # footnotes and expandable boxes.
 BLOGS = [
     ("Astral Codex Ten", "https://www.astralcodexten.com/", "https://www.astralcodexten.com/feed", "front"),
     ("Tim Ferriss", "https://tim.blog/", "https://tim.blog/feed/", "front"),
-    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "shelf"),
-    ("Gwern", "https://gwern.substack.com/", "https://gwern.substack.com/feed", "shelf"),
+    ("Wait But Why", "https://waitbutwhy.com/", "https://waitbutwhy.com/feed", "quiet"),
+    ("Marginal Revolution", "https://marginalrevolution.com/", "https://marginalrevolution.com/feed", "shelf"),
     ("Dynomight", "https://dynomight.net/", "https://dynomight.net/feed.xml", "digest"),
 ]
-READER_ORDER = ["Dynomight", "Wait But Why", "Astral Codex Ten", "Tim Ferriss", "Gwern"]
+READER_ORDER = ["Dynomight", "Wait But Why", "Astral Codex Ten", "Tim Ferriss", "Marginal Revolution"]
 SEARCH_WORDS = ["AI", "China", "future", "book", "life", "money", "science"]
 UA = "Rex screenshots (+https://github.com/reo-sam/rex-rss)"
 
