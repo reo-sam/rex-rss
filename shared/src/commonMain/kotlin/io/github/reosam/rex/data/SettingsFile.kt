@@ -28,6 +28,8 @@ data class SettingsFile(
     /** Phone-only mode: every blog subscribed to, so another phone-only Rex can subscribe to them. */
     val subscriptions: List<Subscription> = emptyList(),
     val display: Display = Display(),
+    /** Settings → Listening (from 0.6). Absent in older files, which leave this device's choices alone. */
+    val listening: Listening? = null,
     /** Since when Rex has recorded opened posts; suggestions wait 30 days from this. */
     val recordingSince: Long? = null,
     val blogs: List<Blog> = emptyList(),
@@ -50,6 +52,17 @@ data class SettingsFile(
         val newBlogLevel: String = "shelf",
         /** How often a Digest issue comes out: "weekly", "fortnightly" or "monthly". */
         val digestPeriod: String = "weekly",
+    )
+
+    /**
+     * Listening: [voice] is the installed voice's name, null for the system's default; a phone without
+     * that voice uses its default. [speed] is 0.75 to 2.
+     */
+    @Serializable
+    data class Listening(
+        val voice: String? = null,
+        val speed: Double = 1.0,
+        val readFootnotes: Boolean = false,
     )
 
     /** A blog subscribed to in phone-only mode. */
@@ -197,6 +210,7 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 else q.allFeeds().executeAsList().filter { it.removed == 0L }.map { SettingsFile.Subscription(it.feedUrl, it.title) },
             display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
                 repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
+            listening = repo.listenSettings.let { SettingsFile.Listening(it.voice, it.speed.toDouble(), it.readFootnotes) },
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),
             blogs = blogs,
             suggestions = q.exportDecidedSuggestions().executeAsList().mapNotNull { s ->
@@ -289,6 +303,13 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         repo.postsPerBlog = d.postsPerBlog
         repo.newBlogLevel = levelFrom(d.newBlogLevel) ?: Level.Shelf
         repo.digestPeriod = DigestPeriod.decode(d.digestPeriod)
+        file.listening?.let {
+            repo.listenSettings = io.github.reosam.rex.listen.ListenSettings(
+                voice = it.voice?.takeIf { v -> v.isNotBlank() },
+                speed = io.github.reosam.rex.listen.ListenSettings.speedOf(it.speed.toFloat()),
+                readFootnotes = it.readFootnotes,
+            )
+        }
         db.transaction {
             for (b in file.blogs) {
                 val id = here[feedKey(b.feedUrl)] ?: continue

@@ -34,6 +34,7 @@ class SettingsFileTest {
         t.repo.postsPerBlog = 3
         t.repo.newBlogLevel = Level.Quiet
         t.repo.digestPeriod = DigestPeriod.Monthly
+        t.repo.listenSettings = io.github.reosam.rex.listen.ListenSettings("en-gb-x-gba-local", 1.5f, readFootnotes = true)
         return t
     }
 
@@ -77,6 +78,7 @@ class SettingsFileTest {
         assertEquals(3, pc.repo.postsPerBlog)
         assertEquals(Level.Quiet, pc.repo.newBlogLevel)
         assertEquals(DigestPeriod.Monthly, pc.repo.digestPeriod)
+        assertEquals(io.github.reosam.rex.listen.ListenSettings("en-gb-x-gba-local", 1.5f, readFootnotes = true), pc.repo.listenSettings)
         assertEquals(1, result.opensAdded)
         assertEquals(1, pc.repo.readEvents(501).size)
         // The phone started recording earlier, and that date is kept so suggestions needn't wait again
@@ -183,5 +185,15 @@ class SettingsFileTest {
         assertEquals(EmptyHome.NoPostsYet, t.repo.emptyHomeReason())
         t.repo.setLevel(1, Level.Quiet); t.repo.setLevel(2, Level.Digest)
         assertEquals(EmptyHome.AllAway, t.repo.emptyHomeReason())
+    }
+
+    @Test
+    fun aFileWithoutListeningLeavesThisDevicesListeningAlone() {
+        val old = transfer(phone()).export("").replace(Regex("\"listening\": \\{[^}]*\\},?"), "")
+        assertFalse("listening" in old)
+        val pc = pc()
+        pc.repo.listenSettings = io.github.reosam.rex.listen.ListenSettings(null, 1.25f, readFootnotes = false)
+        transfer(pc).apply(transfer(pc).preview(old))
+        assertEquals(io.github.reosam.rex.listen.ListenSettings(null, 1.25f, readFootnotes = false), pc.repo.listenSettings)
     }
 }

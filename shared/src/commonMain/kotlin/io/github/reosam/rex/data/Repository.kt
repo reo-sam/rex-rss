@@ -643,6 +643,16 @@ class RexRepository(
         get() = ThemeChoice.decode(value(KEY_THEME))
         set(v) = putValue(KEY_THEME, v.key)
 
+    /** Settings → Listening: voice, speed and footnotes. */
+    var listenSettings: io.github.reosam.rex.listen.ListenSettings
+        get() = io.github.reosam.rex.listen.ListenSettings.decode(value(KEY_LISTENING))
+        set(v) = putValue(KEY_LISTENING, v.encode())
+
+    /** The languages the reader has already said have no voice on this phone, so it says so once. */
+    var voiceNotesSaid: Set<String>
+        get() = value(KEY_VOICE_NOTES_SAID)?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+        set(v) = putValue(KEY_VOICE_NOTES_SAID, v.sorted().joinToString(","))
+
     /** Phone-only mode: fetch blogs on mobile data too. On unless turned off. */
     var fetchOnMobileData: Boolean
         get() = value(KEY_FETCH_ON_MOBILE_DATA) != "0"
@@ -681,6 +691,8 @@ class RexRepository(
         const val KEY_NEW_BLOG_LEVEL = "newBlogLevel"
         const val KEY_TEXT_OPTIONS = "textOptions"
         const val KEY_THEME = "theme"
+        const val KEY_LISTENING = "listening"
+        const val KEY_VOICE_NOTES_SAID = "voiceNotesSaid"
         const val KEY_SERVER_URL = "serverUrl"
         /** "local" in phone-only mode; absent with Miniflux (or before either is chosen). */
         const val KEY_MODE = "mode"
