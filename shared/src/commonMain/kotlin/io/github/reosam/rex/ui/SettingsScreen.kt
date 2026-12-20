@@ -66,6 +66,8 @@ fun SettingsScreen(
     onFetchOnMobileData: (Boolean) -> Unit = {},
     /** Phone-only mode: Add a blog and Import OPML, at the top. */
     blogs: (@Composable () -> Unit)? = null,
+    /** Settings → Listening, where the platform reads aloud (Android). */
+    listening: (@Composable () -> Unit)? = null,
     /** Export and import of settings, where the platform can save and open files. */
     transfer: (@Composable () -> Unit)? = null,
     /** Saves the settings file before signing out or starting over; null where files can't be saved. */
@@ -160,6 +162,10 @@ fun SettingsScreen(
             ThemePicker(theme, onTheme)
         }
         HorizontalDivider()
+        listening?.let {
+            it()
+            HorizontalDivider()
+        }
         Section("Sync") {
             val last = when {
                 status.running -> "Syncing now"

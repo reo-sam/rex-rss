@@ -269,6 +269,7 @@ fun ReaderScreen(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            ListenNote(rex, entryId, platform.listen)
             FullArticleError(failed)
             // Debug builds: how long this post took to show at its saved place, under its last line
             val renderMs = state.renderMs
