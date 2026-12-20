@@ -83,18 +83,26 @@ fun speechScript(
     shown: RewrittenPost,
     readFootnotes: Boolean,
     limit: Int = SPEECH_LIMIT,
+): SpeechScript = try {
+    buildSpeechScript(title, author, blogTitle, shown, readFootnotes, limit)
+} catch (e: Throwable) {
+    buildSpeechScript(title, author, blogTitle, RewrittenPost(""), readFootnotes = false, limit = limit)
+}
+
+/** The same, throwing what the body's reading throws; for tests. */
+internal fun buildSpeechScript(
+    title: String,
+    author: String,
+    blogTitle: String,
+    shown: RewrittenPost,
+    readFootnotes: Boolean,
+    limit: Int = SPEECH_LIMIT,
 ): SpeechScript {
     val b = ScriptBuilder(shown, readFootnotes, limit)
     b.title(title.trim())
     b.byline(author.trim(), blogTitle.trim())
-    val head = b.items.toList()
-    return try {
-        val body = Ksoup.parseBodyFragment(shown.body).body()
-        b.walkBody(body)
-        SpeechScript(b.items.toList())
-    } catch (e: Throwable) {
-        SpeechScript(head)
-    }
+    b.walkBody(Ksoup.parseBodyFragment(shown.body).body())
+    return SpeechScript(b.items.toList())
 }
 
 /** Elements that start and end a paragraph of their own. */
@@ -105,7 +113,10 @@ private val BLOCKS = setOf(
 )
 
 /** Elements with nothing to say: pictures and players. Their fallback text, if any, isn't shown either. */
-private val SILENT = setOf("img", "picture", "source", "video", "audio", "iframe", "svg", "canvas", "rp", "rt", "wbr")
+private val SILENT = setOf("img", "picture", "source", "video", "audio", "iframe", "svg", "canvas", "wbr")
+
+/** Ruby's pronunciation guides: shown above the text, so on the page, but not read a second time. */
+private val SHOWN_NOT_SPOKEN = setOf("rt", "rp")
 
 private class ScriptBuilder(private val post: RewrittenPost, private val readFootnotes: Boolean, private val limit: Int) {
     val items = mutableListOf<SpeechItem>()
@@ -170,6 +181,7 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
         }
         when {
             tag in SILENT -> {}
+            tag in SHOWN_NOT_SPOKEN -> current.marker(collapse(e.text()))
             tag == "br" -> current.text(" ")
             tag == "hr" -> flush()
             tag == "pre" -> added(CODE_SKIPPED)
