@@ -1,5 +1,5 @@
 Long posts show their reading time beside their age, and the Levels screen shows when each blog last posted.
 
-The app is much smaller: about 16 MB installed instead of 44 MB.
+The app is much smaller: a 6 MB download instead of 35 MB.
 
 A cancelled sync no longer leaves the spinner turning.
