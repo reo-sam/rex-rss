@@ -1,0 +1,54 @@
+package io.github.reosam.rex.android.listen
+
+import android.content.Context
+import androidx.media3.common.util.Clock
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.wav.WavExtractor
+import io.github.reosam.rex.listen.ListenPost
+import io.github.reosam.rex.listen.ListenSettings
+import io.github.reosam.rex.listen.ListenState
+
+/**
+ * What the listening service needs from the app: the application implements it (RexApplication), and the
+ * service's test supplies a fake engine and player through it.
+ */
+interface ListenHost {
+    /** Where the service says what is playing, for the screens. */
+    val listenState: ListenState
+
+    /** Settings → Listening, read when listening starts. */
+    val listenSettings: ListenSettings
+
+    /** Keeps a speed chosen from the notification, a headset or a car as the new default. */
+    fun speedChanged(speed: Float)
+
+    /** The script for post [entryId] (the full article when [full], or as the reader would open it). */
+    fun listenPost(entryId: Long, full: Boolean?): ListenPost?
+
+    /** Listening started on [entryId]: mark it read, as opening it does. */
+    fun startedListening(entryId: Long)
+
+    fun speechEngine(context: Context): SpeechEngine = TtsSpeechEngine(context)
+
+    fun exoPlayer(context: Context): ExoPlayer = speechExoPlayer(context)
+}
+
+/**
+ * An ExoPlayer for the speech files alone: WAV files on the device, played by the audio renderer. Leaving out
+ * the video, text and other renderers, the other containers and the network keeps them out of the APK.
+ */
+fun speechExoPlayer(
+    context: Context,
+    clock: Clock = Clock.DEFAULT,
+    audioOnly: RenderersFactory = RenderersFactory { handler, _, audioListener, _, _ ->
+        arrayOf(MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, audioListener))
+    },
+): ExoPlayer {
+    val wavFiles = ProgressiveMediaSource.Factory(FileDataSource.Factory(), WavExtractor.FACTORY)
+    return ExoPlayer.Builder(context, audioOnly, wavFiles).setClock(clock).build()
+}

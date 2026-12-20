@@ -10,11 +10,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import io.github.reosam.rex.App
+import io.github.reosam.rex.android.listen.AndroidListenControls
+import io.github.reosam.rex.listen.ListenControls
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 
+@OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
+    private val listenControls by lazy { AndroidListenControls(this) }
+
     // Saving and opening settings files through Android's own file picker, which reaches Drive,
     // OneDrive or Dropbox when their apps are installed. Registered here, before the activity starts.
     private var saveText: String? = null
@@ -87,6 +94,8 @@ class MainActivity : ComponentActivity() {
         override fun fetchingRulesChanged() = SyncScheduler.schedulePeriodic(applicationContext)
 
         override val canUseFiles: Boolean get() = true
+
+        override val listen: ListenControls = listenControls
 
         override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
             saveText = text; saveDone = done

@@ -53,6 +53,9 @@ interface RexPlatform {
     /** Asks where to save [text], offering [fileName]; [done] gets true once it is written. */
     fun saveFile(fileName: String, text: String, kind: FileKind = FileKind.Settings, done: (Boolean) -> Unit) = done(false)
 
+    /** Listening (M7): reading posts aloud with the phone's voices. Null where there's none (the desktop). */
+    val listen: io.github.reosam.rex.listen.ListenControls? get() = null
+
     /** Asks for a file to open; [done] gets its text, or null if none was chosen or it couldn't be read. */
     fun openFile(kind: FileKind = FileKind.Settings, done: (String?) -> Unit) = done(null)
 }

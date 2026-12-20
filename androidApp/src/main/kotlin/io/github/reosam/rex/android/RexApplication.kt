@@ -9,9 +9,16 @@ import io.github.reosam.rex.data.CrashInfo
 import io.github.reosam.rex.data.FileCrashLog
 import io.github.reosam.rex.data.androidDatabase
 import io.github.reosam.rex.data.installCrashHandler
+import androidx.media3.common.util.UnstableApi
+import io.github.reosam.rex.android.listen.ListenHost
+import io.github.reosam.rex.listen.ListenPost
+import io.github.reosam.rex.listen.ListenSettings
+import io.github.reosam.rex.listen.ListenState
+import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import java.io.File
 
-class RexApplication : Application() {
+@UnstableApi
+class RexApplication : Application(), ListenHost {
     lateinit var rex: RexApp
         private set
 
@@ -40,6 +47,24 @@ class RexApplication : Application() {
     }
 
     val isDebuggable: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    // Listening (M7): what the listening service needs from the app
+
+    override val listenState: ListenState get() = rex.listening
+
+    override val listenSettings: ListenSettings get() = rex.repo.listenSettings
+
+    override fun speedChanged(speed: Float) {
+        rex.repo.listenSettings = rex.repo.listenSettings.copy(speed = speed)
+    }
+
+    override fun listenPost(entryId: Long, full: Boolean?): ListenPost? = rex.speechScriptFor(entryId, full)
+
+    override fun startedListening(entryId: Long) {
+        rex.startedListening(entryId)
+        if (entryId != SAMPLE_ENTRY) SyncScheduler.pushSoon(this)
+    }
 }
 
+@get:androidx.annotation.OptIn(UnstableApi::class)
 val android.content.Context.rex: RexApp get() = (applicationContext as RexApplication).rex

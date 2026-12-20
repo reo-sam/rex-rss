@@ -37,6 +37,15 @@ class ListenState {
     fun setMissingVoices(languages: Set<SpeechLanguage>) {
         _missingVoices.value = languages
     }
+
+    private val _problem = MutableStateFlow<String?>(null)
+
+    /** Why listening stopped when nothing could speak (no engine, say); null once listening starts again. */
+    val problem: StateFlow<String?> = _problem.asStateFlow()
+
+    fun setProblem(problem: String?) {
+        _problem.value = problem
+    }
 }
 
 /** An installed voice offered in Settings → Listening. */

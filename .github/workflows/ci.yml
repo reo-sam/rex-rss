@@ -53,10 +53,11 @@ jobs:
       - name: Version name
         run: tools/version.sh "${{ github.run_number }}" >> "$GITHUB_ENV"
 
+      # :androidApp:testDebugUnitTest is the listening service's smoke test on Robolectric (M7)
       - name: Unit tests, Android debug APK, desktop app
         env:
           REX_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew --console=plain :shared:allTests :androidApp:assembleDebug :desktopApp:build :desktopApp:packageDeb
+        run: ./gradlew --console=plain :shared:allTests :androidApp:testDebugUnitTest :androidApp:assembleDebug :desktopApp:build :desktopApp:packageDeb
 
       # Releases ship a release build: not debuggable, no "Crash now". Same key, so it installs over test builds.
       - name: Android release APK
