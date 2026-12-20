@@ -95,7 +95,9 @@ class MainActivity : ComponentActivity() {
 
         override val canUseFiles: Boolean get() = true
 
-        override val listen: ListenControls = listenControls
+        // A getter, not a value: this object is built with the activity, before Android attaches its
+        // context, and AndroidListenControls asks for the application context as it's made.
+        override val listen: ListenControls get() = listenControls
 
         override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
             saveText = text; saveDone = done
