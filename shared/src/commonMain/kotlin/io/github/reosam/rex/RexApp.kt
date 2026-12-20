@@ -9,6 +9,11 @@ import io.github.reosam.rex.data.ImportResult
 import io.github.reosam.rex.data.Level
 import io.github.reosam.rex.data.localDate
 import io.github.reosam.rex.article.loadFullArticle
+import io.github.reosam.rex.article.rewritePost
+import io.github.reosam.rex.listen.ListenPost
+import io.github.reosam.rex.listen.ListenState
+import io.github.reosam.rex.listen.SAMPLE_ENTRY
+import io.github.reosam.rex.listen.speechScript
 import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
@@ -365,6 +370,29 @@ class RexApp(
     suspend fun keepServerPost(post: ServerPost): Long {
         engine.keep(post.entry)
         return post.entry.id
+    }
+
+    // Listening (M7)
+
+    /** What is being read aloud; the platform's player sets it, the screens show it. */
+    val listening = ListenState()
+
+    /**
+     * What Listening speaks for [entryId]: the version the reader shows (the full article when [full], or
+     * when the reader would open it), cut into sentences. Null when the post isn't on this device.
+     */
+    fun speechScriptFor(entryId: Long, full: Boolean? = null): ListenPost? {
+        val post = repo.post(entryId) ?: return null
+        val wantFull = full ?: repo.opensFull(entryId, post.feedId)
+        val content = if (wantFull) repo.fullArticle(entryId)?.content ?: post.content else post.content
+        val script = speechScript(post, rewritePost(content, post.url), repo.listenSettings.readFootnotes)
+        return ListenPost(entryId, post.title, post.feedTitle, script)
+    }
+
+    /** Listening started on [entryId]: it is marked read, as opening it does. */
+    fun startedListening(entryId: Long) {
+        if (entryId == SAMPLE_ENTRY) return
+        repo.setRead(entryId, true)
     }
 
     /** Whether posts stored before search existed are still being added to the index. */

@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -13,6 +14,17 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
+    // Listening (M7): the player and the media session for the lock screen, notification and headphones
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.session)
+
+    // The listening service's smoke test on the computer (Robolectric), with Media3's test helpers
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.media3.testUtils)
+    testImplementation(libs.androidx.media3.testUtilsRobolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // Rex's fixed signing key lives in the private rex-rss-testdata repository, checked out into testdata/.
@@ -79,9 +91,23 @@ android {
             if (rexSigning != null) signingConfig = signingConfigs.getByName("rex")
         }
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// The listening service's test: each step logged, and a hang fails the build instead of holding CI
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(6))
+    testLogging {
+        events("started", "passed", "skipped", "failed", "standard_error")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
 

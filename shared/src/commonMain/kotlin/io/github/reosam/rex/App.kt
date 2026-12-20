@@ -41,6 +41,7 @@ import io.github.reosam.rex.ui.HelpScreen
 import io.github.reosam.rex.ui.RexWordmark
 import io.github.reosam.rex.ui.crownColor
 import io.github.reosam.rex.ui.SettingsTransferSection
+import io.github.reosam.rex.ui.ListeningSection
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -283,6 +284,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     blogs = if (rex.isPhoneOnly) {
                         { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog) }, onImported = { syncNow() }) }
                     } else null,
+                    listening = platform.listen?.let { listen -> { ListeningSection(rex, listen) } },
                     transfer = if (platform.canUseFiles) {
                         { SettingsTransferSection(rex, platform, onImported = {
                             postsPerBlog = rex.repo.postsPerBlog

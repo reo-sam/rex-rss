@@ -255,12 +255,30 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
 - **Filters:** every rule, for one blog or all of them. See Filters above.
 - **Theme:** as in the Aa panel.
+- **Listening** (Android): how Rex reads posts aloud. See Listening below.
 - **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
 - **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the licences of the fonts and code Rex includes, and a link to sponsor Rex on GitHub.
 - **Sign out** (Miniflux) or **Start over** (on this phone): Rex says what it will delete from the device and offers to export your settings first, then deletes it and goes back to the first screen. Signing out forgets the server and key and deletes Rex's copy of your posts, levels and reading positions; nothing changes on the server. Starting over also deletes the blogs you subscribe to.
+
+## Listening
+
+Rex can read a post aloud with your phone's own text-to-speech voices, the ones in Android's text-to-speech settings (Google's, Samsung's, RHVoice or another engine you installed). Nothing is sent anywhere: the voices work without the network, and Rex offers only voices that do. The Listen button in the reader is still to come; for now, Settings → Listening has **Play a sample**, which reads a few sentences with your choices.
+
+Rex reads the post one sentence at a time, as a podcast app plays episodes. It goes on with the screen off and shows on the lock screen and in the notification, where play and pause, back and forward a sentence, and back and forward a paragraph work. Back within the first two seconds of a sentence goes to the sentence before; later, it starts the sentence again. Headphone buttons play, pause and skip; unplugging headphones or disconnecting Bluetooth pauses, and so does a call. Starting to listen to a post marks it read, as opening it does.
+
+Each sentence is read by the voice for its script: lines in Hindi (Devanagari) by a Hindi voice and lines in Urdu by an Urdu voice, when one is installed; everything else by the voice you chose. If a post has lines in a language your phone has no voice for, the reader says so once, with a button to the phone's voice settings, and those lines are read by your default voice. A few engines can't save speech to a file; Rex then speaks live, which works the same except that pausing starts the sentence again when you resume.
+
+Settings → Listening:
+
+- **Voice:** the phone's default voice, or any installed voice that works without the network. A voice chosen on another device and missing here is kept by name, and the phone's default reads meanwhile.
+- **Speed:** 0.75× to 2×, in quarter steps. A speed changed from outside Rex, such as a watch or a car, becomes the new choice.
+- **Read footnotes:** off, footnotes are skipped; on, each is read after the paragraph that cites it, introduced as "Footnote". Footnote numbers are never read.
+- **Voice settings** opens Android's text-to-speech settings, where voices are installed.
+
+Rex keeps the speech for the next few sentences in its cache, deletes each sentence once it has played, and deletes the rest when listening stops; the cache never holds more than 50 MB.
 
 ## Moving to another device, and backups
 
@@ -269,6 +287,7 @@ Miniflux keeps your subscriptions, posts, and read and starred status, so every 
 - each blog's level, whether you set it by hand, and the order of Front
 - each blog's "Always load full article"
 - theme, font, text size, line spacing and posts per blog, the level new blogs start on, and how often the Digest comes out
+- Listening's voice (by name), speed and "Read footnotes"
 - Rex's suggestions you accepted, dismissed or undid, so a dismissed one stays quiet on the new device
 - the posts you opened in Rex, and since when Rex has recorded them, so suggestions don't start their 30-day wait again
 - your rules, your thumbs-downs, and the rules Rex offered that you answered, so a declined one stays declined
@@ -281,7 +300,7 @@ The file never holds your API key: each device signs in with a key of its own, w
 
 - Blogs are found by their feed address, so a file still applies if you rebuild your Miniflux server.
 - Each blog in the file that is subscribed here takes the file's level and choices. Blogs not in the file keep theirs; blogs in the file that aren't subscribed here are skipped.
-- Theme, text settings and posts per blog are replaced.
+- Theme, text settings and posts per blog are replaced, and Listening's choices too when the file has them (files from before Listening leave them as they are).
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
 - Rules the device lacks are added; rules already there are kept, and none is deleted. A rule for a blog that isn't subscribed here is skipped, unless the import subscribes to it. Thumbs-downs apply to posts the device already has.
 - On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
@@ -308,7 +327,7 @@ What Rex does to keep posts from doing harm, and how to report a security proble
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Listening isn't on the desktop. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
 ## On iPhone
 
