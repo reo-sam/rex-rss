@@ -8,11 +8,18 @@
 # nothing from the blogs is committed.
 #
 # Run it from Actions → Screenshots → Run workflow. It also runs on each release tag, and when this
-# workflow or its scripts change.
+# workflow or its scripts change. Run by hand with "Update the app listing" ticked, it also puts the light
+# screenshots on a branch, screenshots/run-N, ready for a pull request that updates the README and the
+# F-Droid listing.
 name: Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      update_listing:
+        description: Update the app listing (put the light screenshots on a branch)
+        type: boolean
+        default: false
   push:
     branches: ["**"]
     tags: ["v*"]
@@ -90,3 +97,37 @@ jobs:
             screenshots/*.png
             screenshots/report.txt
           if-no-files-found: error
+
+  # Only this job can write to the repository, and it runs nothing but git: the emulator job above keeps a
+  # read-only token.
+  listing:
+    name: Light screenshots onto a branch
+    needs: screenshots
+    if: github.event_name == 'workflow_dispatch' && inputs.update_listing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: rex-screenshots
+          path: screenshots
+
+      - name: Copy them into the listing and push a branch
+        env:
+          BRANCH: screenshots/run-${{ github.run_number }}
+        run: |
+          dir=fastlane/metadata/android/en-US/images/phoneScreenshots
+          for f in "$dir"/*.png; do
+            name=$(basename "$f" .png)
+            test -f "screenshots/$name-light.png" || { echo "::error::No $name-light.png in this run"; exit 1; }
+            cp "screenshots/$name-light.png" "$f"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add "$dir"
+          git commit -m "Screenshots from Screenshots run ${{ github.run_number }}"
+          git push origin "$BRANCH"
