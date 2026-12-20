@@ -471,8 +471,9 @@ jobs:
         if: always()
         run: grep -h '^RealPostsTest' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.article.RealPostsTest.xml || true
 
-      # M5's tags, rules and search over all 443 posts. Counts and post ids only, as above.
-      - name: Tags, rules and search over every real post
+      # M5's tags, rules and search, and M6.1's reading times, over all 443 posts. Counts and post ids
+      # only, as above.
+      - name: Tags, rules, search and reading times over every real post
         env:
           REX_TEST_SERVER: http://localhost:8080
           REX_TEST_USER: admin
@@ -481,7 +482,7 @@ jobs:
           ./gradlew --console=plain :shared:jvmTest
           --tests io.github.reosam.rex.data.CurationRealPostsTest
 
-      - name: Tags, rules and search report
+      - name: Tags, rules, search and reading times report
         if: always()
         run: |
           grep -ho 'CurationRealPostsTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.data.CurationRealPostsTest.xml || true

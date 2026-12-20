@@ -214,6 +214,38 @@ class CurationRealPostsTest {
         }
     }
 
+    /**
+     * M6.1: a reading time shows beside a post exactly when it is long, worked out from the length the post
+     * lists read (stored word counts, never the text), which matches a count of the stored text.
+     */
+    @Test
+    fun everyLongPostAndOnlyLongPostsShowAReadingTime() = runBlocking {
+        if (skip()) return@runBlocking
+        withKey { key ->
+            val db = synced(key)
+            val q = db.rexQueries
+            val repo = RexRepository(db)
+            val listed = q.allFeeds().executeAsList().flatMap { repo.blogPage(it.id, 1_000, 0) }
+            assertEquals(443, listed.size, "posts on the blog pages")
+            val problems = mutableListOf<String>()
+            var labelled = 0
+            for (p in listed) {
+                val counted = wordCount(q.contentById(p.id).executeAsOneOrNull().orEmpty()).toLong()
+                if (p.length != counted) problems += "post ${p.id}: listed length ${p.length}, stored text counts $counted"
+                if (p.length != repo.postLength(p.id)) problems += "post ${p.id}: listed length differs from postLength"
+                val label = readingTimeLabel(p.length)
+                if (label != null) labelled++
+                if (label != null && p.length < 2_261) problems += "post ${p.id}: a reading time under 2,261 words"
+                if (label == null && p.length >= 2_261) problems += "post ${p.id}: no reading time at 2,261 words or more"
+            }
+            println("CurationRealPostsTest: ${listed.size} posts, $labelled with a reading time")
+            if (problems.isNotEmpty()) {
+                problems.take(40).forEach { println("CurationRealPostsTest: $it") }
+                fail("${problems.size} problems with reading times; the first: ${problems.first()}")
+            }
+        }
+    }
+
     private suspend fun synced(key: String): RexDatabase {
         val db = jvmDatabase(null)
         SyncEngine(db).sync(MinifluxSource(server!!, key))

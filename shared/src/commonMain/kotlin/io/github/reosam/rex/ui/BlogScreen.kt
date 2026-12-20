@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AssistChip
 import io.github.reosam.rex.data.ageLabel
+import io.github.reosam.rex.data.readingTimeLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -175,7 +176,7 @@ fun BlogScreen(
         }
         items(posts, key = { it.id }) { post ->
             PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("blogPost-${post.id}"),
-                onHideLikeThis = onHideLikeThis) {
+                length = readingTimeLabel(post.length), onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
             }
         }
@@ -210,7 +211,7 @@ fun BlogScreen(
 @Composable
 fun FilteredRow(f: FilteredPost, age: String, onOpen: () -> Unit, onRule: () -> Unit) {
     Column(Modifier.testTag("filteredPost-${f.post.id}")) {
-        PostRow(f.post.title, age, f.post.read, onClick = onOpen)
+        PostRow(f.post.title, age, f.post.read, length = readingTimeLabel(f.post.length), onClick = onOpen)
         Row(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
             AssistChip(elevation = flatAssistChipElevation(), onClick = onRule, label = { Text(f.rule.label) }, modifier = Modifier.testTag("ruleChip-${f.post.id}"))
             Spacer(Modifier.width(8.dp))

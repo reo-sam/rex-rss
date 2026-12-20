@@ -42,6 +42,7 @@ import io.github.reosam.rex.data.FoundPost
 import io.github.reosam.rex.data.Rule
 import io.github.reosam.rex.data.ServerPost
 import io.github.reosam.rex.data.ageLabel
+import io.github.reosam.rex.data.readingTimeLabel
 import io.github.reosam.rex.data.matchBlogs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -235,8 +236,10 @@ fun FoundPostRow(p: FoundPost, age: String, modifier: Modifier = Modifier, onOpe
                 p.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+            // A long post's reading time goes before its age, as on Home
+            val length = readingTimeLabel(p.length)?.let { "$it \u00B7 " }.orEmpty()
             Text(
-                "${p.blogTitle} \u00B7 $age", style = MaterialTheme.typography.labelMedium,
+                "${p.blogTitle} \u00B7 $length$age", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (p.snippet.isNotEmpty()) {

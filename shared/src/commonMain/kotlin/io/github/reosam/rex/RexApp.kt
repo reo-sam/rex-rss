@@ -403,6 +403,7 @@ class RexApp(
         runCatching { indexBackfill() }
         runCatching { repo.cleanStoredTitlesOnce() }
         runCatching { repo.rematchTitleRulesOnce() }
+        runCatching { repo.countFullArticleWordsOnce() }
         if (_signedIn.value && !_status.value.running && syncIsStale()) runCatching { sync() }
     }
 

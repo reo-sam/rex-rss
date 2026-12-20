@@ -55,7 +55,8 @@ CREATE TABLE FullContent (
     entryId INTEGER NOT NULL PRIMARY KEY,
     content TEXT NOT NULL,
     fetchedAt INTEGER NOT NULL,
-    showing INTEGER NOT NULL DEFAULT 1
+    showing INTEGER NOT NULL DEFAULT 1,
+    wordCount INTEGER NOT NULL DEFAULT 0      -- of content, stored so lists never parse post HTML
 );
 
 -- Per-blog choices made in Rex (kept apart from Feed, which every sync rewrites)
@@ -284,27 +285,36 @@ SELECT COUNT(*) FROM Entry WHERE serverGone = 1;
 
 -- Home: the latest :postsPerBlog posts of one blog, read straight from the index.
 -- One short index read per blog. (A single correlated query over all blogs took seconds on 30,000 posts.)
+-- Each with its length in words (see postLength), read from stored counts, never from the text.
 latestPosts:
-SELECT id, title, published, read FROM Entry
-WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
-ORDER BY published DESC, id DESC
+SELECT Entry.id, Entry.title, Entry.published, Entry.read, CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
+FROM Entry LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
+ORDER BY Entry.published DESC, Entry.id DESC
 LIMIT :postsPerBlog;
 
 -- Any post change; Home listens to it to redraw
 entryChangeMarker:
 SELECT COUNT(*), SUM(read) FROM Entry;
 
+-- Any full article saved; lists redraw so a long post's reading time appears
+fullContentChangeMarker:
+SELECT COUNT(*), SUM(wordCount) FROM FullContent;
+
 -- Blog page: every post no rule hides, newest first, a page at a time
 blogEntries:
-SELECT id, feedId, title, published, read, serverGone FROM Entry
-WHERE feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
-ORDER BY published DESC, id DESC
+SELECT Entry.id, Entry.feedId, Entry.title, Entry.published, Entry.read, Entry.serverGone, CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
+FROM Entry LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.feedId = :feedId AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
+ORDER BY Entry.published DESC, Entry.id DESC
 LIMIT :limit OFFSET :offset;
 
 -- Blog page's Filtered section: the posts rules hide, newest first, each with the first rule made that hides it
 filteredEntries:
-SELECT Entry.id, Entry.title, Entry.published, Entry.read, Entry.serverGone, MIN(EntryHidden.ruleId) AS ruleId
+SELECT Entry.id, Entry.title, Entry.published, Entry.read, Entry.serverGone, MIN(EntryHidden.ruleId) AS ruleId,
+       CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM Entry JOIN EntryHidden ON EntryHidden.entryId = Entry.id
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 WHERE Entry.feedId = :feedId
 GROUP BY Entry.id
 ORDER BY Entry.published DESC, Entry.id DESC;
@@ -349,7 +359,21 @@ fullContentFor:
 SELECT content, showing FROM FullContent WHERE entryId = ?;
 
 saveFullContent:
-INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing) VALUES (?, ?, ?, ?);
+INSERT OR REPLACE INTO FullContent(entryId, content, fetchedAt, showing, wordCount) VALUES (?, ?, ?, ?, ?);
+
+-- Full articles stored before their words were counted, a batch at a time in entry order
+fullContentsToCount:
+SELECT entryId, content FROM FullContent WHERE entryId > :afterId ORDER BY entryId LIMIT :limit;
+
+setFullContentWordCount:
+UPDATE FullContent SET wordCount = ? WHERE entryId = ?;
+
+-- A post's length: the feed's text or its stored full article, whichever is longer (a paywalled
+-- extraction can be shorter than the feed's text), whether or not the full article is showing
+postLength:
+SELECT CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
+FROM Entry LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.id = ?;
 
 setShowingFull:
 UPDATE FullContent SET showing = ? WHERE entryId = ?;
@@ -431,18 +455,20 @@ ORDER BY lastShown IS NULL, lastShown DESC, Feed.title COLLATE NOCASE;
 
 -- A Front blog's posts not yet read and newer than :since, which stay at the top of its card
 unreadSince:
-SELECT id, title, published, read FROM Entry
-WHERE feedId = :feedId AND read = 0 AND published >= :since
+SELECT Entry.id, Entry.title, Entry.published, Entry.read, CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
+FROM Entry LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Entry.feedId = :feedId AND Entry.read = 0 AND Entry.published >= :since
   AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
-ORDER BY published DESC, id DESC
+ORDER BY Entry.published DESC, Entry.id DESC
 LIMIT :max;
 
 -- Digest: posts of Digest blogs published in [:from, :to), newest first
 digestEntries:
-SELECT Entry.id, Entry.feedId, Feed.title AS feedTitle, Entry.title, Entry.published, Entry.read
+SELECT Entry.id, Entry.feedId, Feed.title AS feedTitle, Entry.title, Entry.published, Entry.read, CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM FeedLevel
 JOIN Feed ON Feed.id = FeedLevel.feedId
 JOIN Entry ON Entry.feedId = FeedLevel.feedId
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 WHERE FeedLevel.level = 2 AND Feed.removed = 0 AND Entry.published >= :from AND Entry.published < :to
   AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
 ORDER BY Entry.published DESC, Entry.id DESC;
@@ -755,8 +781,10 @@ LIMIT :limit;
 searchPosts:
 SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
        (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId,
-       CASE WHEN Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :inTitle) THEN 1 ELSE 0 END AS inTitle
+       CASE WHEN Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :inTitle) THEN 1 ELSE 0 END AS inTitle,
+       CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 WHERE Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :anywhere)
 ORDER BY inTitle DESC, Entry.published DESC, Entry.id DESC
 LIMIT :limit OFFSET :offset;
@@ -764,8 +792,10 @@ LIMIT :limit OFFSET :offset;
 -- The Everything view: every stored post, newest first, a page at a time
 everything:
 SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.published, Entry.read,
-       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId
+       (SELECT MIN(EntryHidden.ruleId) FROM EntryHidden WHERE EntryHidden.entryId = Entry.id) AS ruleId,
+       CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM Entry JOIN Feed ON Feed.id = Entry.feedId
+LEFT JOIN FullContent ON FullContent.entryId = Entry.id
 ORDER BY Entry.published DESC, Entry.id DESC
 LIMIT :limit OFFSET :offset;
 

@@ -37,6 +37,7 @@ import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.HomeBlog
 import io.github.reosam.rex.data.HomeSection
 import io.github.reosam.rex.data.ageLabel
+import io.github.reosam.rex.data.readingTimeLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -189,20 +190,24 @@ private fun BlogCard(
         }
         for (post in blog.posts) {
             PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}"),
-                onHideLikeThis = onHideLikeThis) {
+                length = readingTimeLabel(post.length), onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
             }
         }
     }
 }
 
-/** A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with the blog page. */
+/**
+ * A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with
+ * the blog page and Digest. [length], a long post's reading time ("14 min"), goes before the age.
+ */
 @Composable
 fun PostRow(
     title: String,
     age: String,
     dimmed: Boolean,
     modifier: Modifier = Modifier,
+    length: String? = null,
     /** The post's menu, by long press or right click; null: none. */
     onMenu: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -224,7 +229,7 @@ fun PostRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
-        Text(age, style = MaterialTheme.typography.labelMedium,
+        Text(if (length != null) "$length \u00B7 $age" else age, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     }
 }

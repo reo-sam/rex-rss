@@ -87,6 +87,8 @@ data class FoundPost(
     /** One line of the post's text, around the match when the text matches. */
     val snippet: String,
     val inTitle: Boolean = false,
+    /** In words; see [RexRepository.postLength]. */
+    val length: Long = 0,
 )
 
 /**
@@ -147,7 +149,7 @@ object PostSearch {
         return q.searchPosts(expr.inTitle, expr.anywhere, limit.toLong(), offset.toLong()).executeAsList().map { r ->
             val text = q.searchText(r.id).executeAsOneOrNull()?.body.orEmpty()
             FoundPost(r.id, r.feedId, r.blogTitle, r.title, r.published, r.read != 0L, r.ruleId?.let { rules[it] },
-                snippet(text, words), inTitle = r.inTitle == 1L)
+                snippet(text, words), inTitle = r.inTitle == 1L, length = r.length ?: 0)
         }
     }
 
@@ -158,7 +160,7 @@ object PostSearch {
         return q.everything(limit.toLong(), offset.toLong()).executeAsList().map { r ->
             val text = q.searchText(r.id).executeAsOneOrNull()?.body.orEmpty()
             FoundPost(r.id, r.feedId, r.blogTitle, r.title, r.published, r.read != 0L, r.ruleId?.let { rules[it] },
-                snippet(text, emptyList()))
+                snippet(text, emptyList()), length = r.length ?: 0)
         }
     }
 

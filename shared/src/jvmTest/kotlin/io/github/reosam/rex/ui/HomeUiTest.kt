@@ -77,4 +77,37 @@ class HomeUiTest {
         onNodeWithTag("back").assertExists()
         onNodeWithTag("settings").assertDoesNotExist()
     }
+
+    private fun words(n: Int) = "<p>" + List(n) { "word" }.joinToString(" ") + "</p>"
+
+    @Test
+    fun aLongPostShowsItsReadingTimeBeforeItsAge_AShortOneOnlyItsAge() = runComposeUiTest {
+        val rex = testApp(FakeFeedSource().apply {
+            addFeed(1, "Essays")
+            addEntry(10, 1, published = now - 3 * hour, content = words(3_000))
+            addEntry(11, 1, published = now - 4 * hour, content = words(2_000))
+        }, now = { now }).also { runBlocking { it.signIn("http://100.64.0.1", GOOD_KEY); it.sync() } }
+        setContent { App(rex, RecordingPlatform()) }
+        waitUntil { onAllNodesWithTag("post-10").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-10").assertTextContains("13 min \u00B7 3h")
+        onNodeWithTag("post-11").assertTextContains("4h")
+        onAllNodesWithText("min", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun fetchingTheFullArticleOfATruncatedPostShowsItsReadingTime() = runComposeUiTest {
+        val server = FakeFeedSource().apply {
+            addFeed(1, "Excerpts")
+            addEntry(10, 1, published = now - 3 * hour, content = words(150))
+            fullArticles[10] = words(4_000)
+        }
+        val rex = testApp(server, now = { now }).also { runBlocking { it.signIn("http://100.64.0.1", GOOD_KEY); it.sync() } }
+        setContent { App(rex, RecordingPlatform()) }
+        waitUntil { onAllNodesWithTag("post-10").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-10").assertTextContains("3h")
+        onAllNodesWithText("min", substring = true).assertCountEquals(0)
+        runBlocking { rex.loadFullArticle(10) }
+        waitUntil { onAllNodesWithText("17 min", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-10").assertTextContains("17 min \u00B7 3h")
+    }
 }

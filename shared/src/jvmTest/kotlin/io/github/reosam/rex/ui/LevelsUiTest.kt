@@ -2,7 +2,11 @@ package io.github.reosam.rex.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +27,7 @@ import io.github.reosam.rex.testApp
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -145,6 +150,33 @@ class LevelsUiTest {
         waitUntil { onAllNodesWithTag("blog-3").fetchSemanticsNodes().isNotEmpty() }
         val tops = listOf(3, 1, 2, 4).map { onNodeWithTag("blog-$it").getBoundsInRoot().top }
         assertEquals(tops.sorted(), tops, "Front blogs pinned in the dragged order, then Shelf")
+    }
+
+    @Test
+    fun eachBlogShowsWhenItLastPosted_BeforeItsLevel() = runComposeUiTest {
+        val long = "A blog with a name far too long to fit on one line of the Levels screen ".repeat(4)
+        val rex = testApp(FakeFeedSource().apply {
+            addFeed(1, "Quiet one"); addFeed(2, "Nothing yet"); addFeed(3, long)
+            addEntry(11, 1, published = now - 10 * DAY_MS)
+            addEntry(31, 3, published = now - 3 * DAY_MS)
+        }, now = { now }).also { runBlocking { it.signIn("http://100.64.0.1", GOOD_KEY); it.sync() } }
+        rex.repo.setLevel(1, Level.Quiet)
+        openLevels(rex)
+        onNodeWithTag("levelLabel-1", useUnmergedTree = true).assertTextEquals("1w · Quiet")
+        onNodeWithTag("levelLabel-2", useUnmergedTree = true).assertTextEquals("no posts · Shelf")
+        onNodeWithTag("levelLabel-3", useUnmergedTree = true).assertTextEquals("3d · Shelf")
+        // A long name ellipsizes; the age and level stay whole, inside the row, which keeps its 48 dp
+        fun layout(tag: String): TextLayoutResult {
+            val results = mutableListOf<TextLayoutResult>()
+            onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            return results.single()
+        }
+        assertTrue(layout("levelName-3").isLineEllipsized(0), "the long name is cut")
+        assertFalse(layout("levelLabel-3").hasVisualOverflow, "the age and level are whole")
+        val row = onNodeWithTag("levelRow-3").getBoundsInRoot()
+        val label = onNodeWithTag("levelLabel-3", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(label.left >= row.left && label.right <= row.right)
+        assertEquals(48.dp, row.bottom - row.top)
     }
 
     @Test

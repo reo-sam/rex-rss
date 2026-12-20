@@ -3,6 +3,7 @@ package io.github.reosam.rex.data
 import io.github.reosam.rex.db.RexDatabase
 import java.nio.file.Files
 import java.sql.DriverManager
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -59,7 +60,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(6L, RexDatabase.Schema.version)
+        assertEquals(7L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -103,7 +104,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val q = db.rexQueries
-        assertEquals(6L, RexDatabase.Schema.version)
+        assertEquals(7L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -131,5 +132,13 @@ class MigrationTest {
         // The new tables work
         q.setTags(5, listOf(" Physics ", "physics", "", "Long   read"))
         assertEquals(listOf("Long read", "Physics"), q.tagsOf(5).executeAsList())
+        // M6.1: the stored full article has no word count until it is counted once in the background
+        val repo = RexRepository(db)
+        assertEquals(0L, repo.postLength(6))
+        runBlocking { repo.countFullArticleWordsOnce() }
+        assertEquals(6L, repo.postLength(6), "the full article's six words")
+        assertEquals(0L, repo.postLength(5), "no full article; the old row's own count stays as it was")
+        repo.saveFullArticle(5, "<p>Now a full article of eight words here.</p>")
+        assertEquals(8L, repo.postLength(5))
     }
 }
