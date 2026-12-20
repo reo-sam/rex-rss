@@ -54,11 +54,11 @@ The app has four screens: Home, Blog, Reader and Levels, plus a Digest tab. No s
 
 ### Home
 
-Home lists blogs, sorted by when each last published. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
+Home lists blogs, sorted by when each last published. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. A post that takes ten minutes or more to read shows its reading time before its age (14 min · 3d), at 238 words a minute, counted from the full article once one is loaded; shorter posts, and truncated excerpts, show none. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
 
 ### Subscription levels
 
-Every blog sits at one of four levels. All four appear on one Levels screen as bands, and blogs are dragged between them.
+Every blog sits at one of four levels. All four appear on one Levels screen as bands, and blogs are dragged between them. Each blog’s row shows when it last posted (2w · Quiet), so a Quiet blog’s new post can be seen without it announcing itself.
 
 | Level | On Home | New posts |
 | --- | --- | --- |
