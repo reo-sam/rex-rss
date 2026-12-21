@@ -1,17 +1,15 @@
 package io.github.reosam.rex.listen
 
-import com.fleeksoft.ksoup.Ksoup
 import io.github.reosam.rex.article.PostNote
 import io.github.reosam.rex.article.RewrittenPost
+import io.github.reosam.rex.ui.TextOptions
+import io.github.reosam.rex.ui.charsAbove
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PageParagraphsTest {
-    private val m = PARAGRAPH_MARK_HTML
-
     private val post = RewrittenPost(
         "<h2>A heading</h2><p>First sentence. Second one.</p><p><img src=\"a.png\"></p>" +
             "<p>After the <em>picture</em>.</p><table><tbody><tr><td>x</td></tr></tbody></table>" +
@@ -22,50 +20,15 @@ class PageParagraphsTest {
     private fun script(readNotes: Boolean) = speechScript("Title", "Ann", "Blog", post, readNotes)
 
     @Test
-    fun aMarkStartsEachParagraphOfTheBodyThatTheScriptCounts() {
-        val marked = markParagraphs(post)
-        assertEquals(5, marked.marks)
-        assertEquals(
-            "<h2>${m}A heading</h2><p>${m}First sentence. Second one.</p><p><img src=\"a.png\"></p>" +
-                "<p>${m}After the <em>picture</em>.</p>$m<table><tbody><tr><td>x</td></tr></tbody></table>" +
-                "<p>${m}Last<sup><a href=\"rex-note:n1\">1</a></sup> words.</p>",
-            marked.html,
-        )
-        assertEquals(post.body, marked.html.replace(m, ""), "nothing else changes")
+    fun theScriptNumbersTheParagraphsThePageShows() {
         for (readNotes in listOf(false, true)) {
             val s = script(readNotes)
-            assertEquals(marked.marks, s.pageParagraphs, "as many marks as page paragraphs, footnotes read: $readNotes")
+            assertEquals(5, s.pageParagraphs, "footnotes read: $readNotes")
             assertEquals(listOf("A heading", "First sentence.", "After the picture.", null, "Last1 words."),
                 (0 until 5).map { s.items[s.pageParagraphStart(it)!!].pageText })
         }
-        val read = script(true)
-        assertEquals(listOf(null, null, 0, 1, 1, 2, 3, 4, null, null), read.items.map { it.onPage },
+        assertEquals(listOf(null, null, 0, 1, 1, 2, 3, 4, null, null), script(true).items.map { it.onPage },
             "the title, the byline and the footnote read after its paragraph are on no page paragraph")
-    }
-
-    @Test
-    fun noMarkFallsInsideASentence() {
-        val marked = markParagraphs(post)
-        // The page's text as the web view's find sees it, marks and all
-        val page = collapse(Ksoup.parseBodyFragment(marked.html).body().text())
-        for (item in script(false).items) {
-            val text = item.pageText ?: continue
-            if (text == "Title") continue
-            assertTrue(text in page, "\"$text\" is found on the marked page")
-        }
-    }
-
-    @Test
-    fun aBodyThatWouldChangeOrHoldsTheMarkStaysUnmarked() {
-        // Read back, the table gains a tbody: the marked page would differ by more than the marks
-        val changed = RewrittenPost("<p>One.</p><table><tr><td>x</td></tr></table>")
-        assertEquals(MarkedBody(changed.body, 0), markParagraphs(changed))
-        val holds = RewrittenPost("<p>A post about $PARAGRAPH_MARK.</p>")
-        assertEquals(MarkedBody(holds.body, 0), markParagraphs(holds))
-        assertEquals(MarkedBody("", 0), markParagraphs(RewrittenPost("")))
-        val holdsTop = RewrittenPost("<p>A post about $TOP_MARK.</p>")
-        assertEquals(MarkedBody(holdsTop.body, 0), markParagraphs(holdsTop))
-        assertFalse(TOP_MARK.contains(PARAGRAPH_MARK) || PARAGRAPH_MARK.contains(TOP_MARK), "neither find matches the other mark")
     }
 
     @Test
@@ -99,30 +62,35 @@ class PageParagraphsTest {
         assertEquals(2, layout.paragraphAt(800.0 / 1660), "on the picture above paragraph 2")
         assertEquals(3, layout.paragraphAt(1200.0 / 1660))
         assertEquals(3, layout.paragraphAt(1400.0 / 1660), "below the last paragraph's start: the last")
+        assertEquals(2, layout.paragraphAtChars(250.0), "by characters above the screen, the same")
+        assertEquals(3, layout.paragraphAtChars(1200.0))
         assertNull(PageLayout(0, emptyList()).paragraphAt(0.5))
     }
 
     @Test
-    fun theMarksChooseTheStartWhenTheFindAnswered() {
+    fun theDistanceDownThePageWinsOverTheShareOfIt() {
         val s = script(false)
-        val at = 0.3
-        val byMarks = ListenStart.fromScreen(s, firstMark = 3, viewTop = at)
-        assertEquals(ListenStart.ScreenStart(s.pageParagraphStart(3)!!, 3, byMarks = true), byMarks)
-        assertEquals("Start: paragraph 4 (marks)", byMarks.note)
-        val estimated = ListenStart.fromScreen(s, firstMark = null, viewTop = at)
-        assertFalse(estimated.byMarks)
-        assertEquals(s.pageParagraphStart(estimated.pageParagraph!!), estimated.sentence)
-        assertTrue(estimated.note.endsWith("(estimate)"))
-        assertFalse(ListenStart.fromScreen(s, firstMark = 9, viewTop = at).byMarks, "no such mark: the estimate")
-        assertEquals(ListenStart.ScreenStart(0, null, false), ListenStart.fromScreen(s, firstMark = 3, viewTop = 0.0), "at the top: the title")
-        // Near the end, a find that came round to the first mark means no mark was below the top
-        val end = ListenStart.fromScreen(s, firstMark = 0, viewTop = 0.97)
-        assertEquals(ListenStart.ScreenStart(s.pageParagraphStart(4)!!, 4, byMarks = false), end)
-        // Well down a long post, an answer of the first paragraph or two means the find didn't start at the screen
-        val long = speechScript("T", "", "", RewrittenPost((1..40).joinToString("") { "<p>Paragraph number $it.</p>" }), false)
-        val far = ListenStart.fromScreen(long, firstMark = 1, viewTop = 0.5)
-        assertFalse(far.byMarks)
-        assertTrue(far.pageParagraph!! >= ListenStart.FAR_DOWN)
-        assertEquals(ListenStart.ScreenStart(long.pageParagraphStart(1)!!, 1, byMarks = true), ListenStart.fromScreen(long, 1, 0.03))
+        // Pictures below not loaded yet make the page short, so the share of it says the end; the distance
+        // down it says the second paragraph
+        val byShare = ListenStart.fromScreen(s, viewTop = 0.9)
+        assertEquals(4, byShare.pageParagraph)
+        val byDistance = ListenStart.fromScreen(s, viewTop = 0.9, charsAbove = 400.0)
+        assertEquals(ListenStart.ScreenStart(s.pageParagraphStart(2)!!, 2), byDistance)
+        assertEquals("Start: paragraph 3", byDistance.note)
+        assertEquals(ListenStart.ScreenStart(0, null), ListenStart.fromScreen(s, viewTop = 0.0, charsAbove = 250.0), "at the top: the title")
+        assertEquals("Start: the top", ListenStart.ScreenStart(0, null).note)
+    }
+
+    @Test
+    fun charactersAboveTheScreenFollowTheTextOptions() {
+        val text = TextOptions()
+        val line = text.sizePx * text.lineHeight.toDouble()
+        assertEquals(0.0, charsAbove(0.0, 400.0, text))
+        val tenLines = charsAbove(20 + 10 * line, 400.0, text)!!
+        val wide = charsAbove(20 + 10 * line, 800.0, text)!!
+        assertTrue(tenLines in 250.0..600.0, "ten lines on a phone: $tenLines characters")
+        assertTrue(wide > tenLines, "a wider page holds more characters a line")
+        assertEquals(wide, charsAbove(20 + 10 * line, 2000.0, text), "the text column stops at 40em")
+        assertNull(charsAbove(100.0, 0.0, text))
     }
 }

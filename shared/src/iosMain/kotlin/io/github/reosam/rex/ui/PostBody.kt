@@ -290,6 +290,3 @@ private class Restorer(
         const val MAX_MS = 6_000L
     }
 }
-
-/** WKWebView's find reports no match number, so iPhone starts Listen by the estimate: no paragraph marks. */
-internal actual val readerFindsParagraphMarks: Boolean = false

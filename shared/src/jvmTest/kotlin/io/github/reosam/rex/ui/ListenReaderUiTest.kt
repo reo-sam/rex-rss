@@ -147,7 +147,7 @@ class ListenReaderUiTest {
         onNodeWithTag("listenStart").assertDoesNotExist()
         onNodeWithTag("listen").performClick()
         waitUntil { onAllNodesWithTag("listenStart").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag("listenStart").assertTextEquals("Start: the top")
+        onNodeWithTag("listenStart").assertTextEquals("Start: the top · 0% down, ? px")
     }
 
     @Test

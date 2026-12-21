@@ -21,8 +21,8 @@ import io.github.reosam.rex.data.ReaderPost
  * "Footnote."), which are on no page. [spoken] is what the voice says, never empty or longer than
  * [SPEECH_LIMIT]. [paragraph] counts from 0 over the whole script (title, byline, then the body; each
  * skipped block and each footnote is a paragraph of its own). [language] picks the voice. [onPage] numbers,
- * from 0 in page order, the paragraphs of the body as the page shows them (skipped blocks included): the
- * reader's paragraph marks (M7 Part 3.1) count the same paragraphs. It is null for the title, the byline
+ * from 0 in page order, the paragraphs of the body as the page shows them (skipped blocks included): Listen
+ * starts from the screen at one of these (M7 Part 3.1). It is null for the title, the byline
  * and footnotes read where they are cited.
  */
 data class SpeechItem(
@@ -43,7 +43,7 @@ data class SpeechScript(val items: List<SpeechItem>, val layout: PageLayout? = n
     /** How many paragraphs the script has. */
     val paragraphs: Int get() = items.lastOrNull()?.let { it.paragraph + 1 } ?: 0
 
-    /** How many paragraphs of the body the page shows: as many as the reader's paragraph marks. */
+    /** How many paragraphs of the body the page shows ([SpeechItem.onPage]). */
     val pageParagraphs: Int get() = items.maxOfOrNull { it.onPage ?: -1 }?.plus(1) ?: 0
 
     /** The first item of the page's paragraph [n] (as [SpeechItem.onPage] counts), or null when there is none. */
@@ -136,17 +136,8 @@ private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 /** Ruby's pronunciation guides: shown above the text, so on the page, but not read a second time. */
 private val SHOWN_NOT_SPOKEN = setOf("rt", "rp")
 
-/**
- * Walks a post as the page shows it, numbering its paragraphs for the script and, with [marking], noting
- * where each of the body's paragraphs starts for the reader's marks ([markParagraphs]): one walk for both,
- * so the marks and the script can't count differently.
- */
-internal class ScriptBuilder(
-    private val post: RewrittenPost,
-    private val readFootnotes: Boolean,
-    private val limit: Int,
-    private val marking: Boolean = false,
-) {
+/** Walks a post as the page shows it, numbering and measuring the page's paragraphs as it goes. */
+private class ScriptBuilder(private val post: RewrittenPost, private val readFootnotes: Boolean, private val limit: Int) {
     val items = mutableListOf<SpeechItem>()
     private var paragraph = 0
     private var current = Paragraph()
@@ -159,9 +150,6 @@ internal class ScriptBuilder(
     /** Room taken by pictures since the last paragraph began, above the next one. */
     private var lead = 0
     private val pageParagraphs = mutableListOf<PageParagraph>()
-
-    /** With [marking]: the node each of the body's paragraphs starts at, in page order. */
-    val starts = mutableListOf<Node>()
 
     fun layout() = PageLayout(header, pageParagraphs.toList(), trailing = lead)
 
@@ -202,16 +190,15 @@ internal class ScriptBuilder(
         flush()
         val index = paragraph++
         val page = if (onPage && block != null) {
-            pageParagraph(block, maxOf(collapse(block.text()).trim().length, PageLayout.SHORT_PARAGRAPH))
+            pageParagraph(maxOf(collapse(block.text()).trim().length, PageLayout.SHORT_PARAGRAPH))
         } else null
         for (s in sentences(spoken, limit)) items += SpeechItem(null, s, index, speechLanguageOf(s), page)
     }
 
-    /** Numbers a paragraph of the page that starts at [start] and is [size] characters tall. */
-    private fun pageParagraph(start: Node, size: Int): Int {
+    /** Numbers a paragraph of the page, [size] characters tall. */
+    private fun pageParagraph(size: Int): Int {
         pageParagraphs += PageParagraph(lead, size)
         lead = 0
-        if (marking) starts += start
         return pageParagraphs.size - 1
     }
 
@@ -320,9 +307,9 @@ internal class ScriptBuilder(
         val start = p.start
         if (said.isNotEmpty()) {
             val index = paragraph++
-            // A paragraph that shows nothing (an empty formula said as "formula") has no place to mark
+            // A paragraph that shows nothing (an empty formula said as "formula") takes no room on the page
             val page = if (onPage && start != null) {
-                pageParagraph(start, (if (p.heading) PageLayout.heading(p.shownLength) else p.shownLength) + p.extra)
+                pageParagraph((if (p.heading) PageLayout.heading(p.shownLength) else p.shownLength) + p.extra)
             } else null
             for ((shown, spoken) in said) items += SpeechItem(shown, spoken, index, speechLanguageOf(spoken), page)
         } else if (onPage) {

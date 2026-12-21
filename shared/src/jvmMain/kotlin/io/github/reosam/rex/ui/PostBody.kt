@@ -24,6 +24,3 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             modifier = Modifier.testTag("openInBrowser")) { Text("Open in browser") }
     }
 }
-
-/** The desktop reader shows no page: no paragraph marks. */
-internal actual val readerFindsParagraphMarks: Boolean = false

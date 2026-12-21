@@ -11,9 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import io.github.reosam.rex.listen.ListenStart
-import io.github.reosam.rex.listen.MarkedBody
-import io.github.reosam.rex.listen.TOP_MARK_HTML
-import io.github.reosam.rex.listen.markParagraphs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,21 +115,16 @@ class PostBodyState(
     /** The share of the page above the top of the screen, 0 at the top; where Listen starts when not resuming. */
     var viewTop = 0.0
 
-    /** How many paragraph marks the page holds (M7 Part 3.1); 0 when it has none. */
-    var marks = 0
-
     /**
-     * Android: finds the paragraph marks and answers which is the first at or below the top of the screen
-     * (from 0), given how many the page holds; null when the find didn't answer in time or counted
-     * differently. Set by the reader while its page is showing; null where the page can't be asked.
+     * How far down the page the top of the screen is, and how wide the page is, in CSS pixels; null where
+     * the reader doesn't say (then Listen goes by [viewTop]). Unlike [viewTop], the distance doesn't depend
+     * on pictures further down that haven't loaded yet (M7 Part 3.1).
      */
-    var firstMarkOnScreen: (suspend (marks: Int) -> Int?)? = null
+    var viewTopPx: Double? = null
+    var viewWidthPx: Double? = null
 
-    /** Debug builds: how Listen chose where to start, shown above the reader's bar ("Start: paragraph 12 (marks)"). */
+    /** Debug builds: where Listen chose to start, shown above the reader's bar ("Start: paragraph 12"). */
     var startNote by mutableStateOf<String?>(null)
-
-    /** Counts up to find the highlighted sentence again: after the paragraph marks' find replaced it on the page. */
-    var findAgain by mutableStateOf(0)
 }
 
 /**
@@ -163,8 +155,22 @@ fun isOpenableLink(url: String): Boolean {
 @Composable
 expect fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier = Modifier)
 
-/** The reader's page carries paragraph marks for Listen (M7 Part 3.1): where its find can count them (Android). */
-internal expect val readerFindsParagraphMarks: Boolean
+/**
+ * How many characters of text stand above the top of the screen, for Listen's estimate (M7 Part 3.1):
+ * [topPx] CSS pixels down a page [widthPx] wide, in the reader's [text] options. Null without a width.
+ */
+fun charsAbove(topPx: Double, widthPx: Double, text: TextOptions): Double? {
+    if (widthPx <= 0.0 || topPx.isNaN()) return null
+    val size = text.sizePx.toDouble()
+    val lineHeight = text.lineHeight.toDoubleOrNull() ?: 1.6
+    // The text column: the page less its side padding, at most 40em (readerCss)
+    val column = minOf(widthPx - 2 * READER_SIDE_PADDING_PX, 40 * size).coerceAtLeast(size * 10)
+    val perLine = column / (CHAR_WIDTH_EM * size)
+    return (topPx - READER_TOP_PADDING_PX).coerceAtLeast(0.0) / (size * lineHeight) * perLine
+}
+
+/** An average character's width in the reader's fonts, in ems. */
+private const val CHAR_WIDTH_EM = 0.47
 
 fun bylineFor(post: ReaderPost): String {
     val date = if (post.published > 0) Instant.fromEpochMilliseconds(post.published).toString().take(10) else ""
@@ -258,14 +264,8 @@ fun ReaderScreen(
     var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
     var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
     val end = if (platform.showsPostsInApp) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
-    // With the Listen button on, a mark at the top of the body and at the start of each paragraph, for Listen
-    // to start from the screen
-    val listenOn by rex.listenButton.collectAsState()
-    val marksOn = readerFindsParagraphMarks && listenOn && platform.listen != null && platform.showsPostsInApp
-    val marked = remember(rewritten, marksOn) { if (marksOn) markParagraphs(rewritten) else MarkedBody(rewritten.body, 0) }
-    val html = remember(entryId, palette, text, marked, end) {
-        val body = if (marked.marks > 0) TOP_MARK_HTML + marked.html else marked.html
-        readerHtml(post.copy(content = body), palette.reader, bylineFor(post), text, end)
+    val html = remember(entryId, palette, text, rewritten, end) {
+        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text, end)
     }
     fun endAction(action: String) {
         when {
@@ -317,10 +317,9 @@ fun ReaderScreen(
             startedAt = openedAt,
         ).also { it.openAt = listenOpenAt }
     }
-    state.marks = marked.marks
     // While this post is read aloud, its sentence is highlighted; cleared when listening stops or moves on
     val listen = platform.listen
-    var startingListen by remember(state) { mutableStateOf(false) }
+    val listenOn by rex.listenButton.collectAsState()
     val now by rex.listening.now.collectAsState()
     val here = now?.takeIf { it.entryId == entryId }
     LaunchedEffect(state, here?.sentence, here?.pageText, here != null) {
@@ -409,39 +408,19 @@ fun ReaderScreen(
                             // Paused and then scrolled by hand: start where the reader is looking, not where it
                             // stopped. Paused with the stopping place still on screen: carry on from there.
                             if (here != null && (here.playing || state.followsListening)) listen.setPlaying(!here.playing)
-                            else if (!startingListen) rex.speechScriptFor(entryId, showingFull)?.let { p ->
-                                fun begin(start: Int, note: String) {
-                                    listen.listen(entryId, start, showingFull)
-                                    state.startNote = note
-                                    // Started here: the screen shows where listening is until it's scrolled by hand
-                                    state.followsListening = true
-                                }
+                            else rex.speechScriptFor(entryId, showingFull)?.let { p ->
                                 val resume = if (state.followsListening) ListenStart.resumable(rex.repo.listenPosition(entryId), p) else null
-                                val top = state.viewTop
-                                val find = state.firstMarkOnScreen
-                                val marks = state.marks
-                                when {
-                                    resume != null -> begin(resume, "Start: where listening stopped")
-                                    // The page's marks count the script's paragraphs: the web view's find says which is first on screen
-                                    find != null && marks > 0 && marks == p.script.pageParagraphs && top > ListenStart.TOP -> {
-                                        startingListen = true
-                                        val shown = state.highlight
-                                        scope.launch {
-                                            try {
-                                                val from = ListenStart.fromScreen(p.script, find(marks), top)
-                                                // Debug builds compare the two ways while the phone check is open
-                                                val estimate = ListenStart.fromScreen(p.script, null, top).pageParagraph
-                                                begin(from.sentence, if (from.byMarks && estimate != null) "${from.note.dropLast(1)}; estimate ${estimate + 1})" else from.note)
-                                                // The find took the paused sentence's highlight off the page; if the
-                                                // highlight's text stays the same, nothing would find it again
-                                                if (shown != null && shown == p.script.items.getOrNull(from.sentence)?.pageText) state.findAgain++
-                                            } finally {
-                                                startingListen = false
-                                            }
-                                        }
-                                    }
-                                    else -> ListenStart.fromScreen(p.script, null, top).let { begin(it.sentence, it.note) }
+                                val from = if (resume != null) null else {
+                                    val above = state.viewTopPx?.let { top -> state.viewWidthPx?.let { charsAbove(top, it, text) } }
+                                    ListenStart.fromScreen(p.script, state.viewTop, above)
                                 }
+                                listen.listen(entryId, resume ?: from!!.sentence, showingFull)
+                                // Debug builds: also where the screen was, to check the estimate against
+                                state.startNote = from?.let {
+                                    "${it.note} · ${(state.viewTop * 100).toInt()}% down, ${state.viewTopPx?.toInt() ?: "?"} px"
+                                } ?: "Start: where listening stopped"
+                                // Started here: the screen shows where listening is until it's scrolled by hand
+                                state.followsListening = true
                             }
                         },
                         onLongClick = onListenQueue,

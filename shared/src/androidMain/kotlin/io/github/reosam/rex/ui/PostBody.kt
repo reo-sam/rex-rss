@@ -25,10 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.article.encodeRexPart
-import io.github.reosam.rex.listen.PARAGRAPH_MARK
-import io.github.reosam.rex.listen.TOP_MARK
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -123,6 +119,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
                 val wv = v as WebView
                 state.viewTop = wv.topFraction()
+                val density = wv.resources.displayMetrics.density
+                state.viewTopPx = scrollY / density.toDouble()
+                state.viewWidthPx = wv.width / density.toDouble()
                 if (restorer.active) return@setOnScrollChangeListener
                 state.onScroll(if (finds.recent()) 0 else scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))
@@ -182,7 +181,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         // Left highlighted until the reader touches the page
         if (state.highlight == null) finds.find(webView, at, state, listening = false)
     }
-    LaunchedEffect(state.highlight, pageReady, state.findAgain) {
+    LaunchedEffect(state.highlight, pageReady) {
         if (!pageReady) return@LaunchedEffect
         val text = state.highlight
         if (text != null) {
@@ -192,12 +191,6 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             finds.highlighting = false
             finds.clear(webView)
         }
-    }
-
-    // Listen starting from the screen asks which paragraph mark is the first on it (M7 Part 3.1)
-    DisposableEffect(state, webView) {
-        state.firstMarkOnScreen = { marks -> if (pageReady) finds.firstMark(webView, marks) else null }
-        onDispose { state.firstMarkOnScreen = null }
     }
 
     // A link in a note sheet that goes to a place in the post
@@ -265,50 +258,9 @@ private class FindScrolls {
 
     /** A find was made in the last moment: the page may still be scrolling to it. */
     fun recent(): Boolean = SystemClock.elapsedRealtime() - at < FIND_SCROLL_MS
-
-    /**
-     * Finds the paragraph marks (M7 Part 3.1). The web view makes the first match at or below the top of
-     * the screen the active one, so its number is the first paragraph on screen. It starts from its last
-     * match when that is on screen, though, so the top mark ([TOP_MARK]) is found first to put the last
-     * match where it does no harm. Answers only when the find counted [marks] matches within [MARK_FIND_MS];
-     * null otherwise. The find is cleared straight after, and the page put back if it moved. It replaces any
-     * highlight on the page.
-     */
-    suspend fun firstMark(view: WebView, marks: Int): Int? {
-        val y = view.scrollY
-        at = SystemClock.elapsedRealtime()
-        shown = true
-        val top = CompletableDeferred<Unit>()
-        view.setFindListener { _, _, done -> if (done) top.complete(Unit) }
-        view.findAllAsync(TOP_MARK)
-        val topFound = withTimeoutOrNull(TOP_FIND_MS) { top.await() } != null
-        val answer = CompletableDeferred<Pair<Int, Int>>()
-        view.setFindListener { active, count, done -> if (done) answer.complete(active to count) }
-        view.findAllAsync(PARAGRAPH_MARK)
-        val result = withTimeoutOrNull(MARK_FIND_MS) { answer.await() }
-        // Numbers only, for checking on an emulator or a phone that the web view finds the marks, and where
-        // its active match is: the find scrolls to it when it's off screen
-        Log.i("RexListen", "paragraph marks${if (topFound) "" else " (top mark unanswered)"}: " +
-            "${result?.let { "match ${it.first + 1} of ${it.second}" } ?: "no answer"}, " +
-            "the page has $marks, ${SystemClock.elapsedRealtime() - at} ms; screen top at $y, " +
-            "after the find at ${view.scrollY}, page ${view.contentPixels()} px")
-        view.setFindListener(null)
-        highlighting = false
-        clear(view)
-        if (view.scrollY != y) view.scrollTo(0, y)
-        at = SystemClock.elapsedRealtime()
-        val (active, count) = result ?: return null
-        return active.takeIf { count == marks && it in 0 until marks }
-    }
 }
 
 private const val FIND_SCROLL_MS = 1_500L
-
-/** How long Listen waits for the paragraph marks' find before it starts by the estimate. */
-private const val MARK_FIND_MS = 300L
-
-/** How long it waits for the top mark's find; the paragraph marks are found next either way. */
-private const val TOP_FIND_MS = 150L
 
 /**
  * Jumps within the post, and the place to go Back to. A tapped link to a place in the post is a bare
@@ -463,6 +415,3 @@ private class Restorer(private var fraction: Double?, private val onPlaced: (Web
         const val MAX_MS = 6_000L
     }
 }
-
-/** The web view's find reports which match is active: the reader's page carries paragraph marks. */
-internal actual val readerFindsParagraphMarks: Boolean = true

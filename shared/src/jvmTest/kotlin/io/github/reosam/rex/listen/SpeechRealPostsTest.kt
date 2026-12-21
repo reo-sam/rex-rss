@@ -21,9 +21,8 @@ import kotlin.test.fail
  * Listening's speech script (M7 Part 1) over every post in the owner's export, as the seeded test Miniflux
  * serves them and the reader shows them: every post gives a script, no item is empty or over the limit,
  * and each item's page text is in the post's plain text, so the reader's find can highlight it. Both with
- * footnotes skipped and read. The reader's paragraph marks (M7 Part 3.1): as many as the script's paragraphs
- * on the page, none inside a sentence, and nothing else on the page changed. Runs only in CI's test-server
- * job (REX_TEST_SERVER set).
+ * footnotes skipped and read, and the page's layout measures every paragraph the script counts on the page
+ * (M7 Part 3.1). Runs only in CI's test-server job (REX_TEST_SERVER set).
  *
  * The posts are private and this repository and its CI logs are public: everything this test prints or
  * puts in a failure message is a count or a post's id, never a word, address or snippet of a post.
@@ -67,15 +66,6 @@ class SpeechRealPostsTest {
                     post.title + " " + Ksoup.parseBodyFragment(shown.body).body().text(),
                 ).replace(INVISIBLE_ON_PAGE, "")
 
-                // The reader's paragraph marks (M7 Part 3.1): one at the start of each paragraph the script
-                // counts, none inside a sentence, and the page otherwise unchanged
-                val marked = markParagraphs(shown)
-                val markedText = collapse(
-                    post.title + " " + Ksoup.parseBodyFragment(marked.html).body().text(),
-                ).replace(INVISIBLE_ON_PAGE, "")
-                count("paragraph marks", marked.marks)
-                if (marked.html.replace(PARAGRAPH_MARK_HTML, "") != shown.body) problems += "post $id: the marks changed the page"
-
                 for (readNotes in listOf(false, true)) {
                     val label = if (readNotes) "with footnotes" else "without footnotes"
                     val script = try {
@@ -94,13 +84,12 @@ class SpeechRealPostsTest {
                         else if (collapse(page).replace(INVISIBLE_ON_PAGE, "") !in pageText) notFound++
                     }
                     if (notFound > 0) problems += "post $id ($label): $notFound items whose page text isn't in the post"
-                    if (marked.marks != script.pageParagraphs) {
-                        problems += "post $id ($label): ${marked.marks} paragraph marks for ${script.pageParagraphs} paragraphs on the page"
+                    // Listen's estimate (M7 Part 3.1): the page's layout measures each paragraph the script counts
+                    val measured = script.layout?.paragraphs?.size ?: -1
+                    if (measured != script.pageParagraphs) {
+                        problems += "post $id ($label): $measured paragraphs measured for ${script.pageParagraphs} on the page"
                     }
-                    val split = script.items.count { item ->
-                        item.pageText?.let { collapse(it).replace(INVISIBLE_ON_PAGE, "") in pageText && collapse(it).replace(INVISIBLE_ON_PAGE, "") !in markedText } == true
-                    }
-                    if (split > 0) problems += "post $id ($label): a paragraph mark inside $split sentences"
+                    if (!readNotes) count("paragraphs on the page", script.pageParagraphs)
                     if (readNotes) {
                         count("items with footnotes read", script.size)
                         count("footnotes read", script.items.count { it.spoken == FOOTNOTE_INTRO && it.pageText == null })
