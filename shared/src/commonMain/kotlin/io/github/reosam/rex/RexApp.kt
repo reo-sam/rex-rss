@@ -453,8 +453,8 @@ class RexApp(
 
     /**
      * The post to play when [finished] ends: the first queued post still on this device, taken off the
-     * queue; with nothing queued, the next post of [finished]'s blog, as the blog page's Next (the next
-     * older one, hidden posts left out). It plays from where its listening stopped (unless that was its
+     * queue; with nothing queued, the next post of [finished]'s blog that isn't read yet, going back as the
+     * blog page's Next does (older posts, hidden ones left out), past at most [MAX_READ_SKIPPED] read ones. It plays from where its listening stopped (unless that was its
      * end) or from its start. Null when nothing is queued and the blog has no next post.
      */
     fun nextToListen(finished: Long? = null): Pair<ListenPost, Int>? {
@@ -466,7 +466,13 @@ class RexApp(
         }
         refreshQueue()
         val feedId = finished?.let { repo.post(it)?.feedId } ?: return null
-        val next = repo.nextPost(finished, ReaderOrigin.Blog(feedId)) ?: return null
+        // The blog's next older post you haven't read: one you've read or heard is passed over
+        var next = repo.nextPost(finished, ReaderOrigin.Blog(feedId)) ?: return null
+        repeat(MAX_READ_SKIPPED) {
+            if (repo.post(next)?.read != true) return@repeat
+            next = repo.nextPost(next, ReaderOrigin.Blog(feedId)) ?: return null
+        }
+        if (repo.post(next)?.read == true) return null
         val post = speechScriptFor(next) ?: return null
         return post to resumeSentence(post)
     }
@@ -549,3 +555,6 @@ class RexApp(
         const val STALE_AFTER_MS = 15L * 60 * 1000
     }
 }
+
+/** How many read posts the blog's next-to-listen passes over before giving up. */
+private const val MAX_READ_SKIPPED = 50

@@ -79,6 +79,20 @@ class ListenQueueTest {
     }
 
     @Test
+    fun theBlogsNextPostPassesOverReadOnes() = runTest {
+        val rex = testApp(FakeFeedSource().apply {
+            addFeed(1, "A blog")
+            addEntry(11, 1, published = now - 1 * hour)
+            addEntry(12, 1, published = now - 2 * hour)
+            addEntry(13, 1, published = now - 3 * hour)
+        }, now = { now }).also { it.signIn("http://100.64.0.1", GOOD_KEY); it.sync() }
+        rex.repo.setRead(12, true)
+        assertEquals(13, rex.nextToListen(finished = 11)!!.first.entryId, "the read post 12 is passed over")
+        rex.repo.setRead(13, true)
+        assertNull(rex.nextToListen(finished = 11), "only read posts left: nothing plays on")
+    }
+
+    @Test
     fun aPostListenedToTheEndStartsAgainAtTheTop() = runTest {
         val rex = app()
         val post = rex.speechScriptFor(11)!!
