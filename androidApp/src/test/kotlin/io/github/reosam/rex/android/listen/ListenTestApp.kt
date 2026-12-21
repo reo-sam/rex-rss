@@ -59,7 +59,7 @@ class ListenTestApp : Application(), ListenHost {
     override fun queuedPosts() = queued
     override fun latestPosts() = latest
 
-    override fun nextToListen(): Pair<ListenPost, Int>? = queue.removeFirstOrNull()?.let { id -> listenPost(id, null)?.let { it to 0 } }
+    override fun nextToListen(finished: Long?): Pair<ListenPost, Int>? = queue.removeFirstOrNull()?.let { id -> listenPost(id, null)?.let { it to 0 } }
 
     override fun speedChanged(speed: Float) {
         listenSettings = listenSettings.copy(speed = speed)

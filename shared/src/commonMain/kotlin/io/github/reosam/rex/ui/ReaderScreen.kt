@@ -114,6 +114,17 @@ class PostBodyState(
 
     /** The share of the page above the top of the screen, 0 at the top; where Listen starts when not resuming. */
     var viewTop = 0.0
+
+    /**
+     * How far down the page the top of the screen is, and how wide the page is, in CSS pixels; null where
+     * the reader doesn't say (then Listen goes by [viewTop]). Unlike [viewTop], the distance doesn't depend
+     * on pictures further down that haven't loaded yet (M7 Part 3.1).
+     */
+    var viewTopPx: Double? = null
+    var viewWidthPx: Double? = null
+
+    /** Debug builds: where Listen chose to start, shown above the reader's bar ("Start: paragraph 12"). */
+    var startNote by mutableStateOf<String?>(null)
 }
 
 /**
@@ -143,6 +154,23 @@ fun isOpenableLink(url: String): Boolean {
  */
 @Composable
 expect fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier = Modifier)
+
+/**
+ * How many characters of text stand above the top of the screen, for Listen's estimate (M7 Part 3.1):
+ * [topPx] CSS pixels down a page [widthPx] wide, in the reader's [text] options. Null without a width.
+ */
+fun charsAbove(topPx: Double, widthPx: Double, text: TextOptions): Double? {
+    if (widthPx <= 0.0 || topPx.isNaN()) return null
+    val size = text.sizePx.toDouble()
+    val lineHeight = text.lineHeight.toDoubleOrNull() ?: 1.6
+    // The text column: the page less its side padding, at most 40em (readerCss)
+    val column = minOf(widthPx - 2 * READER_SIDE_PADDING_PX, 40 * size).coerceAtLeast(size * 10)
+    val perLine = column / (CHAR_WIDTH_EM * size)
+    return (topPx - READER_TOP_PADDING_PX).coerceAtLeast(0.0) / (size * lineHeight) * perLine
+}
+
+/** An average character's width in the reader's fonts, in ems. */
+private const val CHAR_WIDTH_EM = 0.47
 
 fun bylineFor(post: ReaderPost): String {
     val date = if (post.published > 0) Instant.fromEpochMilliseconds(post.published).toString().take(10) else ""
@@ -310,6 +338,16 @@ fun ReaderScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ListenNote(rex, entryId, platform.listen)
+            // Debug builds: how Listen chose where to start in this post (M7 Part 3.1)
+            val startNote = state.startNote
+            if (platform.isDebugBuild && here != null && startNote != null) {
+                Text(
+                    startNote,
+                    color = palette.scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("listenStart"),
+                )
+            }
             // Debug builds: whether the highlight's find matched, while listening
             val findResult = state.findResult
             if (platform.isDebugBuild && here != null && findResult != null) {
@@ -371,8 +409,16 @@ fun ReaderScreen(
                             // stopped. Paused with the stopping place still on screen: carry on from there.
                             if (here != null && (here.playing || state.followsListening)) listen.setPlaying(!here.playing)
                             else rex.speechScriptFor(entryId, showingFull)?.let { p ->
-                                val start = ListenStart.inReader(p, rex.repo.listenPosition(entryId), state.followsListening, state.viewTop)
-                                listen.listen(entryId, start, showingFull)
+                                val resume = if (state.followsListening) ListenStart.resumable(rex.repo.listenPosition(entryId), p) else null
+                                val from = if (resume != null) null else {
+                                    val above = state.viewTopPx?.let { top -> state.viewWidthPx?.let { charsAbove(top, it, text) } }
+                                    ListenStart.fromScreen(p.script, state.viewTop, above)
+                                }
+                                listen.listen(entryId, resume ?: from!!.sentence, showingFull)
+                                // Debug builds: also where the screen was, to check the estimate against
+                                state.startNote = from?.let {
+                                    "${it.note} · ${(state.viewTop * 100).toInt()}% down, ${state.viewTopPx?.toInt() ?: "?"} px"
+                                } ?: "Start: where listening stopped"
                                 // Started here: the screen shows where listening is until it's scrolled by hand
                                 state.followsListening = true
                             }

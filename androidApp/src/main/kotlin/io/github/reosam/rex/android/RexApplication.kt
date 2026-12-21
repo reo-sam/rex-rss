@@ -63,7 +63,7 @@ class RexApplication : Application(), ListenHost {
 
     override fun listened(entryId: Long, sentence: Int, full: Boolean) = rex.listened(entryId, sentence, full)
 
-    override fun nextToListen(): Pair<ListenPost, Int>? = rex.nextToListen()
+    override fun nextToListen(finished: Long?): Pair<ListenPost, Int>? = rex.nextToListen(finished)
 
     override fun resumeSentence(post: ListenPost): Int = rex.resumeSentence(post)
 

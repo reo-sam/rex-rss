@@ -8,6 +8,10 @@ import io.github.reosam.rex.data.ReaderPost
  */
 const val READER_BOTTOM_PADDING_PX = 112
 
+/** The page's padding above the title and at each side, in CSS pixels. */
+const val READER_TOP_PADDING_PX = 20
+const val READER_SIDE_PADDING_PX = 18
+
 /** Colours for the reader page; each theme's are in its [RexPalette]. */
 data class ReaderColors(val background: String, val text: String, val muted: String, val link: String, val rule: String)
 
@@ -90,7 +94,7 @@ val BUNDLED_FONT_FILES: List<String> get() = FONT_FACES.map { it.file }
  */
 fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = fontFaces + "\n" + """
     html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; padding: 20px 18px ${READER_BOTTOM_PADDING_PX}px; background: ${c.background}; color: ${c.text};
+    body { margin: 0; padding: ${READER_TOP_PADDING_PX}px ${READER_SIDE_PADDING_PX}px ${READER_BOTTOM_PADDING_PX}px; background: ${c.background}; color: ${c.text};
            font: ${text.sizePx}px/${text.lineHeight} ${text.fontFamily}; overflow-wrap: break-word; }
     main { max-width: 40em; margin: 0 auto; }
     header { margin-bottom: 1.6em; }

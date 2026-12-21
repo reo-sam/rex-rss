@@ -119,6 +119,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
                 val wv = v as WebView
                 state.viewTop = wv.topFraction()
+                val density = wv.resources.displayMetrics.density
+                state.viewTopPx = scrollY / density.toDouble()
+                state.viewWidthPx = wv.width / density.toDouble()
                 if (restorer.active) return@setOnScrollChangeListener
                 state.onScroll(if (finds.recent()) 0 else scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))

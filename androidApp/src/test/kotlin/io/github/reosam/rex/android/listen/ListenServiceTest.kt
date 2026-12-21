@@ -206,6 +206,10 @@ class ListenServiceTest {
         assertEquals(3, player.currentMediaItemIndex) // "Three."
         player.seekToNext()
         assertEquals(4, player.currentMediaItemIndex)
+        // Each sentence is the same track to the system: one id and the same title, so no phone wakes for it
+        assertEquals(ListenService.postMediaId(2), player.currentMediaItem?.mediaId)
+        assertEquals(player.getMediaItemAt(3).mediaId, player.getMediaItemAt(4).mediaId)
+        assertEquals(player.getMediaItemAt(3).mediaMetadata, player.getMediaItemAt(4).mediaMetadata)
         player.seekToPrevious()
         assertEquals(3, player.currentMediaItemIndex)
         service.get().command(ListenService.ACTION_PARAGRAPH_FORWARD, Bundle.EMPTY)

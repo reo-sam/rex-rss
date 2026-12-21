@@ -13,6 +13,7 @@ import io.github.reosam.rex.article.rewritePost
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenStart
 import io.github.reosam.rex.data.QueuedPost
+import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.listen.ListenState
 import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.speechScript
@@ -451,16 +452,23 @@ class RexApp(
     }
 
     /**
-     * The post to play when one ends: the first queued post still on this device, taken off the queue,
-     * from where its listening stopped (unless that was its end) or from its start. Null when none is queued.
+     * The post to play when [finished] ends: the first queued post still on this device, taken off the
+     * queue; with nothing queued, the next post of [finished]'s blog, as the blog page's Next (the next
+     * older one, hidden posts left out). It plays from where its listening stopped (unless that was its
+     * end) or from its start. Null when nothing is queued and the blog has no next post.
      */
-    fun nextToListen(): Pair<ListenPost, Int>? {
+    fun nextToListen(finished: Long? = null): Pair<ListenPost, Int>? {
         while (true) {
-            val id = repo.takeNextQueued() ?: run { refreshQueue(); return null }
+            val id = repo.takeNextQueued() ?: break
             val post = speechScriptFor(id) ?: continue
             refreshQueue()
             return post to resumeSentence(post)
         }
+        refreshQueue()
+        val feedId = finished?.let { repo.post(it)?.feedId } ?: return null
+        val next = repo.nextPost(finished, ReaderOrigin.Blog(feedId)) ?: return null
+        val post = speechScriptFor(next) ?: return null
+        return post to resumeSentence(post)
     }
 
     /** Where listening to [post] picks up: the sentence it stopped at in the same version, unless that was the end. */

@@ -21,7 +21,8 @@ import kotlin.test.fail
  * Listening's speech script (M7 Part 1) over every post in the owner's export, as the seeded test Miniflux
  * serves them and the reader shows them: every post gives a script, no item is empty or over the limit,
  * and each item's page text is in the post's plain text, so the reader's find can highlight it. Both with
- * footnotes skipped and read. Runs only in CI's test-server job (REX_TEST_SERVER set).
+ * footnotes skipped and read, and the page's layout measures every paragraph the script counts on the page
+ * (M7 Part 3.1). Runs only in CI's test-server job (REX_TEST_SERVER set).
  *
  * The posts are private and this repository and its CI logs are public: everything this test prints or
  * puts in a failure message is a count or a post's id, never a word, address or snippet of a post.
@@ -83,6 +84,12 @@ class SpeechRealPostsTest {
                         else if (collapse(page).replace(INVISIBLE_ON_PAGE, "") !in pageText) notFound++
                     }
                     if (notFound > 0) problems += "post $id ($label): $notFound items whose page text isn't in the post"
+                    // Listen's estimate (M7 Part 3.1): the page's layout measures each paragraph the script counts
+                    val measured = script.layout?.paragraphs?.size ?: -1
+                    if (measured != script.pageParagraphs) {
+                        problems += "post $id ($label): $measured paragraphs measured for ${script.pageParagraphs} on the page"
+                    }
+                    if (!readNotes) count("paragraphs on the page", script.pageParagraphs)
                     if (readNotes) {
                         count("items with footnotes read", script.size)
                         count("footnotes read", script.items.count { it.spoken == FOOTNOTE_INTRO && it.pageText == null })
