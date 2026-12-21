@@ -67,6 +67,18 @@ class ListenQueueTest {
     }
 
     @Test
+    fun withNothingQueuedTheBlogsNextPostPlaysOn() = runTest {
+        val rex = app()
+        rex.listenNext(21)
+        assertEquals(21, rex.nextToListen(finished = 11)!!.first.entryId, "a queued post first, from any blog")
+        val (post, from) = rex.nextToListen(finished = 11)!!
+        assertEquals(12, post.entryId, "then the next older post of the blog that finished, not of another blog")
+        assertEquals(0, from)
+        assertNull(rex.nextToListen(finished = 12), "the blog's oldest post: nothing more")
+        assertNull(rex.nextToListen(), "nothing finished, nothing queued")
+    }
+
+    @Test
     fun aPostListenedToTheEndStartsAgainAtTheTop() = runTest {
         val rex = app()
         val post = rex.speechScriptFor(11)!!

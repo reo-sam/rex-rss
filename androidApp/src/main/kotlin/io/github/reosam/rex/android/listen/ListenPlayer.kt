@@ -253,7 +253,7 @@ class ListenPlayer(
     private fun playNextQueued(finished: ListenPost) {
         // Something else was started meanwhile
         if (post !== finished || !ended) return
-        val (next, from) = host.nextToListen() ?: return
+        val (next, from) = host.nextToListen(finished.entryId) ?: return
         host.startedListening(next.entryId)
         open(next, from)
     }

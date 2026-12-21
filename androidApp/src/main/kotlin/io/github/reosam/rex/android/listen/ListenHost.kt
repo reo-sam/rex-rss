@@ -38,7 +38,7 @@ interface ListenHost {
     fun listened(entryId: Long, sentence: Int, full: Boolean) {}
 
     /** The queued post to play when one ends, taken off the queue, and the sentence to start at; null when none. */
-    fun nextToListen(): Pair<ListenPost, Int>? = null
+    fun nextToListen(finished: Long?): Pair<ListenPost, Int>? = null
 
     /** Where listening to [post] picks up when it is chosen in the car: where it stopped, or its start. */
     fun resumeSentence(post: ListenPost): Int = 0
