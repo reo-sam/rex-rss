@@ -16,6 +16,10 @@ data class NowListening(
     val playing: Boolean,
     /** Speaking live because the engine couldn't write audio files. */
     val live: Boolean = false,
+    /** The sentence as the page shows it, for the reader's find highlight; null for Rex's own words. */
+    val pageText: String? = null,
+    /** Read from the full article (true) or the feed's version. */
+    val full: Boolean = false,
 )
 
 /**
@@ -67,6 +71,9 @@ interface ListenControls {
     /** Stops listening, wherever it is. */
     fun stop()
 
+    /** Plays ([play] true) or pauses the post listening is on. */
+    fun setPlaying(play: Boolean) {}
+
     /** The installed voices that need no network, for Settings; empty while the engine starts or when it has none. */
     suspend fun voices(): List<SpeechVoice>
 
@@ -97,8 +104,11 @@ val SpeechLanguage.label: String
         SpeechLanguage.Urdu -> "Urdu"
     }
 
-/** A post ready to read aloud: its script, and the title and blog the lock screen shows. */
-data class ListenPost(val entryId: Long, val title: String, val blogTitle: String, val script: SpeechScript)
+/**
+ * A post ready to read aloud: its script, and the title and blog the lock screen shows. [full] says which
+ * version the script was made from, so a saved listening position is used only with the same version.
+ */
+data class ListenPost(val entryId: Long, val title: String, val blogTitle: String, val script: SpeechScript, val full: Boolean = false)
 
 /** The sample as a post. */
 fun samplePost(): ListenPost = ListenPost(SAMPLE_ENTRY, "Listening in Rex", "Rex", sampleScript())

@@ -60,7 +60,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(7L, RexDatabase.Schema.version)
+        assertEquals(8L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -104,7 +104,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val q = db.rexQueries
-        assertEquals(7L, RexDatabase.Schema.version)
+        assertEquals(8L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -140,5 +140,46 @@ class MigrationTest {
         assertEquals(0L, repo.postLength(5), "no full article; the old row's own count stays as it was")
         repo.saveFullArticle(5, "<p>Now a full article of eight words here.</p>")
         assertEquals(8L, repo.postLength(5))
+    }
+
+    /** The owner's phone has M6.1's database (schema 7); M7 Part 3 adds listening positions and the queue. */
+    @Test
+    fun anM61DatabaseGetsListeningPositionsAndTheQueue() {
+        val file = Files.createTempFile("rex-v7", ".db").toFile().also { it.delete(); it.deleteOnExit() }
+        val v7 = javaClass.getResource("/schema-v7.sql")!!.readText()
+        DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { st ->
+                v7.lines().joinToString("\n") { it.substringBefore("--") }
+                    .split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { st.execute(it) }
+                st.execute("INSERT INTO Feed(id, title, siteUrl, feedUrl) VALUES (1, 'Blog', '', 'https://b.example/feed')")
+                st.execute("INSERT INTO Entry(id, feedId, title, url, published, changedAt) VALUES (5, 1, 'Post', '', 1, 1)")
+                st.execute("INSERT INTO Entry(id, feedId, title, url, published, changedAt) VALUES (6, 1, 'Next', '', 2, 2)")
+                st.execute("INSERT INTO Position(entryId, full, scrollFraction, updated) VALUES (5, 0, 0.42, 1000)")
+                st.execute("INSERT INTO KeyValue(key, value) VALUES ('listening', '1.5;1;')")
+                st.execute("PRAGMA user_version = 7")
+            }
+        }
+
+        val db = jvmDatabase(file.path)
+        val repo = RexRepository(db) { 2000L }
+        assertEquals(8L, RexDatabase.Schema.version)
+        assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
+        })
+        // Everything kept, the new tables empty and the switch off
+        assertEquals("Post", repo.post(5)!!.title)
+        assertEquals(0.42, repo.position(5))
+        assertEquals(1000L, repo.positionUpdated(5))
+        assertEquals(1.5f, repo.listenSettings.speed)
+        assertEquals(null, repo.listenPosition(5))
+        assertEquals(emptyList(), repo.listenQueue())
+        assertEquals(false, repo.listenButton)
+        // and work
+        repo.saveListenPosition(5, 12, full = false)
+        assertEquals(ListenPosition(5, 12, false, 2000L), repo.listenPosition(5))
+        repo.enqueue(6); repo.enqueue(5)
+        assertEquals(listOf(6L, 5L), repo.listenQueue().map { it.entryId })
+        assertEquals(6L, repo.takeNextQueued())
+        assertEquals(listOf(5L), repo.listenQueue().map { it.entryId })
     }
 }

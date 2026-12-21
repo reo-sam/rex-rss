@@ -11,6 +11,8 @@ import io.github.reosam.rex.data.localDate
 import io.github.reosam.rex.article.loadFullArticle
 import io.github.reosam.rex.article.rewritePost
 import io.github.reosam.rex.listen.ListenPost
+import io.github.reosam.rex.listen.ListenStart
+import io.github.reosam.rex.data.QueuedPost
 import io.github.reosam.rex.listen.ListenState
 import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.speechScript
@@ -126,7 +128,7 @@ class RexApp(
     fun startOnThisPhone(newBlogLevel: Level? = null) {
         if (!isPhoneOnly) {
             secrets.clear()
-            repo.clearAll()
+            clearAllHere()
         }
         repo.putValue(KEY_MODE, MODE_LOCAL)
         if (newBlogLevel != null) repo.newBlogLevel = newBlogLevel
@@ -152,6 +154,7 @@ class RexApp(
         if (isPhoneOnly) purgeUnsubscribed(now())
         val result = transfer.apply(preview, subscribeMissing)
         _theme.value = repo.theme
+        _listenButton.value = repo.listenButton
         return result
     }
     val username: String? get() = repo.value(KEY_USERNAME)
@@ -170,7 +173,7 @@ class RexApp(
     suspend fun signIn(url: String, key: String) {
         val normalized = normalizeServerUrl(url)
         val account = sourceFactory(normalized, key.trim()).me()
-        if (isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized)) repo.clearAll()
+        if (isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && repo.value(KEY_SERVER_URL) != normalized)) clearAllHere()
         secrets.writeApiKey(key.trim())
         repo.putValue(KEY_SERVER_URL, normalized)
         repo.putValue(KEY_USERNAME, account.username)
@@ -188,9 +191,16 @@ class RexApp(
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
         secrets.clear()
-        repo.clearAll()
+        clearAllHere()
         _status.value = SyncStatus()
         _signedIn.value = false
+    }
+
+    /** Empties the local database, and Listening's state that reads from it. */
+    private fun clearAllHere() {
+        repo.clearAll()
+        _listenQueue.value = emptyList()
+        _listenButton.value = repo.listenButton
     }
 
     /** Syncs, fetches and blog additions running now, so [signOut] can stop them first. */
@@ -384,16 +394,78 @@ class RexApp(
     fun speechScriptFor(entryId: Long, full: Boolean? = null): ListenPost? {
         val post = repo.post(entryId) ?: return null
         val wantFull = full ?: repo.opensFull(entryId, post.feedId)
-        val content = if (wantFull) repo.fullArticle(entryId)?.content ?: post.content else post.content
-        val script = speechScript(post, rewritePost(content, post.url), repo.listenSettings.readFootnotes)
-        return ListenPost(entryId, post.title, post.feedTitle, script)
+        val fullContent = if (wantFull) repo.fullArticle(entryId)?.content else null
+        val script = speechScript(post, rewritePost(fullContent ?: post.content, post.url), repo.listenSettings.readFootnotes)
+        return ListenPost(entryId, post.title, post.feedTitle, script, full = fullContent != null)
     }
 
-    /** Listening started on [entryId]: it is marked read, as opening it does. */
+    /** Listening started on [entryId]: it is marked read, as opening it does, and leaves the queue. */
     fun startedListening(entryId: Long) {
         if (entryId == SAMPLE_ENTRY) return
         repo.setRead(entryId, true)
+        if (_listenQueue.value.any { it.entryId == entryId }) {
+            repo.dequeue(entryId)
+            refreshQueue()
+        }
     }
+
+    /** Listening reached sentence [sentence] of [entryId] (of its full article when [full]). */
+    fun listened(entryId: Long, sentence: Int, full: Boolean) {
+        if (entryId == SAMPLE_ENTRY) return
+        repo.saveListenPosition(entryId, sentence, full)
+    }
+
+    private val _listenButton = MutableStateFlow(repo.listenButton)
+
+    /** Settings → Listening → "Listen button": the reader's Listen button and Listen next in the post menu. */
+    val listenButton: StateFlow<Boolean> = _listenButton.asStateFlow()
+
+    fun setListenButton(on: Boolean) {
+        repo.listenButton = on
+        _listenButton.value = on
+    }
+
+    private val _listenQueue = MutableStateFlow(repo.listenQueue())
+
+    /** The posts queued with Listen next, in playing order. */
+    val listenQueue: StateFlow<List<QueuedPost>> = _listenQueue.asStateFlow()
+
+    private fun refreshQueue() {
+        _listenQueue.value = repo.listenQueue()
+    }
+
+    /** Listen next: [entryId] plays after the post playing and those queued before it. */
+    fun listenNext(entryId: Long) {
+        repo.enqueue(entryId)
+        refreshQueue()
+    }
+
+    fun removeFromQueue(entryId: Long) {
+        repo.dequeue(entryId)
+        refreshQueue()
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        repo.moveInQueue(from, to)
+        refreshQueue()
+    }
+
+    /**
+     * The post to play when one ends: the first queued post still on this device, taken off the queue,
+     * from where its listening stopped (unless that was its end) or from its start. Null when none is queued.
+     */
+    fun nextToListen(): Pair<ListenPost, Int>? {
+        while (true) {
+            val id = repo.takeNextQueued() ?: run { refreshQueue(); return null }
+            val post = speechScriptFor(id) ?: continue
+            refreshQueue()
+            return post to resumeSentence(post)
+        }
+    }
+
+    /** Where listening to [post] picks up: the sentence it stopped at in the same version, unless that was the end. */
+    fun resumeSentence(post: ListenPost): Int =
+        ListenStart.resumable(repo.listenPosition(post.entryId), post) ?: 0
 
     /** Whether posts stored before search existed are still being added to the index. */
     val searchStillIndexing: Boolean get() = SearchIndex.backfillPending(db)

@@ -1,0 +1,13 @@
+-- Version 7 to 8 (M7 Part 3): where listening stopped in each post, and the Listen next queue.
+
+CREATE TABLE ListenPosition (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    sentence INTEGER NOT NULL,
+    full INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+);
+
+CREATE TABLE ListenQueue (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    position INTEGER NOT NULL
+);
