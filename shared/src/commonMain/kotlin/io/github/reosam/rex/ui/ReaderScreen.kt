@@ -360,6 +360,8 @@ fun ReaderScreen(
                             else rex.speechScriptFor(entryId, showingFull)?.let { p ->
                                 val start = ListenStart.inReader(p, rex.repo.listenPosition(entryId), state.followsListening, state.viewTop)
                                 listen.listen(entryId, start, showingFull)
+                                // Started here: the screen shows where listening is until it's scrolled by hand
+                                state.followsListening = true
                             }
                         },
                         onLongClick = onListenQueue,
