@@ -11,9 +11,11 @@ data class ListenSettings(
     /** One of [SPEEDS]. */
     val speed: Float = 1f,
     val readFootnotes: Boolean = false,
+    /** The silence between sentences. */
+    val pause: SentencePause = SentencePause.MEDIUM,
 ) {
-    /** One line for storing in the database: speed, footnotes, then the voice's name (which may hold anything). */
-    fun encode(): String = "${speedOf(speed)};${if (readFootnotes) 1 else 0};${voice.orEmpty()}"
+    /** One line for storing in the database: speed, footnotes, pause, then the voice's name (which may hold anything). */
+    fun encode(): String = "${speedOf(speed)};${if (readFootnotes) 1 else 0};${pause.key};${voice.orEmpty()}"
 
     companion object {
         /** 0.75× to 2× in quarter steps. */
@@ -26,11 +28,15 @@ data class ListenSettings(
         /** Reads [encode]'s line; the defaults for anything missing or unreadable. */
         fun decode(text: String?): ListenSettings {
             if (text.isNullOrEmpty()) return ListenSettings()
-            val parts = text.split(';', limit = 3)
+            val parts = text.split(';', limit = 4)
+            // Lines saved before the pause setting have the voice third
+            val pause = SentencePause.decode(parts.getOrNull(2))
+            val voice = if (pause != null) parts.getOrNull(3) else text.split(';', limit = 3).getOrNull(2)
             return ListenSettings(
-                voice = parts.getOrNull(2)?.takeIf { it.isNotBlank() },
+                voice = voice?.takeIf { it.isNotBlank() },
                 speed = speedOf(parts[0].toFloatOrNull() ?: 1f),
                 readFootnotes = parts.getOrNull(1) == "1",
+                pause = pause ?: SentencePause.MEDIUM,
             )
         }
     }

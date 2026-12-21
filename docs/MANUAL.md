@@ -269,7 +269,7 @@ Rex can read a post aloud with your phone's own text-to-speech voices, the ones 
 
 The Listen button is off until you turn on Settings → Listening → **Listen button**; with it off, the reader's bar keeps its five buttons and nothing changes for anyone who doesn't listen. With it on:
 
-- **Listen** (headphones) sits in the reader's bar between Full article and Share. It starts at the paragraph at the top of the screen, or at the start when you're at the top of the post, and becomes pause, and play again when paused, while that post plays. Rex can't ask the page which paragraph is on screen (its JavaScript is off), so it works this out from how far down the page you are; on a post with many pictures it may start a paragraph or two off.
+- **Listen** (headphones) sits in the reader's bar between Full article and Share. It starts at the paragraph at the top of the screen, or at the start when you're at the top of the post, and becomes pause, and play again when paused, while that post plays. Paused and left where it stopped, play carries on from that sentence; paused and then scrolled to another part of the post, play starts at the paragraph on screen instead. Rex can't ask the page which paragraph is on screen (its JavaScript is off), so it works this out from how far down the page you are; on a post with many pictures it may start a paragraph or two off.
 - While the post plays and its reader is open, the sentence being read is highlighted and the page follows it, as "find in page" does. If a sentence appears twice in the post, both copies light up; a sentence that can't be found isn't highlighted.
 - **Listen next**, in the post menu (a long press on a post on Home, a blog's page, Digest or search), queues the post to play after the one playing. With nothing playing, it starts the post. Queued posts play on in order, each from where its listening last stopped, and the queue is kept when Rex closes.
 - A long press on the Listen button, or on the now-playing bar, shows the queue: remove a post with ×, or drag it by its handle to another place (screen readers offer Move up and Move down).
@@ -286,6 +286,7 @@ Settings → Listening:
 
 - **Voice:** the phone's default voice, or any installed voice that works without the network. A voice chosen on another device and missing here is kept by name, and the phone's default reads meanwhile.
 - **Speed:** 0.75× to 2×, in quarter steps. A speed changed from outside Rex, such as a watch or a car, becomes the new choice.
+- **Pause between sentences:** Short, Medium or Long; twice as long between paragraphs. The voices pause at commas by themselves.
 - **Read footnotes:** off, footnotes are skipped; on, each is read after the paragraph that cites it, introduced as "Footnote". Footnote numbers are never read.
 - **Listen button:** the reader's Listen button and Listen next in the post menu, as above. Off unless turned on.
 - **Voice settings** opens Android's text-to-speech settings, where voices are installed.

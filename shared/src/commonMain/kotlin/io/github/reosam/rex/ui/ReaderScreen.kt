@@ -354,7 +354,9 @@ fun ReaderScreen(
                         here = here != null,
                         playing = here?.playing == true,
                         onClick = {
-                            if (here != null) listen.setPlaying(!here.playing)
+                            // Paused and then scrolled by hand: start where the reader is looking, not where it
+                            // stopped. Paused with the stopping place still on screen: carry on from there.
+                            if (here != null && (here.playing || state.followsListening)) listen.setPlaying(!here.playing)
                             else rex.speechScriptFor(entryId, showingFull)?.let { p ->
                                 val start = ListenStart.inReader(p, rex.repo.listenPosition(entryId), state.followsListening, state.viewTop)
                                 listen.listen(entryId, start, showingFull)

@@ -38,6 +38,7 @@ import io.github.reosam.rex.listen.SpeechLanguage
 import io.github.reosam.rex.listen.SpeechVoice
 import io.github.reosam.rex.listen.label
 import io.github.reosam.rex.listen.speedLabel
+import io.github.reosam.rex.listen.SentencePause
 
 /**
  * Settings → Listening (M7): the voice, the speed, whether footnotes are read and whether the reader shows a
@@ -105,6 +106,19 @@ fun ListeningSection(rex: RexApp, listen: ListenControls) {
                     icon = {},
                     modifier = Modifier.testTag("listenSpeed-$speed"),
                 ) { Text(speedLabel(speed).removeSuffix("×"), maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+
+        Text("Pause between sentences", style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("listenPause")) {
+            SentencePause.entries.forEachIndexed { i, pause ->
+                SegmentedButton(
+                    selected = settings.pause == pause,
+                    onClick = { save(settings.copy(pause = pause)) },
+                    shape = SegmentedButtonDefaults.itemShape(i, SentencePause.entries.size),
+                    icon = {},
+                    modifier = Modifier.testTag("listenPause-${pause.key}"),
+                ) { Text(pause.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
             }
         }
 

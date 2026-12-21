@@ -17,6 +17,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
+import io.github.reosam.rex.listen.SentencePause
+import io.github.reosam.rex.listen.pauseAfterMs
 import io.github.reosam.rex.listen.NowListening
 import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.SpeechFiles
@@ -68,6 +70,9 @@ class ListenPlayer(
     private var waiting = false
     private var ended = false
     private var speed = 1f
+
+    /** The silence between sentences, from Settings when a post starts. */
+    private var pause = SentencePause.MEDIUM
 
     /** Raised whenever live speech is stopped or restarted, so a late "done" from the engine is ignored. */
     private var liveGeneration = 0
@@ -132,6 +137,7 @@ class ListenPlayer(
         live = false
         waiting = true
         speed = ListenSettings.speedOf(settings.speed)
+        pause = settings.pause
         engine.voiceName = settings.voice
         exo.playbackParameters = PlaybackParameters(speed)
         playWhenReady = true
@@ -159,6 +165,7 @@ class ListenPlayer(
 
     private fun fileReady(n: Int, path: String) {
         if (live) return
+        post?.script?.let { appendSilence(File(path), it.pauseAfterMs(n, pause)) }
         val item = MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaId(n.toString()).build()
         if (waiting && n == sentence) {
             exo.setMediaItem(item)
@@ -212,9 +219,13 @@ class ListenPlayer(
             finish()
             return
         }
+        val silence = p.script.pauseAfterMs(sentence, pause)
         sentence++
         changed()
-        if (playWhenReady) speakSentence()
+        if (!playWhenReady) return
+        // The same pause between sentences as the files carry, scaled to the speed
+        val gen = liveGeneration
+        main.postDelayed({ if (gen == liveGeneration && post === p && playWhenReady) speakSentence() }, (silence / speed).toLong())
     }
 
     /** Nothing can speak: no engine, or one that fails even live. Listening stops and says why. */
