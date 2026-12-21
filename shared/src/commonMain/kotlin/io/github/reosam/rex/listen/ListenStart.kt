@@ -2,16 +2,16 @@ package io.github.reosam.rex.listen
 
 import io.github.reosam.rex.data.ListenPosition
 
-// Where listening starts in a post (M7 Part 3). The reader's JavaScript is off, so Rex can't ask the page
-// which paragraph is on screen; it estimates it from how far down the page the screen's top is, measured
-// against the text: the script's page text laid end to end stands in for the page.
+// Where listening starts in a post (M7 Parts 3 and 3.1): where it stopped, when the reader still shows that
+// place, or the first paragraph whose top is on screen. The reader's JavaScript is off, so Rex can't ask the
+// page where its paragraphs are: on Android the web view's find counts the paragraph marks above the screen
+// (markParagraphs); otherwise, and as the fallback, the paragraph is estimated from the page's layout.
 
 object ListenStart {
     /**
      * The sentence Listen starts at in the reader: where listening stopped in this version when the reader
      * is still showing that place ([followsListening]: it opened there or followed the highlight, and has
-     * not been scrolled by hand since), otherwise the start of the paragraph at the top of the screen
-     * ([viewTop] is the share of the page above it, 0 at the top), or the first sentence at the top.
+     * not been scrolled by hand since), otherwise [fromScreen]'s, by estimate.
      */
     fun inReader(post: ListenPost, saved: ListenPosition?, followsListening: Boolean, viewTop: Double): Int {
         if (followsListening) resumable(saved, post)?.let { return it }
@@ -24,25 +24,42 @@ object ListenStart {
         return saved.sentence.takeIf { it in 0 until post.script.size - 1 }
     }
 
-    /**
-     * The first sentence of the paragraph whose text lies [viewTop] of the way down the page; 0 when
-     * [viewTop] is at the top. Rex's own words (the byline, "Table skipped.") are on no page and count nothing.
-     */
-    fun paragraphAt(script: SpeechScript, viewTop: Double): Int {
-        if (script.size == 0 || viewTop <= TOP || viewTop.isNaN()) return 0
-        val lengths = script.items.map { it.pageText?.length ?: 0 }
-        val total = lengths.sum()
-        if (total == 0) return 0
-        val target = viewTop.coerceAtMost(1.0) * total
-        var sum = 0
-        var at = script.size - 1
-        for ((i, n) in lengths.withIndex()) {
-            sum += n
-            if (n > 0 && sum > target) { at = i; break }
-        }
-        val paragraph = script.items[at].paragraph
-        return script.items.indexOfFirst { it.paragraph == paragraph }
+    /** Where Listen starts from the screen, and how it was chosen. */
+    data class ScreenStart(
+        /** The sentence to start at. */
+        val sentence: Int,
+        /** The page paragraph it starts ([SpeechItem.onPage]); null at the top of the post. */
+        val pageParagraph: Int?,
+        /** Chosen by the web view's find of the paragraph marks, not estimated. */
+        val byMarks: Boolean,
+    ) {
+        /** For debug builds, above the reader's bar: "Start: paragraph 12 (marks)", counting from 1. */
+        val note: String get() = if (pageParagraph == null) "Start: the top" else
+            "Start: paragraph ${pageParagraph + 1} (${if (byMarks) "marks" else "estimate"})"
     }
+
+    /**
+     * The start of the first paragraph whose top is on screen. [firstMark] is the first paragraph mark at
+     * or below the top of the screen, as the web view's find reported it (counted from 0), or null when the
+     * find wasn't made or didn't answer; [viewTop] is the share of the page above the screen (0 at the top),
+     * for the estimate. At the top of the page: the title.
+     */
+    fun fromScreen(script: SpeechScript, firstMark: Int?, viewTop: Double): ScreenStart {
+        if (script.size == 0 || viewTop <= TOP || viewTop.isNaN()) return ScreenStart(0, null, false)
+        val layout = script.layout ?: script.layoutFromText()
+        val estimate = layout.paragraphAt(viewTop)
+        if (firstMark != null && firstMark in 0 until script.pageParagraphs) {
+            // With no mark below the top of the screen (the last paragraph begins above it), the find comes
+            // round to the first mark again; the estimate, near the end of the post, knows better
+            val wrapped = firstMark == 0 && estimate != null && estimate > layout.paragraphs.size / 2
+            if (!wrapped) script.pageParagraphStart(firstMark)?.let { return ScreenStart(it, firstMark, true) }
+        }
+        val start = estimate?.let(script::pageParagraphStart) ?: return ScreenStart(0, null, false)
+        return ScreenStart(start, estimate, false)
+    }
+
+    /** The first sentence of the first paragraph that begins at or below [viewTop], by estimate; 0 at the top. */
+    fun paragraphAt(script: SpeechScript, viewTop: Double): Int = fromScreen(script, null, viewTop).sentence
 
     /** At or above this share of the page, the reader counts as at the top. */
     const val TOP = 0.005

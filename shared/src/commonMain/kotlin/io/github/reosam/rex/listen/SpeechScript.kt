@@ -20,21 +20,34 @@ import io.github.reosam.rex.data.ReaderPost
  * for the reader's find highlight; it is null for the words Rex adds itself ("by …", "Table skipped.",
  * "Footnote."), which are on no page. [spoken] is what the voice says, never empty or longer than
  * [SPEECH_LIMIT]. [paragraph] counts from 0 over the whole script (title, byline, then the body; each
- * skipped block and each footnote is a paragraph of its own). [language] picks the voice.
+ * skipped block and each footnote is a paragraph of its own). [language] picks the voice. [onPage] numbers,
+ * from 0 in page order, the paragraphs of the body as the page shows them (skipped blocks included): the
+ * reader's paragraph marks (M7 Part 3.1) count the same paragraphs. It is null for the title, the byline
+ * and footnotes read where they are cited.
  */
 data class SpeechItem(
     val pageText: String?,
     val spoken: String,
     val paragraph: Int,
     val language: SpeechLanguage,
+    val onPage: Int? = null,
 )
 
-/** A post's sentences in speaking order. */
-data class SpeechScript(val items: List<SpeechItem>) {
+/**
+ * A post's sentences in speaking order, and [layout], how tall the page's paragraphs are, for estimating
+ * which paragraph is at the top of the screen; null in scripts made by hand.
+ */
+data class SpeechScript(val items: List<SpeechItem>, val layout: PageLayout? = null) {
     val size: Int get() = items.size
 
     /** How many paragraphs the script has. */
     val paragraphs: Int get() = items.lastOrNull()?.let { it.paragraph + 1 } ?: 0
+
+    /** How many paragraphs of the body the page shows: as many as the reader's paragraph marks. */
+    val pageParagraphs: Int get() = items.maxOfOrNull { it.onPage ?: -1 }?.plus(1) ?: 0
+
+    /** The first item of the page's paragraph [n] (as [SpeechItem.onPage] counts), or null when there is none. */
+    fun pageParagraphStart(n: Int): Int? = items.indexOfFirst { it.onPage == n }.takeIf { it >= 0 }
 
     /** The first item of the paragraph after item [index]'s, or null when it is in the last paragraph. */
     fun nextParagraphStart(index: Int): Int? {
@@ -102,7 +115,7 @@ internal fun buildSpeechScript(
     b.title(title.trim())
     b.byline(author.trim(), blogTitle.trim())
     b.walkBody(Ksoup.parseBodyFragment(shown.body).body())
-    return SpeechScript(b.items.toList())
+    return SpeechScript(b.items.toList(), b.layout())
 }
 
 /** Elements that start and end a paragraph of their own. */
@@ -115,14 +128,42 @@ private val BLOCKS = setOf(
 /** Elements with nothing to say: pictures and players. Their fallback text, if any, isn't shown either. */
 private val SILENT = setOf("img", "picture", "source", "video", "audio", "iframe", "svg", "canvas", "wbr")
 
+/** The silent elements that take a picture's room on the page ([PageLayout.PICTURE]). */
+private val PICTURES = setOf("img", "video", "iframe", "svg", "canvas")
+
+private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+
 /** Ruby's pronunciation guides: shown above the text, so on the page, but not read a second time. */
 private val SHOWN_NOT_SPOKEN = setOf("rt", "rp")
 
-private class ScriptBuilder(private val post: RewrittenPost, private val readFootnotes: Boolean, private val limit: Int) {
+/**
+ * Walks a post as the page shows it, numbering its paragraphs for the script and, with [marking], noting
+ * where each of the body's paragraphs starts for the reader's marks ([markParagraphs]): one walk for both,
+ * so the marks and the script can't count differently.
+ */
+internal class ScriptBuilder(
+    private val post: RewrittenPost,
+    private val readFootnotes: Boolean,
+    private val limit: Int,
+    private val marking: Boolean = false,
+) {
     val items = mutableListOf<SpeechItem>()
     private var paragraph = 0
     private var current = Paragraph()
     private val notesRead = mutableSetOf<String>()
+
+    /** True while the body is walked: not for the title, the byline, or a footnote read where it's cited. */
+    private var onPage = false
+    private var headings = 0
+    private var header = 0
+    /** Room taken by pictures since the last paragraph began, above the next one. */
+    private var lead = 0
+    private val pageParagraphs = mutableListOf<PageParagraph>()
+
+    /** With [marking]: the node each of the body's paragraphs starts at, in page order. */
+    val starts = mutableListOf<Node>()
+
+    fun layout() = PageLayout(header, pageParagraphs.toList(), trailing = lead)
 
     /** The notes' plain text, to know the notes' own blocks at the foot of the body when no id marks them. */
     private val noteTexts: List<String> = post.notes.values.mapNotNull { note ->
@@ -133,8 +174,10 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
     private var inNotesArea = false
 
     fun title(title: String) {
+        // The page's header: the title, larger than the text, and the byline under it
+        header = PageLayout.heading(title.length) + PageLayout.SHORT_PARAGRAPH / 2 + PageLayout.GAP
         if (title.isEmpty()) return
-        current.text(title)
+        current.text(title, null)
         flush()
     }
 
@@ -145,23 +188,48 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
     }
 
     fun walkBody(body: Element) {
+        onPage = true
         for (n in body.childNodes()) walk(n, inNote = false)
         flush()
+        onPage = false
     }
 
-    /** A paragraph of Rex's own words, on no page. */
-    private fun added(spoken: String) {
+    /**
+     * A paragraph of Rex's own words, on no page; when [block] is given, said in place of that block of
+     * the body (a table, code, a formula), which is a paragraph of the page.
+     */
+    private fun added(spoken: String, block: Element? = null) {
         flush()
         val index = paragraph++
-        for (s in sentences(spoken, limit)) items += SpeechItem(null, s, index, speechLanguageOf(s))
+        val page = if (onPage && block != null) {
+            pageParagraph(block, maxOf(collapse(block.text()).trim().length, PageLayout.SHORT_PARAGRAPH))
+        } else null
+        for (s in sentences(spoken, limit)) items += SpeechItem(null, s, index, speechLanguageOf(s), page)
+    }
+
+    /** Numbers a paragraph of the page that starts at [start] and is [size] characters tall. */
+    private fun pageParagraph(start: Node, size: Int): Int {
+        pageParagraphs += PageParagraph(lead, size)
+        lead = 0
+        if (marking) starts += start
+        return pageParagraphs.size - 1
     }
 
     private fun walk(node: Node, inNote: Boolean) {
         when (node) {
-            is TextNode -> current.text(node.getWholeText())
+            is TextNode -> {
+                current.text(node.getWholeText(), node)
+                if (headings > 0) current.heading = true
+            }
             is Element -> element(node, inNote)
             else -> {}
         }
+    }
+
+    /** A picture or player: the room it takes, in the paragraph it's in or above the next. */
+    private fun picture() {
+        if (!onPage) return
+        if (current.start != null) current.extra += PageLayout.PICTURE else lead += PageLayout.PICTURE
     }
 
     private fun children(e: Element, inNote: Boolean) {
@@ -171,7 +239,7 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
     private fun element(e: Element, inNote: Boolean) {
         val tag = e.tagName().lowercase()
         markerIds(e)?.let { ids ->
-            current.marker(collapse(e.text()))
+            current.marker(collapse(e.text()), e)
             current.cites += ids
             return
         }
@@ -180,18 +248,21 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
             return
         }
         when {
-            tag in SILENT -> {}
-            tag in SHOWN_NOT_SPOKEN -> current.marker(collapse(e.text()))
-            tag == "br" -> current.text(" ")
+            tag in SILENT -> if (tag in PICTURES) picture()
+            tag in SHOWN_NOT_SPOKEN -> current.marker(collapse(e.text()), e)
+            tag == "br" -> current.text(" ", e)
             tag == "hr" -> flush()
-            tag == "pre" -> added(CODE_SKIPPED)
-            tag == "table" -> added(TABLE_SKIPPED)
-            tag == "math" -> if (isDisplayed(e)) added(FORMULA_SKIPPED) else current.replaced(collapse(e.text()), " $INLINE_FORMULA ")
+            tag == "pre" -> added(CODE_SKIPPED, e)
+            tag == "table" -> added(TABLE_SKIPPED, e)
+            tag == "math" -> if (isDisplayed(e)) added(FORMULA_SKIPPED, e) else current.replaced(collapse(e.text()), " $INLINE_FORMULA ", e)
             tag in BLOCKS || e.hasClass("rex-embed") -> {
                 if (!inNote && inNotesArea && isNoteText(e)) return
                 flush()
+                val heading = tag in HEADINGS
+                if (heading) headings++
                 children(e, inNote)
                 flush()
+                if (heading) headings--
             }
             else -> children(e, inNote)
         }
@@ -246,9 +317,16 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
         val p = current
         current = Paragraph()
         val said = p.sentences(limit)
+        val start = p.start
         if (said.isNotEmpty()) {
             val index = paragraph++
-            for ((page, spoken) in said) items += SpeechItem(page, spoken, index, speechLanguageOf(spoken))
+            // A paragraph that shows nothing (an empty formula said as "formula") has no place to mark
+            val page = if (onPage && start != null) {
+                pageParagraph(start, (if (p.heading) PageLayout.heading(p.shownLength) else p.shownLength) + p.extra)
+            } else null
+            for ((shown, spoken) in said) items += SpeechItem(shown, spoken, index, speechLanguageOf(spoken), page)
+        } else if (onPage) {
+            lead += p.extra
         }
         if (readFootnotes) for (id in p.cites) readNote(id)
     }
@@ -260,8 +338,12 @@ private class ScriptBuilder(private val post: RewrittenPost, private val readFoo
         val before = items.size
         val first = paragraph
         items += SpeechItem(null, FOOTNOTE_INTRO, first, SpeechLanguage.Default)
+        // Read here, but shown at the foot of the post or in a sheet: no paragraph of the page
+        val wasOnPage = onPage
+        onPage = false
         for (n in body.childNodes()) walk(n, inNote = true)
         flush()
+        onPage = wasOnPage
         // A note with nothing to say (a picture alone) isn't introduced
         if (paragraph == first) items.removeAt(before)
         // The introduction belongs to the note's first paragraph; if the note was only a skipped block,
@@ -283,8 +365,25 @@ private class Paragraph {
     private val silent = mutableListOf<Boolean>()
     val cites = LinkedHashSet<String>()
 
-    /** Text shown and spoken alike. */
-    fun text(s: String) {
+    /** The node that showed the paragraph's first visible character; null while it shows nothing. */
+    var start: Node? = null
+        private set
+    /** Room taken by pictures inside the paragraph, in characters ([PageLayout.PICTURE] each). */
+    var extra = 0
+    /** Its text is (partly) a heading's. */
+    var heading = false
+
+    /** How many characters the page shows for it, spaces collapsed. */
+    val shownLength: Int get() = collapse(page.toString()).trim().length
+
+    /** Notes [node] as the start, when [shown] is the first visible text. */
+    private fun shows(shown: String, node: Node?) {
+        if (start == null && node != null && shown.any { !it.isWhitespace() && it != '\u00A0' && it !in INVISIBLE }) start = node
+    }
+
+    /** Text shown and spoken alike, from [node]. */
+    fun text(s: String, node: Node?) {
+        shows(s, node)
         for (c in s) {
             val at = page.length
             page.append(c)
@@ -298,7 +397,8 @@ private class Paragraph {
     }
 
     /** Text shown as [shown] and spoken as [said]. */
-    fun replaced(shown: String, said: String) {
+    fun replaced(shown: String, said: String, node: Node) {
+        shows(shown, node)
         val at = page.length
         page.append(shown)
         repeat(shown.length) { silent += false }
@@ -306,7 +406,8 @@ private class Paragraph {
     }
 
     /** Text shown and never spoken. */
-    fun marker(shown: String) {
+    fun marker(shown: String, node: Node) {
+        shows(shown, node)
         page.append(shown)
         repeat(shown.length) { silent += true }
     }

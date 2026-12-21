@@ -112,25 +112,27 @@ class ListenQueueTest {
         assertFalse(rex.listenButton.value)
     }
 
-    private fun item(text: String?, paragraph: Int) = SpeechItem(text, text ?: "by Someone", paragraph, SpeechLanguage.Default)
+    private fun item(text: String?, paragraph: Int, onPage: Int? = null) =
+        SpeechItem(text, text ?: "by Someone", paragraph, SpeechLanguage.Default, onPage)
 
     private val script = SpeechScript(listOf(
         item("Title", 0),
         item(null, 1),
-        item("a".repeat(45), 2), item("b".repeat(50), 2),
-        item(null, 3), // "Table skipped."
-        item("c".repeat(100), 4),
-        item("d".repeat(300), 5),
+        item("a".repeat(45), 2, 0), item("b".repeat(50), 2, 0),
+        item(null, 3, 1), // "Table skipped."
+        item("c".repeat(100), 4, 2),
+        item("d".repeat(300), 5, 3),
     ))
 
     @Test
-    fun listenStartsAtTheParagraphAtTheTopOfTheScreen() {
-        // 500 characters of page text in all
+    fun listenStartsAtTheFirstParagraphThatBeginsOnScreen() {
+        // Made by hand, so laid out from the text alone: the page paragraphs begin at 0, 135, 175 and 315
+        // characters (a 40-character gap after each), of 855 with the end of the page
         assertEquals(0, ListenStart.paragraphAt(script, 0.0), "at the top: the title")
         assertEquals(0, ListenStart.paragraphAt(script, 0.004))
-        assertEquals(2, ListenStart.paragraphAt(script, 0.15), "inside the second sentence of paragraph 2: its start")
-        assertEquals(5, ListenStart.paragraphAt(script, 0.25))
-        assertEquals(6, ListenStart.paragraphAt(script, 0.5))
+        assertEquals(4, ListenStart.paragraphAt(script, 0.15), "inside paragraph 2: not it, the one after")
+        assertEquals(6, ListenStart.paragraphAt(script, 0.25))
+        assertEquals(6, ListenStart.paragraphAt(script, 0.5), "below the last paragraph's start: the last")
         assertEquals(6, ListenStart.paragraphAt(script, 1.0), "the end: the last paragraph")
         assertEquals(0, ListenStart.paragraphAt(SpeechScript(emptyList()), 0.5))
     }
@@ -144,7 +146,7 @@ class ListenQueueTest {
         assertEquals(0, ListenStart.inReader(post, null, followsListening = true, viewTop = 0.0))
         assertEquals(6, ListenStart.inReader(post, saved.copy(sentence = 6), followsListening = true, viewTop = 0.9),
             "stopped at the last sentence: from the screen")
-        assertEquals(2, ListenStart.inReader(post, saved.copy(full = true), followsListening = true, viewTop = 0.15),
+        assertEquals(4, ListenStart.inReader(post, saved.copy(full = true), followsListening = true, viewTop = 0.15),
             "stopped in the other version")
     }
 }
