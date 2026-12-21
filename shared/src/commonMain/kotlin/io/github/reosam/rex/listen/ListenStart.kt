@@ -52,7 +52,10 @@ object ListenStart {
             // With no mark below the top of the screen (the last paragraph begins above it), the find comes
             // round to the first mark again; the estimate, near the end of the post, knows better
             val wrapped = firstMark == 0 && estimate != null && estimate > layout.paragraphs.size / 2
-            if (!wrapped) script.pageParagraphStart(firstMark)?.let { return ScreenStart(it, firstMark, true) }
+            // A web view that starts its find from the last match, not from the screen (the emulator's does),
+            // answers the first paragraph or two wherever the screen is; well down the post, that's wrong
+            val fromTheTop = firstMark <= 1 && estimate != null && estimate >= FAR_DOWN
+            if (!wrapped && !fromTheTop) script.pageParagraphStart(firstMark)?.let { return ScreenStart(it, firstMark, true) }
         }
         val start = estimate?.let(script::pageParagraphStart) ?: return ScreenStart(0, null, false)
         return ScreenStart(start, estimate, false)
@@ -60,6 +63,9 @@ object ListenStart {
 
     /** The first sentence of the first paragraph that begins at or below [viewTop], by estimate; 0 at the top. */
     fun paragraphAt(script: SpeechScript, viewTop: Double): Int = fromScreen(script, null, viewTop).sentence
+
+    /** The estimated page paragraph past which an answer of the first paragraph or two can't be right. */
+    const val FAR_DOWN = 6
 
     /** At or above this share of the page, the reader counts as at the top. */
     const val TOP = 0.005

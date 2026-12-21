@@ -118,5 +118,11 @@ class PageParagraphsTest {
         // Near the end, a find that came round to the first mark means no mark was below the top
         val end = ListenStart.fromScreen(s, firstMark = 0, viewTop = 0.97)
         assertEquals(ListenStart.ScreenStart(s.pageParagraphStart(4)!!, 4, byMarks = false), end)
+        // Well down a long post, an answer of the first paragraph or two means the find didn't start at the screen
+        val long = speechScript("T", "", "", RewrittenPost((1..40).joinToString("") { "<p>Paragraph number $it.</p>" }), false)
+        val far = ListenStart.fromScreen(long, firstMark = 1, viewTop = 0.5)
+        assertFalse(far.byMarks)
+        assertTrue(far.pageParagraph!! >= ListenStart.FAR_DOWN)
+        assertEquals(ListenStart.ScreenStart(long.pageParagraphStart(1)!!, 1, byMarks = true), ListenStart.fromScreen(long, 1, 0.03))
     }
 }
