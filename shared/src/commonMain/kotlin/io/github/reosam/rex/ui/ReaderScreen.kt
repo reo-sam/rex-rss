@@ -87,10 +87,10 @@ class PostBodyState(
 ) {
     /** How long the post took to show at its saved place, in milliseconds; null until it has. */
     var renderMs by mutableStateOf<Long?>(null)
+        private set
 
     /** Debug builds: what the last listening find matched ("2 of 3", or "none"), shown above the reader's bar. */
     var findResult by mutableStateOf<String?>(null)
-        private set
 
     /** The post is on screen at its saved place (or its top): records the render time, once. */
     fun shown() {
