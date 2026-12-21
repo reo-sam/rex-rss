@@ -70,7 +70,9 @@ class SpeechRealPostsTest {
                 // The reader's paragraph marks (M7 Part 3.1): one at the start of each paragraph the script
                 // counts, none inside a sentence, and the page otherwise unchanged
                 val marked = markParagraphs(shown)
-                val markedText = collapse(Ksoup.parseBodyFragment(marked.html).body().text()).replace(INVISIBLE_ON_PAGE, "")
+                val markedText = collapse(
+                    post.title + " " + Ksoup.parseBodyFragment(marked.html).body().text(),
+                ).replace(INVISIBLE_ON_PAGE, "")
                 count("paragraph marks", marked.marks)
                 if (marked.html.replace(PARAGRAPH_MARK_HTML, "") != shown.body) problems += "post $id: the marks changed the page"
 
