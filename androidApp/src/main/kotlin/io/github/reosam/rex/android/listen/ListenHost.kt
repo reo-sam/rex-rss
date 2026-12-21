@@ -33,6 +33,9 @@ interface ListenHost {
     /** Listening started on [entryId]: mark it read, as opening it does. */
     fun startedListening(entryId: Long)
 
+    /** Listening reached [sentence] of [entryId] (of its full article when [full]): where the reader picks up. */
+    fun listened(entryId: Long, sentence: Int, full: Boolean) {}
+
     fun speechEngine(context: Context): SpeechEngine = TtsSpeechEngine(context)
 
     fun exoPlayer(context: Context): ExoPlayer = speechExoPlayer(context)

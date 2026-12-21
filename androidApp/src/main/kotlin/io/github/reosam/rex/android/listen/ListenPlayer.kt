@@ -122,6 +122,7 @@ class ListenPlayer(
         if (listenPost.script.size == 0) return
         host.listenState.setProblem(null)
         post = listenPost
+        savedSentence = -1
         items = mediaItems(listenPost)
         sentence = from.coerceIn(0, listenPost.script.size - 1)
         ended = false
@@ -248,11 +249,19 @@ class ListenPlayer(
         ended = false
     }
 
+    /** The sentence last saved as where listening stopped, so each is saved once. */
+    private var savedSentence = -1
+
     private fun changed() {
         invalidateState()
         val p = post
+        if (p != null && !ended && sentence != savedSentence) {
+            savedSentence = sentence
+            host.listened(p.entryId, sentence, p.full)
+        }
         host.listenState.update(
-            if (p == null || ended) null else NowListening(p.entryId, p.title, sentence, playWhenReady, live),
+            if (p == null || ended) null
+            else NowListening(p.entryId, p.title, sentence, playWhenReady, live, p.script.items.getOrNull(sentence)?.pageText, p.full),
         )
     }
 

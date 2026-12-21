@@ -59,6 +59,25 @@ object RexIcons {
             " 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z",
     )
 
+    /** Listen (M7): headphones. */
+    val Listen: ImageVector = icon(
+        "Listen",
+        "M12,1c-4.97,0 -9,4.03 -9,9v7c0,1.66 1.34,3 3,3h3v-8H5v-2c0,-3.87 3.13,-7 7,-7s7,3.13 7,7v2h-4v8h3" +
+            "c1.66,0 3,-1.34 3,-3v-7c0,-4.97 -4.03,-9 -9,-9z",
+    )
+
+    val Pause: ImageVector = icon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
+
+    val Play: ImageVector = icon("Play", "M8,5v14l11,-7z")
+
+    /** Two bars: the handle a queued post is dragged by. */
+    val DragHandle: ImageVector = icon("DragHandle", "M20,9H4v2h16V9zM4,15h16v-2H4v2z")
+
+    val Close: ImageVector = icon(
+        "Close",
+        "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
+    )
+
     val Search: ImageVector = icon(
         "Search",
         "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16" +

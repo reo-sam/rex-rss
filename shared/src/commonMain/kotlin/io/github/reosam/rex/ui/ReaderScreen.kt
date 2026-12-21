@@ -3,6 +3,14 @@ package io.github.reosam.rex.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import io.github.reosam.rex.listen.ListenStart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +96,21 @@ class PostBodyState(
 
     /** A place in the post to jump to (an element's id), asked for from outside the post: a link in a note. */
     var pendingJump by mutableStateOf<String?>(null)
+
+    // Listening (M7 Part 3). The reader's JavaScript is off, so the sentence being read is shown with the web
+    // view's own find, as "find in page" does: it highlights the text and scrolls to it.
+
+    /** The sentence being read aloud as the page shows it; null when this post isn't playing or Rex is speaking its own words. */
+    var highlight by mutableStateOf<String?>(null)
+
+    /** Found once the page has loaded, instead of restoring the scroll position: where listening stopped. */
+    var openAt: String? = null
+
+    /** The screen shows where listening is or stopped: it followed a find and hasn't been scrolled by hand since. */
+    var followsListening by mutableStateOf(false)
+
+    /** The share of the page above the top of the screen, 0 at the top; where Listen starts when not resuming. */
+    var viewTop = 0.0
 }
 
 /**
@@ -138,6 +161,8 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
     /** "More from this blog", at the end of the post. */
     onOpenBlog: (Long) -> Unit = {},
+    /** A long press on the Listen button: the Listen next queue. */
+    onListenQueue: (() -> Unit)? = null,
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
     if (post == null) {
@@ -233,10 +258,14 @@ fun ReaderScreen(
             }
         }
     }
+    // Listening stopped in this version more recently than the reader last scrolled it: open there
+    val listenOpenAt = remember(entryId, showingFull) {
+        if (switched || platform.listen == null) null else listenPlaceToOpen(rex, entryId, showingFull)
+    }
     val state = remember(entryId, showingFull) {
         PostBodyState(
             post = post,
-            initialFraction = if (switched) null else rex.repo.position(entryId, showingFull),
+            initialFraction = if (switched || listenOpenAt != null) null else rex.repo.position(entryId, showingFull),
             savePosition = {
                 rex.repo.savePosition(entryId, it, showingFull)
                 visit.furthest = maxOf(visit.furthest, it)
@@ -255,7 +284,15 @@ fun ReaderScreen(
             openImage = { url -> viewImage = url },
             action = { endAction(it) },
             startedAt = openedAt,
-        )
+        ).also { it.openAt = listenOpenAt }
+    }
+    // While this post is read aloud, its sentence is highlighted; cleared when listening stops or moves on
+    val listen = platform.listen
+    val listenOn by rex.listenButton.collectAsState()
+    val now by rex.listening.now.collectAsState()
+    val here = now?.takeIf { it.entryId == entryId }
+    LaunchedEffect(state, here?.sentence, here?.pageText, here != null) {
+        state.highlight = here?.pageText
     }
     Box(modifier.fillMaxSize()) {
         // A new post (Next) or the other version (full article) gets a new reader view. Without the key,
@@ -313,6 +350,18 @@ fun ReaderScreen(
                         }
                     },
                     onShare = { platform.share(post.title, post.url) },
+                    listen = if (listen != null && listenOn && platform.showsPostsInApp) ListenButton(
+                        here = here != null,
+                        playing = here?.playing == true,
+                        onClick = {
+                            if (here != null) listen.setPlaying(!here.playing)
+                            else rex.speechScriptFor(entryId, showingFull)?.let { p ->
+                                val start = ListenStart.inReader(p, rex.repo.listenPosition(entryId), state.followsListening, state.viewTop)
+                                listen.listen(entryId, start, showingFull)
+                            }
+                        },
+                        onLongClick = onListenQueue,
+                    ) else null,
                 )
             }
         }
@@ -408,6 +457,8 @@ fun ReaderBar(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
     showFullArticle: Boolean = true,
+    /** The Listen button (M7), between Full article and Share; null when Settings has it off or the platform can't read aloud. */
+    listen: ListenButton? = null,
 ) {
     Surface(
         modifier = modifier.testTag("readerBar"),
@@ -426,9 +477,45 @@ fun ReaderBar(
             if (showFullArticle) BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
                 if (fullArticle) "Show feed version" else "Load full article", "fullArticle",
                 enabled = fullArticleEnabled, onClick = onFullArticle)
+            listen?.let { ListenBarIcon(it) }
             BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)
         }
     }
+}
+
+/** What the reader's Listen button shows and does. */
+class ListenButton(
+    /** Listening is on this post: [playing] says whether it plays or is paused. */
+    val here: Boolean,
+    val playing: Boolean,
+    val onClick: () -> Unit,
+    /** A long press: the Listen next queue. */
+    val onLongClick: (() -> Unit)? = null,
+)
+
+/**
+ * Listen, or pause and play while this post is read aloud. A long press shows the queue, so this button
+ * names itself to screen readers but has no tooltip.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ListenBarIcon(b: ListenButton) {
+    val (icon, label) = when {
+        b.here && b.playing -> RexIcons.Pause to "Pause"
+        b.here -> RexIcons.Play to "Play"
+        else -> RexIcons.Listen to "Listen"
+    }
+    Box(
+        // As an IconButton: a 40 dp circle with a 48 dp touch target, so it lines up with the bar's other icons
+        Modifier.minimumInteractiveComponentSize()
+            .size(40.dp)
+            .clip(CircleShape)
+            .combinedClickable(onClick = b.onClick, onLongClick = b.onLongClick, onClickLabel = label,
+                onLongClickLabel = if (b.onLongClick != null) "Listen next queue" else null, role = Role.Button)
+            .testTag("listen")
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null) }
 }
 
 /** An icon button whose name shows on long-press and is read out by screen readers. */
@@ -462,4 +549,16 @@ fun BarIcon(
             modifier = Modifier.testTag(tag).semantics { contentDescription = label },
         ) { content() }
     }
+}
+
+/**
+ * The page text of the sentence where listening stopped in [entryId]'s version ([full]), when that is newer
+ * than the reader's scroll position there: the reader opens at it with find. Null otherwise, or when the
+ * sentence is Rex's own words with none before it on the page.
+ */
+internal fun listenPlaceToOpen(rex: RexApp, entryId: Long, full: Boolean): String? {
+    val saved = rex.repo.listenPosition(entryId)?.takeIf { it.full == full } ?: return null
+    if (saved.at <= (rex.repo.positionUpdated(entryId, full) ?: Long.MIN_VALUE)) return null
+    val items = rex.speechScriptFor(entryId, full)?.takeIf { it.full == full }?.script?.items ?: return null
+    return items.take(saved.sentence + 1).lastOrNull { it.pageText != null }?.pageText
 }

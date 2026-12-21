@@ -42,6 +42,7 @@ import io.github.reosam.rex.ui.RexWordmark
 import io.github.reosam.rex.ui.crownColor
 import io.github.reosam.rex.ui.SettingsTransferSection
 import io.github.reosam.rex.ui.ListeningSection
+import io.github.reosam.rex.ui.NowPlayingBar
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -167,6 +168,15 @@ fun App(rex: RexApp, platform: RexPlatform) {
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("snackbar")) },
+            // While a post is read aloud: its title and play or pause, on the lists (not in the reader, whose bar has them)
+            bottomBar = {
+                val listen = platform.listen
+                if (listen != null && (screen == Screen.Home || screen == Screen.Digest || screen is Screen.Blog || screen is Screen.Search)) {
+                    NowPlayingBar(rex, listen, onOpen = { id ->
+                        rex.repo.post(id)?.let { go(Screen.Reader(id, ReaderOrigin.Blog(it.feedId))) }
+                    }, onQueue = null)
+                }
+            },
             topBar = {
                 TopAppBar(
                     title = {
