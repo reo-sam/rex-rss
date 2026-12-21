@@ -313,6 +313,51 @@ def tour(theme):
             note("no Filters button in Settings: %s" % labels()[:25])
 
 
+def listen_check():
+    """M7 Part 3.1, not a screenshot for the listing: with the Listen button on, Listen pressed in the middle
+    of the reader's post starts at the first paragraph on screen. Notes what the web view's find of the
+    paragraph marks answered (the RexListen log line, numbers only) and saves the screen before and after."""
+    home()
+    if not tap_text("Settings"):
+        return
+    s = scroll_to("Listen button", exact=False)
+    if s is None:
+        note("listen check: no Listen button switch in Settings: %s" % labels()[:25])
+        return
+    s.tap()
+    time.sleep(2)
+    home()
+    if not tap_text("Levels"):
+        return
+    b = find(by_text(PLAN["readerBlog"]), timeout=10)
+    if b is None:
+        note("listen check: Levels doesn't list %r" % PLAN["readerBlog"])
+        return
+    min((n for n in nodes() if n.label() == PLAN["readerBlog"]),
+        key=lambda n: (n.box[2] - n.box[0]) * (n.box[3] - n.box[1])).tap()
+    time.sleep(4)
+    to_top()
+    post = find(by_text(short(PLAN["readerPost"], 24), exact=False), timeout=15)
+    if post is None:
+        note("listen check: the blog page doesn't list %r" % PLAN["readerPost"])
+        return
+    post.tap()
+    time.sleep(8)
+    swipe_up(5)
+    # A short pull back down brings the reader's bar up again
+    shell("input swipe 540 1100 540 1250 400")
+    time.sleep(3)
+    shot("10-listen-before", "dark")
+    button = find(lambda n: n.desc == "Listen", timeout=10)
+    if button is None:
+        note("listen check: no Listen button in the reader: %s" % labels()[:25])
+        return
+    button.tap()
+    time.sleep(5)
+    shot("11-listen-after", "dark")
+    note("listen check: %s" % (adb("logcat", "-d", "-s", "RexListen:I").strip()[-600:] or "no RexListen line"))
+
+
 def main():
     shell("settings put global hide_error_dialogs 1")
     demo_status_bar()
@@ -325,6 +370,10 @@ def main():
     time.sleep(10)
     demo_status_bar()
     tour("dark")
+    try:
+        listen_check()
+    except Exception as e:  # the listing's screenshots are taken; this check only reports
+        note("listen check stopped: %r" % e)
 
 
 try:

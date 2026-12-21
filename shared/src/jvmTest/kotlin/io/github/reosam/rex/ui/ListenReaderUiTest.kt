@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -132,6 +133,21 @@ class ListenReaderUiTest {
         assertEquals("Listen", description("listen"))
         onNodeWithTag("listen").performClick()
         assertEquals(21L, listen.started.last().first)
+    }
+
+    @Test
+    fun debugBuildsSayHowListenChoseWhereToStart() = runComposeUiTest {
+        val rex = app()
+        rex.setListenButton(true)
+        val listen = FakeListen(rex)
+        val debug = object : RexPlatform by phone(listen) { override val isDebugBuild = true }
+        setContent { App(rex, debug) }
+        waitUntil { onAllNodesWithTag("post-11").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-11").performClick()
+        onNodeWithTag("listenStart").assertDoesNotExist()
+        onNodeWithTag("listen").performClick()
+        waitUntil { onAllNodesWithTag("listenStart").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("listenStart").assertTextEquals("Start: the top")
     }
 
     @Test

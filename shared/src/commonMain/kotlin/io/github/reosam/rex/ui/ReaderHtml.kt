@@ -98,6 +98,8 @@ fun readerCss(c: ReaderColors, text: TextOptions = TextOptions()): String = font
     h1.rex-title a { color: inherit; text-decoration: none; }
     .rex-byline { font: .8em/1.4 system-ui, sans-serif; color: ${c.muted}; }
     h1, h2, h3, h4 { line-height: 1.3; }
+    .rex-pm { position: absolute; font-size: 0; line-height: 0; color: transparent; pointer-events: none;
+              -webkit-user-select: none; user-select: none; }
     a { color: ${c.link}; }
     img, video, svg, picture, iframe, embed, object { max-width: 100% !important; height: auto; }
     a.rex-image { text-decoration: none; -webkit-tap-highlight-color: transparent; }
