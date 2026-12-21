@@ -129,7 +129,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                     jumps.touchY = v.scrollY
                     // Scrolled by hand: Listen starts from the screen, and the place listening stopped stops showing
                     state.followsListening = false
-                    if (state.highlight == null) (v as WebView).clearMatches()
+                    // Clears only a find Rex showed: a clear with no find showing can leave the WebView's find
+                    // session so that later finds highlight nothing
+                    if (state.highlight == null && finds.shown) finds.clear(v as WebView)
                 }
                 false
             }
@@ -184,7 +186,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             finds.find(webView, text, state, listening = true)
         } else if (finds.highlighting) {
             finds.highlighting = false
-            webView.clearMatches()
+            finds.clear(webView)
         }
     }
 
@@ -230,11 +232,24 @@ private class FindScrolls {
     private var at = Long.MIN_VALUE
     var highlighting = false
 
+    /** A find of Rex's is showing on the page. */
+    var shown = false
+        private set
+
+    fun clear(view: WebView) {
+        shown = false
+        view.clearMatches()
+    }
+
     /** Finds [text]; [listening] marks it as the sentence being read, cleared when listening stops. */
     fun find(view: WebView, text: String, state: PostBodyState, listening: Boolean) {
         at = SystemClock.elapsedRealtime()
         if (listening) highlighting = true
+        shown = true
         state.followsListening = true
+        view.setFindListener { active, count, done ->
+            if (done) state.findResult = if (count == 0) "none" else "${active + 1} of $count"
+        }
         view.findAllAsync(text)
     }
 

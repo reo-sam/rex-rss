@@ -87,6 +87,9 @@ class PostBodyState(
 ) {
     /** How long the post took to show at its saved place, in milliseconds; null until it has. */
     var renderMs by mutableStateOf<Long?>(null)
+
+    /** Debug builds: what the last listening find matched ("2 of 3", or "none"), shown above the reader's bar. */
+    var findResult by mutableStateOf<String?>(null)
         private set
 
     /** The post is on screen at its saved place (or its top): records the render time, once. */
@@ -307,6 +310,16 @@ fun ReaderScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ListenNote(rex, entryId, platform.listen)
+            // Debug builds: whether the highlight's find matched, while listening
+            val findResult = state.findResult
+            if (platform.isDebugBuild && here != null && findResult != null) {
+                Text(
+                    "Find: $findResult",
+                    color = palette.scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("findResult"),
+                )
+            }
             FullArticleError(failed)
             // Debug builds: how long this post took to show at its saved place, under its last line
             val renderMs = state.renderMs
