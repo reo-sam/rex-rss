@@ -36,6 +36,9 @@ interface ListenHost {
     /** Listening reached [sentence] of [entryId] (of its full article when [full]): where the reader picks up. */
     fun listened(entryId: Long, sentence: Int, full: Boolean) {}
 
+    /** The queued post to play when one ends, taken off the queue, and the sentence to start at; null when none. */
+    fun nextToListen(): Pair<ListenPost, Int>? = null
+
     fun speechEngine(context: Context): SpeechEngine = TtsSpeechEngine(context)
 
     fun exoPlayer(context: Context): ExoPlayer = speechExoPlayer(context)

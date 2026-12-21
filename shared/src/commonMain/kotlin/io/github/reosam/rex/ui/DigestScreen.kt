@@ -135,8 +135,8 @@ private fun LazyListScope.issueItems(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
             for (post in blog.posts) {
-                PostRow(post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}"),
-                    length = readingTimeLabel(post.length)) {
+                PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}"),
+                    length = readingTimeLabel(post.length), onHideLikeThis = null) {
                     onOpenPost(post.id, issue.weekStart)
                 }
             }

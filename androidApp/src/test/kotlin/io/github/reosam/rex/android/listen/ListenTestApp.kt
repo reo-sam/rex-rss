@@ -42,6 +42,18 @@ class ListenTestApp : Application(), ListenHost {
         started += entryId
     }
 
+    /** Listen next: the posts to play after the one playing. */
+    val queue = ArrayDeque<Long>()
+
+    /** Each sentence saved as where listening stopped. */
+    val positions = mutableListOf<Pair<Long, Int>>()
+
+    override fun listened(entryId: Long, sentence: Int, full: Boolean) {
+        positions += entryId to sentence
+    }
+
+    override fun nextToListen(): Pair<ListenPost, Int>? = queue.removeFirstOrNull()?.let { id -> listenPost(id, null)?.let { it to 0 } }
+
     override fun speedChanged(speed: Float) {
         listenSettings = listenSettings.copy(speed = speed)
     }

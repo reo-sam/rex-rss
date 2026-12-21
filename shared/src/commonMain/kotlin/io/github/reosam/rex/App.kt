@@ -43,6 +43,9 @@ import io.github.reosam.rex.ui.crownColor
 import io.github.reosam.rex.ui.SettingsTransferSection
 import io.github.reosam.rex.ui.ListeningSection
 import io.github.reosam.rex.ui.NowPlayingBar
+import io.github.reosam.rex.ui.ListenQueueSheet
+import io.github.reosam.rex.ui.LocalListenNext
+import androidx.compose.runtime.CompositionLocalProvider
 import io.github.reosam.rex.ui.CrashReportsScreen
 import io.github.reosam.rex.ui.DigestScreen
 import androidx.compose.foundation.layout.Column
@@ -116,6 +119,19 @@ fun App(rex: RexApp, platform: RexPlatform) {
         fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
         fun syncNow() = scope.launch { runCatching { rex.sync() } }
         val snackbar = remember { SnackbarHostState() }
+        // Listening (M7 Part 3): the Listen next queue's sheet, and Listen next in the post menus when the switch is on
+        var queueOpen by remember { mutableStateOf(false) }
+        val listenButton by rex.listenButton.collectAsState()
+        val listenNext: ((Long) -> Unit)? = platform.listen?.takeIf { listenButton && platform.showsPostsInApp }?.let { listen ->
+            { id ->
+                // Nothing playing: the post starts now; otherwise it plays after the one playing and those queued
+                if (rex.listening.now.value == null) listen.listen(id)
+                else {
+                    rex.listenNext(id)
+                    scope.launch { snackbar.showSnackbar("Added to Listen next") }
+                }
+            }
+        }
 
         if (!signedIn) {
             Scaffold { padding ->
@@ -166,6 +182,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
 
         PlatformBackHandler(enabled = stack.size > 1) { back() }
 
+        CompositionLocalProvider(LocalListenNext provides listenNext) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("snackbar")) },
             // While a post is read aloud: its title and play or pause, on the lists (not in the reader, whose bar has them)
@@ -174,7 +191,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                 if (listen != null && (screen == Screen.Home || screen == Screen.Digest || screen is Screen.Blog || screen is Screen.Search)) {
                     NowPlayingBar(rex, listen, onOpen = { id ->
                         rex.repo.post(id)?.let { go(Screen.Reader(id, ReaderOrigin.Blog(it.feedId))) }
-                    }, onQueue = null)
+                    }, onQueue = { queueOpen = true })
                 }
             },
             topBar = {
@@ -348,6 +365,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     onDismissTextOptions = { textOptionsOpen = false },
                     modifier = inner,
                     onOpenBlog = { go(Screen.Blog(it)) },
+                    onListenQueue = { queueOpen = true },
                 )
                 is Screen.Blog -> BlogScreen(
                     rex = rex,
@@ -390,6 +408,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     modifier = inner,
                 )
             }
+            if (queueOpen) ListenQueueSheet(rex, onDismiss = { queueOpen = false })
             hideFrom?.let { entryId ->
                 HidePostsLikeThis(
                     rex = rex,
@@ -407,6 +426,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     },
                 )
             }
+        }
         }
     }
 }

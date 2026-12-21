@@ -91,6 +91,24 @@ class ListenServiceTest {
     }
 
     @Test
+    fun aQueuedPostPlaysOnAndEachSentenceIsSavedAsThePlaceListeningStopped() {
+        val service = Robolectric.buildService(ListenService::class.java).create()
+        val app = service.get().application as ListenTestApp
+        app.engine.canWriteFiles = false // live: one sentence after another, as fast as the test runs
+        app.queue += 2L
+        val player = service.get().player
+        service.get().command(ListenService.ACTION_LISTEN, listen(1))
+        runUntil(app) { app.listenState.now.value?.entryId == 2L }
+        assertEquals(listOf(1L, 2L), app.started) // the queued post is marked read as it starts
+        assertTrue(app.queue.isEmpty())
+        runUntil(app) { player.playbackState == Player.STATE_ENDED }
+        assertEquals(listOf("A short post", "One sentence.", "A longer post", "One.", "Two.", "Three.", "Four.", "Five.", "Six."),
+            app.engine.spokenLive)
+        assertEquals(listOf(1L to 0, 1L to 1, 2L to 0, 2L to 1, 2L to 2, 2L to 3, 2L to 4, 2L to 5, 2L to 6), app.positions)
+        stop(service.get())
+    }
+
+    @Test
     fun anEngineThatCantWriteFilesSpeaksLiveWithTheSameSentences() {
         val service = Robolectric.buildService(ListenService::class.java).create()
         val app = service.get().application as ListenTestApp

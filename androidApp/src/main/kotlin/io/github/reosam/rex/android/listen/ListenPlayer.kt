@@ -18,6 +18,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.NowListening
+import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.SpeechFiles
 import io.github.reosam.rex.listen.SpeechPlaylist
 import kotlinx.coroutines.CoroutineScope
@@ -221,8 +222,9 @@ class ListenPlayer(
         changed()
     }
 
-    /** The end of the post. */
+    /** The end of the post: the next post queued with Listen next plays on, if any. */
     private fun finish() {
+        val finished = post
         ended = true
         waiting = false
         liveGeneration++
@@ -232,6 +234,15 @@ class ListenPlayer(
         exo.stop()
         exo.clearMediaItems()
         changed()
+        if (finished != null && finished.entryId != SAMPLE_ENTRY) main.post { playNextQueued(finished) }
+    }
+
+    private fun playNextQueued(finished: ListenPost) {
+        // Something else was started meanwhile
+        if (post !== finished || !ended) return
+        val (next, from) = host.nextToListen() ?: return
+        host.startedListening(next.entryId)
+        open(next, from)
     }
 
     /** Stops listening to the post, deleting its files. */

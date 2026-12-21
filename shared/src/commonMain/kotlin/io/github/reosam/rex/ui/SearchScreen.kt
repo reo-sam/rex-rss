@@ -1,6 +1,8 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -230,8 +232,16 @@ private fun LoadMore(list: LazyListState, enabled: Boolean, load: suspend () -> 
 @Composable
 fun FoundPostRow(p: FoundPost, age: String, modifier: Modifier = Modifier, onOpen: () -> Unit, onRule: (Rule) -> Unit) {
     val alpha = if (p.read) READ_ALPHA else 1f
+    // Its menu, by long press or right click, when the menus have Listen next (M7)
+    val listenNext = LocalListenNext.current
+    var menu by remember(p.id) { mutableStateOf(false) }
+    val clicks = if (listenNext == null) Modifier.clickable(onClick = onOpen)
+        else Modifier.combinedClickable(onClick = onOpen, onLongClick = { menu = true }).onSecondaryClick { menu = true }
     Column(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (listenNext != null) DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag("postMenu")) {
+            ListenNextItem { menu = false; listenNext(p.id) }
+        }
+        Column(Modifier.fillMaxWidth().then(clicks).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 p.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis,

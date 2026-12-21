@@ -62,6 +62,8 @@ class RexApplication : Application(), ListenHost {
 
     override fun listened(entryId: Long, sentence: Int, full: Boolean) = rex.listened(entryId, sentence, full)
 
+    override fun nextToListen(): Pair<ListenPost, Int>? = rex.nextToListen()
+
     override fun startedListening(entryId: Long) {
         rex.startedListening(entryId)
         if (entryId != SAMPLE_ENTRY) SyncScheduler.pushSoon(this)

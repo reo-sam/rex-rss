@@ -13,6 +13,9 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -187,4 +190,72 @@ class ListenReaderUiTest {
             n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
                 ?: n.children.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
         }
+
+    @Test
+    fun listenNextIsInThePostMenusOnlyWhenTheSwitchIsOn() = runComposeUiTest {
+        val rex = app()
+        rex.repo.setLevel(2, io.github.reosam.rex.data.Level.Digest)
+        val listen = FakeListen(rex)
+        setContent { App(rex, phone(listen)) }
+        waitUntil { onAllNodesWithTag("post-11").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-11").performTouchInput { longClick() }
+        onNodeWithTag("hideLikeThis").assertExists()
+        onNodeWithTag("listenNext").assertDoesNotExist()
+        // Switched on (with the menu still open), and something plays: Listen next queues the post after it
+        rex.listening.update(NowListening(12, "Twelve", 0, playing = true))
+        rex.setListenButton(true)
+        waitForIdle()
+        onNodeWithTag("listenNext").performClick()
+        assertEquals(listOf(11L), rex.listenQueue.value.map { it.entryId })
+        assertTrue(listen.started.isEmpty())
+        // On Digest too
+        onNodeWithTag("tabDigest").performClick()
+        waitUntil { onAllNodesWithTag("digestPost-21").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("digestPost-21").performTouchInput { longClick() }
+        onNodeWithTag("listenNext").performClick()
+        assertEquals(listOf(11L, 21L), rex.listenQueue.value.map { it.entryId })
+        // Nothing plays: it starts now
+        rex.listening.update(null)
+        waitForIdle()
+        onNodeWithTag("tabHome").performClick()
+        onNodeWithTag("post-11").performTouchInput { longClick() }
+        onNodeWithTag("listenNext").performClick()
+        assertEquals(11L, listen.started.single().first)
+    }
+
+    @Test
+    fun theQueueSheetRemovesAndReorders() = runComposeUiTest {
+        val rex = app()
+        rex.setListenButton(true)
+        val listen = FakeListen(rex)
+        rex.listenNext(21); rex.listenNext(11)
+        rex.listening.update(NowListening(99, "Playing now", 0, playing = true))
+        setContent { App(rex, phone(listen)) }
+        waitUntil { onAllNodesWithTag("nowPlaying").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("nowPlaying").performTouchInput { longClick() }
+        onNodeWithTag("listenQueue").assertExists()
+        onNodeWithTag("queuePlaying", useUnmergedTree = true).assertExists()
+        onNodeWithTag("queued-21").assertExists()
+        // Move down, as a screen reader offers; dragging the handle does the same
+        onNodeWithTag("queued-21").performCustomAccessibilityActionWithLabel("Move down")
+        assertEquals(listOf(11L, 21L), rex.listenQueue.value.map { it.entryId })
+        onNodeWithTag("queueHandle-21", useUnmergedTree = true).performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -height * 1.2f)); up()
+        }
+        assertEquals(listOf(21L, 11L), rex.listenQueue.value.map { it.entryId })
+        onNodeWithTag("queueRemove-21", useUnmergedTree = true).performClick()
+        assertEquals(listOf(11L), rex.listenQueue.value.map { it.entryId })
+        onNodeWithTag("queued-21").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLongPressOnTheReadersListenButtonShowsTheQueue() = runComposeUiTest {
+        val rex = app()
+        rex.setListenButton(true)
+        setContent { App(rex, phone(FakeListen(rex))) }
+        waitUntil { onAllNodesWithTag("post-11").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("post-11").performClick()
+        onNodeWithTag("listen").performTouchInput { longClick() }
+        onNodeWithTag("queueEmpty", useUnmergedTree = true).assertExists()
+    }
 }
