@@ -127,6 +127,7 @@ class ListenReaderUiTest {
         onNodeWithTag("nowPlaying").assertDoesNotExist()
         // Another post's Listen button starts that post instead
         onNodeWithTag("back").performClick()
+        waitUntil { onAllNodesWithTag("post-21").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-21").performClick()
         assertEquals("Listen", description("listen"))
         onNodeWithTag("listen").performClick()
