@@ -257,9 +257,12 @@ fun ReaderScreen(
     var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
     var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
     val end = if (platform.showsPostsInApp) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
-    // With the Listen button on, a mark at the start of each paragraph, for Listen to start from the screen
+    // With the Listen button on, in debug builds, a mark at the start of each paragraph for Listen to start
+    // from the screen. Not in release builds: on the emulator the web view's find made the first mark in the
+    // post the active one, not the first on screen, so only a phone check can turn them on for everyone.
     val listenOn by rex.listenButton.collectAsState()
-    val marksOn = readerFindsParagraphMarks && listenOn && platform.listen != null && platform.showsPostsInApp
+    val marksOn = readerFindsParagraphMarks && platform.isDebugBuild && listenOn && platform.listen != null &&
+        platform.showsPostsInApp
     val marked = remember(rewritten, marksOn) { if (marksOn) markParagraphs(rewritten) else MarkedBody(rewritten.body, 0) }
     val html = remember(entryId, palette, text, marked, end) {
         readerHtml(post.copy(content = marked.html), palette.reader, bylineFor(post), text, end)
@@ -426,7 +429,9 @@ fun ReaderScreen(
                                         scope.launch {
                                             try {
                                                 val from = ListenStart.fromScreen(p.script, find(marks), top)
-                                                begin(from.sentence, from.note)
+                                                // Debug builds compare the two ways while the phone check is open
+                                                val estimate = ListenStart.fromScreen(p.script, null, top).pageParagraph
+                                                begin(from.sentence, if (from.byMarks && estimate != null) "${from.note.dropLast(1)}; estimate ${estimate + 1})" else from.note)
                                                 // The find took the paused sentence's highlight off the page; if the
                                                 // highlight's text stays the same, nothing would find it again
                                                 if (shown != null && shown == p.script.items.getOrNull(from.sentence)?.pageText) state.findAgain++
