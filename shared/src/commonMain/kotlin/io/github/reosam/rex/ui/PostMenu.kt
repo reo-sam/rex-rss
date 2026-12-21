@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +48,14 @@ fun Modifier.onSecondaryClick(action: () -> Unit): Modifier = this.then(
 )
 
 /**
- * A post row with its menu, opened by a long press or a right click: "Hide posts like this…".
- * [onHideLikeThis] null: a plain row with no menu.
+ * Listen next (M7 Part 3) for the post menus: queues a post to play after the one playing. Null where the
+ * menus have no Listen next: the Listen button is off in Settings, or the platform can't read aloud.
+ */
+val LocalListenNext = compositionLocalOf<((Long) -> Unit)?> { null }
+
+/**
+ * A post row with its menu, opened by a long press or a right click: "Listen next" (when [LocalListenNext]
+ * gives it) and "Hide posts like this…". Neither: a plain row with no menu.
  */
 @Composable
 fun PostWithMenu(
@@ -62,7 +69,8 @@ fun PostWithMenu(
     onHideLikeThis: ((Long) -> Unit)?,
     onClick: () -> Unit,
 ) {
-    if (onHideLikeThis == null) {
+    val listenNext = LocalListenNext.current
+    if (onHideLikeThis == null && listenNext == null) {
         PostRow(title, age, dimmed, modifier, length = length, onClick = onClick)
         return
     }
@@ -71,13 +79,20 @@ fun PostWithMenu(
     Box {
         PostRow(title, age, dimmed, modifier, length = length, onMenu = { openMenu() }, onClick = onClick)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag("postMenu")) {
-            DropdownMenuItem(
+            if (listenNext != null) ListenNextItem { open = false; listenNext(entryId) }
+            if (onHideLikeThis != null) DropdownMenuItem(
                 text = { Text("Hide posts like this…") },
                 onClick = { open = false; onHideLikeThis(entryId) },
                 modifier = Modifier.testTag("hideLikeThis"),
             )
         }
     }
+}
+
+/** The post menu's "Listen next". */
+@Composable
+fun ListenNextItem(onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text("Listen next") }, onClick = onClick, modifier = Modifier.testTag("listenNext"))
 }
 
 /**

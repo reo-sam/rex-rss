@@ -196,4 +196,19 @@ class SettingsFileTest {
         transfer(pc).apply(transfer(pc).preview(old))
         assertEquals(io.github.reosam.rex.listen.ListenSettings(null, 1.25f, readFootnotes = false), pc.repo.listenSettings)
     }
+
+    @Test
+    fun theListenButtonSwitchTravelsInTheFile() {
+        val phone = phone()
+        phone.repo.listenButton = true
+        val text = transfer(phone).export("")
+        assertTrue("\"listenButton\": true" in text)
+        val pc = pc()
+        assertFalse(pc.repo.listenButton)
+        transfer(pc).apply(transfer(pc).preview(text))
+        assertTrue(pc.repo.listenButton)
+        // A file from before the switch turns it off, as it is off unless turned on
+        transfer(pc).apply(transfer(pc).preview(text.replace(Regex(",\\s*\"listenButton\": true"), "")))
+        assertFalse(pc.repo.listenButton)
+    }
 }

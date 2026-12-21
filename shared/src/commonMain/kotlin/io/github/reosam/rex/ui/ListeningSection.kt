@@ -38,10 +38,11 @@ import io.github.reosam.rex.listen.SpeechLanguage
 import io.github.reosam.rex.listen.SpeechVoice
 import io.github.reosam.rex.listen.label
 import io.github.reosam.rex.listen.speedLabel
+import io.github.reosam.rex.listen.SentencePause
 
 /**
- * Settings → Listening (M7): the voice, the speed and whether footnotes are read, each saved at once, and a
- * sample to hear them. Shown only where the platform reads aloud.
+ * Settings → Listening (M7): the voice, the speed, whether footnotes are read and whether the reader shows a
+ * Listen button, each saved at once, and a sample to hear them. Shown only where the platform reads aloud.
  */
 @Composable
 fun ListeningSection(rex: RexApp, listen: ListenControls) {
@@ -108,6 +109,19 @@ fun ListeningSection(rex: RexApp, listen: ListenControls) {
             }
         }
 
+        Text("Pause between sentences", style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("listenPause")) {
+            SentencePause.entries.forEachIndexed { i, pause ->
+                SegmentedButton(
+                    selected = settings.pause == pause,
+                    onClick = { save(settings.copy(pause = pause)) },
+                    shape = SegmentedButtonDefaults.itemShape(i, SentencePause.entries.size),
+                    icon = {},
+                    modifier = Modifier.testTag("listenPause-${pause.key}"),
+                ) { Text(pause.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth()
                 .toggleable(value = settings.readFootnotes, role = Role.Switch) { save(settings.copy(readFootnotes = it)) }
@@ -121,6 +135,21 @@ fun ListeningSection(rex: RexApp, listen: ListenControls) {
                     style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = settings.readFootnotes, onCheckedChange = null)
+        }
+
+        val listenButton by rex.listenButton.collectAsState()
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = listenButton, role = Role.Switch) { rex.setListenButton(it) }
+                .padding(vertical = 4.dp)
+                .testTag("listenButtonSwitch"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Listen button", style = MaterialTheme.typography.bodyLarge)
+                Text("In the reader's bar and the post menu.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = listenButton, onCheckedChange = null)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

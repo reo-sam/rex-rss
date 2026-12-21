@@ -63,6 +63,10 @@ data class SettingsFile(
         val voice: String? = null,
         val speed: Double = 1.0,
         val readFootnotes: Boolean = false,
+        /** The reader's Listen button and the post menu's Listen next (from Rex 0.6's third listening part). */
+        val listenButton: Boolean = false,
+        /** The silence between sentences: short, medium or long. */
+        val pause: String = "medium",
     )
 
     /** A blog subscribed to in phone-only mode. */
@@ -210,7 +214,7 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 else q.allFeeds().executeAsList().filter { it.removed == 0L }.map { SettingsFile.Subscription(it.feedUrl, it.title) },
             display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
                 repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
-            listening = repo.listenSettings.let { SettingsFile.Listening(it.voice, it.speed.toDouble(), it.readFootnotes) },
+            listening = repo.listenSettings.let { SettingsFile.Listening(it.voice, it.speed.toDouble(), it.readFootnotes, repo.listenButton, it.pause.key) },
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),
             blogs = blogs,
             suggestions = q.exportDecidedSuggestions().executeAsList().mapNotNull { s ->
@@ -308,7 +312,9 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 voice = it.voice?.takeIf { v -> v.isNotBlank() },
                 speed = io.github.reosam.rex.listen.ListenSettings.speedOf(it.speed.toFloat()),
                 readFootnotes = it.readFootnotes,
+                pause = io.github.reosam.rex.listen.SentencePause.decode(it.pause) ?: io.github.reosam.rex.listen.SentencePause.MEDIUM,
             )
+            repo.listenButton = it.listenButton
         }
         db.transaction {
             for (b in file.blogs) {

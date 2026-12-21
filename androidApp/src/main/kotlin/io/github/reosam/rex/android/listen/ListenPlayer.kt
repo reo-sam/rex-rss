@@ -17,7 +17,10 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
+import io.github.reosam.rex.listen.SentencePause
+import io.github.reosam.rex.listen.pauseAfterMs
 import io.github.reosam.rex.listen.NowListening
+import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.SpeechFiles
 import io.github.reosam.rex.listen.SpeechPlaylist
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,8 @@ class ListenPlayer(
     private val engine: SpeechEngine,
     private val files: SpeechFiles,
     private val exo: ExoPlayer,
+    /** Rex's icon, shown as the post's picture on the lock screen, in the notification and in the car. */
+    private val artwork: ByteArray? = null,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -65,6 +70,9 @@ class ListenPlayer(
     private var waiting = false
     private var ended = false
     private var speed = 1f
+
+    /** The silence between sentences, from Settings when a post starts. */
+    private var pause = SentencePause.MEDIUM
 
     /** Raised whenever live speech is stopped or restarted, so a late "done" from the engine is ignored. */
     private var liveGeneration = 0
@@ -122,12 +130,14 @@ class ListenPlayer(
         if (listenPost.script.size == 0) return
         host.listenState.setProblem(null)
         post = listenPost
-        items = mediaItems(listenPost)
+        savedSentence = -1
+        items = mediaItems(listenPost, artwork)
         sentence = from.coerceIn(0, listenPost.script.size - 1)
         ended = false
         live = false
         waiting = true
         speed = ListenSettings.speedOf(settings.speed)
+        pause = settings.pause
         engine.voiceName = settings.voice
         exo.playbackParameters = PlaybackParameters(speed)
         playWhenReady = true
@@ -155,6 +165,7 @@ class ListenPlayer(
 
     private fun fileReady(n: Int, path: String) {
         if (live) return
+        post?.script?.let { appendSilence(File(path), it.pauseAfterMs(n, pause)) }
         val item = MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaId(n.toString()).build()
         if (waiting && n == sentence) {
             exo.setMediaItem(item)
@@ -208,9 +219,13 @@ class ListenPlayer(
             finish()
             return
         }
+        val silence = p.script.pauseAfterMs(sentence, pause)
         sentence++
         changed()
-        if (playWhenReady) speakSentence()
+        if (!playWhenReady) return
+        // The same pause between sentences as the files carry, scaled to the speed
+        val gen = liveGeneration
+        main.postDelayed({ if (gen == liveGeneration && post === p && playWhenReady) speakSentence() }, (silence / speed).toLong())
     }
 
     /** Nothing can speak: no engine, or one that fails even live. Listening stops and says why. */
@@ -220,8 +235,9 @@ class ListenPlayer(
         changed()
     }
 
-    /** The end of the post. */
+    /** The end of the post: the next post queued with Listen next plays on, if any. */
     private fun finish() {
+        val finished = post
         ended = true
         waiting = false
         liveGeneration++
@@ -231,6 +247,15 @@ class ListenPlayer(
         exo.stop()
         exo.clearMediaItems()
         changed()
+        if (finished != null && finished.entryId != SAMPLE_ENTRY) main.post { playNextQueued(finished) }
+    }
+
+    private fun playNextQueued(finished: ListenPost) {
+        // Something else was started meanwhile
+        if (post !== finished || !ended) return
+        val (next, from) = host.nextToListen() ?: return
+        host.startedListening(next.entryId)
+        open(next, from)
     }
 
     /** Stops listening to the post, deleting its files. */
@@ -248,11 +273,19 @@ class ListenPlayer(
         ended = false
     }
 
+    /** The sentence last saved as where listening stopped, so each is saved once. */
+    private var savedSentence = -1
+
     private fun changed() {
         invalidateState()
         val p = post
+        if (p != null && !ended && sentence != savedSentence) {
+            savedSentence = sentence
+            host.listened(p.entryId, sentence, p.full)
+        }
         host.listenState.update(
-            if (p == null || ended) null else NowListening(p.entryId, p.title, sentence, playWhenReady, live),
+            if (p == null || ended) null
+            else NowListening(p.entryId, p.title, sentence, playWhenReady, live, p.script.items.getOrNull(sentence)?.pageText, p.full),
         )
     }
 
@@ -335,6 +368,21 @@ class ListenPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /**
+     * A post chosen from the session's lists (Android Auto): its item's id is [ListenService.postMediaId]. It
+     * plays from where its listening stopped, as when it plays on from the queue.
+     */
+    override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        val item = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
+        val entryId = item?.mediaId?.let(ListenService::entryOf)
+        val chosen = entryId?.let { host.listenPost(it, null) }
+        if (chosen != null) {
+            host.startedListening(chosen.entryId)
+            open(chosen, host.resumeSentence(chosen))
+        }
+        return Futures.immediateVoidFuture()
+    }
+
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleStop(): ListenableFuture<*> {
@@ -380,6 +428,7 @@ class ListenPlayer(
             Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
             Player.COMMAND_SET_SPEED_AND_PITCH,
+            Player.COMMAND_SET_MEDIA_ITEM, // a post chosen in Android Auto's lists
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
             Player.COMMAND_GET_METADATA,
             Player.COMMAND_GET_AUDIO_ATTRIBUTES,
@@ -387,13 +436,14 @@ class ListenPlayer(
         ).build()
 
         /** One item per sentence, each showing the post's title and blog. */
-        private fun mediaItems(post: ListenPost): List<MediaItemData> {
+        private fun mediaItems(post: ListenPost, artwork: ByteArray?): List<MediaItemData> {
             val metadata = MediaMetadata.Builder()
                 .setTitle(post.title)
                 .setDisplayTitle(post.title)
                 .setArtist(post.blogTitle)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
+                .apply { if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
                 .build()
             return List(post.script.size) { n ->
                 MediaItemData.Builder(n)

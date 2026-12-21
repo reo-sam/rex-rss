@@ -355,6 +355,55 @@ class RexRepository(
         q.savePosition(entryId, if (full) 1 else 0, fraction.coerceIn(0.0, 1.0), now())
     }
 
+    /** When the reader last saved [entryId]'s scroll position in that version; null if never. */
+    fun positionUpdated(entryId: Long, full: Boolean = false): Long? =
+        q.positionUpdated(entryId, if (full) 1 else 0).executeAsOneOrNull()
+
+    // Listening (M7 Part 3): where listening stopped, and the Listen next queue
+
+    /** The last sentence played of [entryId], or null if it was never listened to. */
+    fun listenPosition(entryId: Long): ListenPosition? =
+        q.listenPositionFor(entryId).executeAsOneOrNull()?.let { ListenPosition(entryId, it.sentence.toInt(), it.full != 0L, it.at) }
+
+    fun saveListenPosition(entryId: Long, sentence: Int, full: Boolean) {
+        q.saveListenPosition(entryId, sentence.toLong(), if (full) 1 else 0, now())
+    }
+
+    /** The posts queued with Listen next, in the order they will play. */
+    fun listenQueue(): List<QueuedPost> =
+        q.listenQueue().executeAsList().map { QueuedPost(it.entryId, it.title, it.blogTitle.orEmpty()) }
+
+    /** Adds [entryId] at the end of the queue; a post already queued keeps its place. */
+    fun enqueue(entryId: Long) {
+        val next = (q.maxQueuePosition().executeAsOneOrNull()?.MAX ?: -1L) + 1
+        q.enqueue(entryId, next)
+    }
+
+    fun dequeue(entryId: Long) = q.dequeue(entryId)
+
+    /** Moves the queued post at [from] to [to] (indexes in [listenQueue]'s order). */
+    fun moveInQueue(from: Int, to: Int) {
+        db.transaction {
+            val ids = q.listenQueueIds().executeAsList().toMutableList()
+            if (from !in ids.indices || to !in ids.indices || from == to) return@transaction
+            ids.add(to, ids.removeAt(from))
+            ids.forEachIndexed { i, id -> q.setQueuePosition(i.toLong(), id) }
+        }
+    }
+
+    /** Takes the first queued post that is still on this device off the queue and returns it; null when none. */
+    fun takeNextQueued(): Long? = db.transactionWithResult {
+        for (id in q.listenQueueIds().executeAsList()) {
+            q.dequeue(id)
+            if (q.entryById(id).executeAsOneOrNull() != null) return@transactionWithResult id
+        }
+        null
+    }
+
+    /** The newest posts of Front and Shelf blogs, for Android Auto's list. */
+    fun latestForListening(limit: Int): List<QueuedPost> =
+        q.latestForListening(limit.toLong()).executeAsList().map { QueuedPost(it.id, it.title, it.blogTitle) }
+
     /** The full article fetched earlier for [entryId], if any. */
     fun fullArticle(entryId: Long): FullArticle? =
         q.fullContentFor(entryId) { content, showing -> FullArticle(content, showing != 0L) }.executeAsOneOrNull()
@@ -648,6 +697,11 @@ class RexRepository(
         get() = io.github.reosam.rex.listen.ListenSettings.decode(value(KEY_LISTENING))
         set(v) = putValue(KEY_LISTENING, v.encode())
 
+    /** Settings → Listening → "Listen button": the reader's Listen button and the post menu's Listen next. Off unless turned on. */
+    var listenButton: Boolean
+        get() = value(KEY_LISTEN_BUTTON) == "1"
+        set(v) = putValue(KEY_LISTEN_BUTTON, if (v) "1" else "0")
+
     /** The languages the reader has already said have no voice on this phone, so it says so once. */
     var voiceNotesSaid: Set<String>
         get() = value(KEY_VOICE_NOTES_SAID)?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
@@ -682,6 +736,7 @@ class RexRepository(
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
             q.clearLocalFeeds(); q.clearLocalEntries()
             q.clearTags(); q.clearSearch(); q.clearHidden(); q.clearDislikes(); q.clearRules(); q.clearRuleSuggestions()
+            q.clearListenPositions(); q.clearListenQueue()
         }
     }
 
@@ -693,6 +748,7 @@ class RexRepository(
         const val KEY_THEME = "theme"
         const val KEY_LISTENING = "listening"
         const val KEY_VOICE_NOTES_SAID = "voiceNotesSaid"
+        const val KEY_LISTEN_BUTTON = "listenButton"
         const val KEY_SERVER_URL = "serverUrl"
         /** "local" in phone-only mode; absent with Miniflux (or before either is chosen). */
         const val KEY_MODE = "mode"
@@ -714,6 +770,12 @@ class RexRepository(
         const val DIGEST_PAST_WEEKS = 12
     }
 }
+
+/** Where listening stopped in a post: script item [sentence] of the full article ([full]) or the feed's version, at [at]. */
+data class ListenPosition(val entryId: Long, val sentence: Int, val full: Boolean, val at: Long)
+
+/** A post in the Listen next queue, or in Android Auto's lists. */
+data class QueuedPost(val entryId: Long, val title: String, val blogTitle: String)
 
 /** Why Home has nothing to show. */
 enum class EmptyHome { NoBlogs, AllAway, NoPostsYet }

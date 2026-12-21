@@ -23,15 +23,20 @@ class AndroidListenControls(context: Context) : ListenControls {
     private val context = context.applicationContext
     private var controller: ListenableFuture<MediaController>? = null
 
-    /** Connects to the service (starting it) once, then sends [command] with [args]. */
-    private fun send(command: SessionCommand, args: Bundle = Bundle.EMPTY) {
+    /** Connects to the service (starting it) once, then runs [action] on the controller. */
+    private fun withController(action: (MediaController) -> Unit) {
         val future = controller?.takeUnless { it.isDone && runCatching { !it.get().isConnected }.getOrDefault(true) }
             ?: MediaController.Builder(context, SessionToken(context, ComponentName(context, ListenService::class.java)))
                 .buildAsync().also { controller = it }
         future.addListener({
-            runCatching { future.get().sendCustomCommand(command, args) }
+            runCatching { action(future.get()) }
         }, ContextCompat.getMainExecutor(context))
     }
+
+    /** Sends one of Rex's commands to the service. */
+    private fun send(command: SessionCommand, args: Bundle = Bundle.EMPTY) = withController { it.sendCustomCommand(command, args) }
+
+    override fun setPlaying(play: Boolean) = withController { if (play) it.play() else it.pause() }
 
     override fun listen(entryId: Long, sentence: Int, full: Boolean?) {
         send(ListenService.COMMAND_LISTEN, Bundle().apply {

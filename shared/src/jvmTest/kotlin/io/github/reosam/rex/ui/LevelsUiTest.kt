@@ -50,6 +50,7 @@ class LevelsUiTest {
         waitUntil { onAllNodesWithTag("levels").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("levels").performClick()
         waitUntil { onAllNodesWithTag("levelRow-1").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
     }
 
     @Test
@@ -85,6 +86,8 @@ class LevelsUiTest {
 
     /** Long-presses [tag] and drags it so the finger ends at [y] (root coordinates). */
     private fun ComposeUiTest.drag(tag: String, y: Float) {
+        // Measured once the screen has settled: a slow machine can still be laying out the list
+        waitForIdle()
         val row = onNodeWithTag(tag).getBoundsInRoot()
         val startY = (row.top + row.bottom).value / 2 * density.density
         val dy = y - startY

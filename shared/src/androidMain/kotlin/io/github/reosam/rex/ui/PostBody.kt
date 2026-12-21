@@ -59,6 +59,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val baseUrl = state.post.url.ifBlank { "about:blank" }
     val jumps = remember(state) { InPageJumps(baseUrl) }
     var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
+    // Listening's find highlight waits for the page; finds scroll the page, which mustn't hide the reader's bar
+    var pageReady by remember(state) { mutableStateOf(false) }
+    val finds = remember(state) { FindScrolls() }
 
     val webView = remember(state) {
         WebView(context).apply {
@@ -105,6 +108,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
+                    pageReady = true
                     restorer.start(view)
                     // No saved place: the post is shown once its first screen is drawn
                     if (!restorer.active) drawnThen(view) { shown(state) }
@@ -114,14 +118,20 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             }
             setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
                 val wv = v as WebView
+                state.viewTop = wv.topFraction()
                 if (restorer.active) return@setOnScrollChangeListener
-                state.onScroll(scrollY - oldScrollY, wv.atEnd())
+                state.onScroll(if (finds.recent()) 0 else scrollY - oldScrollY, wv.atEnd())
                 saver.onScroll(ReadingPosition.fraction(scrollY, wv.contentPixels(), wv.height))
             }
             setOnTouchListener { v, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     restorer.cancel()
                     jumps.touchY = v.scrollY
+                    // Scrolled by hand: Listen starts from the screen, and the place listening stopped stops showing
+                    state.followsListening = false
+                    // Clears only a find Rex showed: a clear with no find showing can leave the WebView's find
+                    // session so that later finds highlight nothing
+                    if (state.highlight == null && finds.shown) finds.clear(v as WebView)
                 }
                 false
             }
@@ -137,6 +147,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             restorer.rearm(here)
         }
         loadedHtml = html
+        pageReady = false
         webView.setBackgroundColor(backgroundArgb)
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
@@ -155,6 +166,27 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             saver.flush()
             restorer.cancel()
             webView.destroy()
+        }
+    }
+
+    // Listening (M7): the place it stopped, once, when the post opens there; then the sentence being read,
+    // which the web view's find highlights and scrolls to. Text that isn't found shows nothing.
+    LaunchedEffect(pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        val at = state.openAt ?: return@LaunchedEffect
+        state.openAt = null
+        // Left highlighted until the reader touches the page
+        if (state.highlight == null) finds.find(webView, at, state, listening = false)
+    }
+    LaunchedEffect(state.highlight, pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        val text = state.highlight
+        if (text != null) {
+            restorer.cancel()
+            finds.find(webView, text, state, listening = true)
+        } else if (finds.highlighting) {
+            finds.highlighting = false
+            finds.clear(webView)
         }
     }
 
@@ -194,6 +226,38 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 }
 
 private const val BACK_CHIP_MS = 6_000L
+
+/** Listening's finds: when the last one was made, so the scrolling it causes isn't taken for the reader's. */
+private class FindScrolls {
+    private var at = Long.MIN_VALUE
+    var highlighting = false
+
+    /** A find of Rex's is showing on the page. */
+    var shown = false
+        private set
+
+    fun clear(view: WebView) {
+        shown = false
+        view.clearMatches()
+    }
+
+    /** Finds [text]; [listening] marks it as the sentence being read, cleared when listening stops. */
+    fun find(view: WebView, text: String, state: PostBodyState, listening: Boolean) {
+        at = SystemClock.elapsedRealtime()
+        if (listening) highlighting = true
+        shown = true
+        state.followsListening = true
+        view.setFindListener { active, count, done ->
+            if (done) state.findResult = if (count == 0) "none" else "${active + 1} of $count"
+        }
+        view.findAllAsync(text)
+    }
+
+    /** A find was made in the last moment: the page may still be scrolling to it. */
+    fun recent(): Boolean = SystemClock.elapsedRealtime() - at < FIND_SCROLL_MS
+}
+
+private const val FIND_SCROLL_MS = 1_500L
 
 /**
  * Jumps within the post, and the place to go Back to. A tapped link to a place in the post is a bare
@@ -260,6 +324,12 @@ private fun WebView.contentPixels(): Int = (contentHeight * resources.displayMet
 
 /** True when the last lines of the post are on screen. */
 private fun WebView.atEnd(): Boolean = scrollY + height >= contentPixels() - (8 * resources.displayMetrics.density).toInt()
+
+/** The share of the page above the top of the screen. */
+private fun WebView.topFraction(): Double {
+    val content = contentPixels()
+    return if (content <= 0) 0.0 else (scrollY.toDouble() / content).coerceIn(0.0, 1.0)
+}
 
 private fun WebView.currentFraction(): Double = ReadingPosition.fraction(scrollY, contentPixels(), height)
 

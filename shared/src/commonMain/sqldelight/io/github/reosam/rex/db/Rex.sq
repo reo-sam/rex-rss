@@ -217,6 +217,21 @@ CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
 -- post's id. FTS4, because Android 10's SQLite has no FTS5.
 CREATE VIRTUAL TABLE EntrySearch USING fts4(title, body, tokenize=unicode61 "remove_diacritics=1");
 
+-- Listening (M7 Part 3): the last sentence played of each post, in the version it was read from (the full
+-- article or the feed's), and when; the reader opens there when it is newer than the scroll position.
+CREATE TABLE ListenPosition (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    sentence INTEGER NOT NULL,
+    full INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+);
+
+-- Listen next: the posts queued to play after the one playing, in order of position.
+CREATE TABLE ListenQueue (
+    entryId INTEGER NOT NULL PRIMARY KEY,
+    position INTEGER NOT NULL
+);
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -964,3 +979,49 @@ SELECT id, title FROM Entry WHERE title LIKE '%<%';
 
 setEntryTitle:
 UPDATE Entry SET title = ? WHERE id = ?;
+
+-- Listening (M7 Part 3)
+
+listenPositionFor:
+SELECT sentence, full, at FROM ListenPosition WHERE entryId = ?;
+
+saveListenPosition:
+INSERT OR REPLACE INTO ListenPosition(entryId, sentence, full, at) VALUES (?, ?, ?, ?);
+
+positionUpdated:
+SELECT updated FROM Position WHERE entryId = ? AND full = ?;
+
+listenQueue:
+SELECT ListenQueue.entryId, Entry.title, Feed.title AS blogTitle
+FROM ListenQueue JOIN Entry ON Entry.id = ListenQueue.entryId LEFT JOIN Feed ON Feed.id = Entry.feedId
+ORDER BY ListenQueue.position, ListenQueue.entryId;
+
+listenQueueIds:
+SELECT entryId FROM ListenQueue ORDER BY position, entryId;
+
+maxQueuePosition:
+SELECT MAX(position) FROM ListenQueue;
+
+enqueue:
+INSERT OR IGNORE INTO ListenQueue(entryId, position) VALUES (?, ?);
+
+setQueuePosition:
+UPDATE ListenQueue SET position = ? WHERE entryId = ?;
+
+dequeue:
+DELETE FROM ListenQueue WHERE entryId = ?;
+
+-- Android Auto's second list: the newest posts of Front and Shelf blogs (no row in FeedLevel is Shelf)
+latestForListening:
+SELECT Entry.id, Entry.title, Feed.title AS blogTitle
+FROM Entry JOIN Feed ON Feed.id = Entry.feedId LEFT JOIN FeedLevel ON FeedLevel.feedId = Entry.feedId
+WHERE Feed.removed = 0 AND COALESCE(FeedLevel.level, 1) IN (0, 1)
+  AND NOT EXISTS (SELECT 1 FROM EntryHidden WHERE EntryHidden.entryId = Entry.id)
+ORDER BY Entry.published DESC, Entry.id DESC
+LIMIT :limit;
+
+clearListenPositions:
+DELETE FROM ListenPosition;
+
+clearListenQueue:
+DELETE FROM ListenQueue;
