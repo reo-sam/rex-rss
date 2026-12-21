@@ -63,6 +63,9 @@ class PageParagraphsTest {
         val holds = RewrittenPost("<p>A post about $PARAGRAPH_MARK.</p>")
         assertEquals(MarkedBody(holds.body, 0), markParagraphs(holds))
         assertEquals(MarkedBody("", 0), markParagraphs(RewrittenPost("")))
+        val holdsTop = RewrittenPost("<p>A post about $TOP_MARK.</p>")
+        assertEquals(MarkedBody(holdsTop.body, 0), markParagraphs(holdsTop))
+        assertFalse(TOP_MARK.contains(PARAGRAPH_MARK) || PARAGRAPH_MARK.contains(TOP_MARK), "neither find matches the other mark")
     }
 
     @Test

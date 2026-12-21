@@ -15,6 +15,18 @@ const val PARAGRAPH_MARK = "\u2042rx\u2042"
 /** A paragraph mark as the reader's page holds it. The stylesheet makes it take no room (class rex-pm). */
 const val PARAGRAPH_MARK_HTML = """<span class="rex-pm" aria-hidden="true">$PARAGRAPH_MARK</span>"""
 
+/**
+ * The text of the mark at the top of the post's body, found just before the paragraph marks. The web view's
+ * find starts from its last match: after the match it left when that match is on screen, at the top of the
+ * screen when it isn't. On the owner's phone the sentence just read, still on screen, made the find skip
+ * its paragraph. Finding this mark first leaves the last match at the top of the body: off screen, so the
+ * paragraph marks' find starts at the top of the screen; on screen, so it starts at the first paragraph.
+ */
+const val TOP_MARK = "\u2042rt\u2042"
+
+/** The top mark as the reader's page holds it, before the body's first paragraph mark. */
+const val TOP_MARK_HTML = """<span class="rex-pm" aria-hidden="true">$TOP_MARK</span>"""
+
 /** The body the reader shows, with [marks] paragraph marks in it (0 when it has none). */
 data class MarkedBody(val html: String, val marks: Int)
 
@@ -26,7 +38,7 @@ data class MarkedBody(val html: String, val marks: Int)
  */
 fun markParagraphs(shown: RewrittenPost): MarkedBody {
     val unmarked = MarkedBody(shown.body, 0)
-    if (shown.body.contains(PARAGRAPH_MARK)) return unmarked
+    if (shown.body.contains(PARAGRAPH_MARK) || shown.body.contains(TOP_MARK)) return unmarked
     return try {
         val doc = Ksoup.parseBodyFragment(shown.body)
         doc.outputSettings().prettyPrint(false)

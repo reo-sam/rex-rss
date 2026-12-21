@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import io.github.reosam.rex.listen.ListenStart
 import io.github.reosam.rex.listen.MarkedBody
+import io.github.reosam.rex.listen.TOP_MARK_HTML
 import io.github.reosam.rex.listen.markParagraphs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -257,15 +258,14 @@ fun ReaderScreen(
     var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
     var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
     val end = if (platform.showsPostsInApp) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
-    // With the Listen button on, in debug builds, a mark at the start of each paragraph for Listen to start
-    // from the screen. Not in release builds: on the emulator the web view's find made the first mark in the
-    // post the active one, not the first on screen, so only a phone check can turn them on for everyone.
+    // With the Listen button on, a mark at the top of the body and at the start of each paragraph, for Listen
+    // to start from the screen
     val listenOn by rex.listenButton.collectAsState()
-    val marksOn = readerFindsParagraphMarks && platform.isDebugBuild && listenOn && platform.listen != null &&
-        platform.showsPostsInApp
+    val marksOn = readerFindsParagraphMarks && listenOn && platform.listen != null && platform.showsPostsInApp
     val marked = remember(rewritten, marksOn) { if (marksOn) markParagraphs(rewritten) else MarkedBody(rewritten.body, 0) }
     val html = remember(entryId, palette, text, marked, end) {
-        readerHtml(post.copy(content = marked.html), palette.reader, bylineFor(post), text, end)
+        val body = if (marked.marks > 0) TOP_MARK_HTML + marked.html else marked.html
+        readerHtml(post.copy(content = body), palette.reader, bylineFor(post), text, end)
     }
     fun endAction(action: String) {
         when {
