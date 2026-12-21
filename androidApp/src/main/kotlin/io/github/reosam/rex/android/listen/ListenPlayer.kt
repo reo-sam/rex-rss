@@ -435,7 +435,11 @@ class ListenPlayer(
             Player.COMMAND_RELEASE,
         ).build()
 
-        /** One item per sentence, each showing the post's title and blog. */
+        /**
+         * One item per sentence, each showing the post's title and blog, all with the post's one id: to the
+         * system, to Android Auto and on the lock screen, a new sentence is the same track playing on, not a
+         * new track, which some phones light the screen up to show.
+         */
         private fun mediaItems(post: ListenPost, artwork: ByteArray?): List<MediaItemData> {
             val metadata = MediaMetadata.Builder()
                 .setTitle(post.title)
@@ -447,7 +451,7 @@ class ListenPlayer(
                 .build()
             return List(post.script.size) { n ->
                 MediaItemData.Builder(n)
-                    .setMediaItem(MediaItem.Builder().setMediaId("${post.entryId}:$n").setMediaMetadata(metadata).build())
+                    .setMediaItem(MediaItem.Builder().setMediaId(ListenService.postMediaId(post.entryId)).setMediaMetadata(metadata).build())
                     .setMediaMetadata(metadata)
                     .build()
             }
