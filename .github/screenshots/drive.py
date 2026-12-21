@@ -355,6 +355,19 @@ def listen_check():
     button.tap()
     time.sleep(5)
     shot("11-listen-after", "dark")
+    # Further down, from the button again (Listen, or Play when paused and scrolled), for a second answer
+    swipe_up(8)
+    shell("input swipe 540 1100 540 1250 400")
+    time.sleep(3)
+    again = find(lambda n: n.desc in ("Listen", "Play", "Pause"), timeout=10)
+    if again is not None:
+        if again.desc == "Pause":
+            again.tap(); time.sleep(2)
+            swipe_up(1); shell("input swipe 540 1100 540 1250 400"); time.sleep(3)
+            again = find(lambda n: n.desc in ("Listen", "Play"), timeout=10)
+        if again is not None:
+            again.tap()
+            time.sleep(5)
     note("listen check: %s" % (adb("logcat", "-d", "-s", "RexListen:I").strip()[-600:] or "no RexListen line"))
 
 

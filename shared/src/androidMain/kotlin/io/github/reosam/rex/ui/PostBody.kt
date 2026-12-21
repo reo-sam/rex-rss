@@ -279,9 +279,11 @@ private class FindScrolls {
         shown = true
         view.findAllAsync(PARAGRAPH_MARK)
         val result = withTimeoutOrNull(MARK_FIND_MS) { answer.await() }
-        // Numbers only, for checking on an emulator or a phone that the web view finds the marks
+        // Numbers only, for checking on an emulator or a phone that the web view finds the marks, and where
+        // its active match is: the find scrolls to it when it's off screen
         Log.i("RexListen", "paragraph marks: ${result?.let { "match ${it.first + 1} of ${it.second}" } ?: "no answer"}, " +
-            "the page has $marks, ${SystemClock.elapsedRealtime() - at} ms")
+            "the page has $marks, ${SystemClock.elapsedRealtime() - at} ms; screen top at $y, " +
+            "after the find at ${view.scrollY}, page ${view.contentPixels()} px")
         view.setFindListener(null)
         highlighting = false
         clear(view)
