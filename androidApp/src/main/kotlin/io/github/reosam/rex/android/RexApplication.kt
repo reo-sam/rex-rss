@@ -11,6 +11,7 @@ import io.github.reosam.rex.data.androidDatabase
 import io.github.reosam.rex.data.installCrashHandler
 import androidx.media3.common.util.UnstableApi
 import io.github.reosam.rex.android.listen.ListenHost
+import io.github.reosam.rex.data.QueuedPost
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.ListenState
@@ -64,11 +65,20 @@ class RexApplication : Application(), ListenHost {
 
     override fun nextToListen(): Pair<ListenPost, Int>? = rex.nextToListen()
 
+    override fun resumeSentence(post: ListenPost): Int = rex.resumeSentence(post)
+
+    override fun queuedPosts(): List<QueuedPost> = rex.listenQueue.value
+
+    override fun latestPosts(): List<QueuedPost> = rex.repo.latestForListening(LATEST_FOR_LISTENING)
+
     override fun startedListening(entryId: Long) {
         rex.startedListening(entryId)
         if (entryId != SAMPLE_ENTRY) SyncScheduler.pushSoon(this)
     }
 }
+
+/** How many of the newest Front and Shelf posts Android Auto lists. */
+private const val LATEST_FOR_LISTENING = 30
 
 @get:androidx.annotation.OptIn(UnstableApi::class)
 val android.content.Context.rex: RexApp get() = (applicationContext as RexApplication).rex

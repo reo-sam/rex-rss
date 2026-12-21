@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.robolectric.CapturingRenderersFactory
 import io.github.reosam.rex.article.RewrittenPost
+import io.github.reosam.rex.data.QueuedPost
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.ListenState
@@ -51,6 +52,12 @@ class ListenTestApp : Application(), ListenHost {
     override fun listened(entryId: Long, sentence: Int, full: Boolean) {
         positions += entryId to sentence
     }
+
+    /** Android Auto's lists. */
+    var queued = listOf<QueuedPost>()
+    var latest = listOf<QueuedPost>()
+    override fun queuedPosts() = queued
+    override fun latestPosts() = latest
 
     override fun nextToListen(): Pair<ListenPost, Int>? = queue.removeFirstOrNull()?.let { id -> listenPost(id, null)?.let { it to 0 } }
 

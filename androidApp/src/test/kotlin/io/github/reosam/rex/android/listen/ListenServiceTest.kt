@@ -1,7 +1,10 @@
 package io.github.reosam.rex.android.listen
 
 import android.os.Bundle
+import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.Player
+import androidx.media3.session.MediaSession
+import io.github.reosam.rex.data.QueuedPost
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.robolectric.RobolectricUtil
 import org.junit.Assert.assertEquals
@@ -106,6 +109,75 @@ class ListenServiceTest {
             app.engine.spokenLive)
         assertEquals(listOf(1L to 0, 1L to 1, 2L to 0, 2L to 1, 2L to 2, 2L to 3, 2L to 4, 2L to 5, 2L to 6), app.positions)
         stop(service.get())
+    }
+
+    private fun controller(packageName: String, uid: Int, trusted: Boolean = false) =
+        MediaSession.ControllerInfo.createTestOnlyControllerInfo(packageName, 4242, uid,
+            MediaLibraryInfo.VERSION_INT, MediaSession.ControllerInfo.LEGACY_CONTROLLER_INTERFACE_VERSION,
+            trusted, Bundle.EMPTY, /* isPackageNameVerified = */ true)
+
+    @Test
+    fun onlyRexTheSystemAndAndroidAutoMayConnect() {
+        val service = Robolectric.buildService(ListenService::class.java).create().get()
+        try {
+            val session = service.session!!
+            // Robolectric has no platform key: a made-up system app stands in for the phone's own apps
+            service.isPlatformSigned = { it == "com.example.platformapp" }
+            fun accepted(info: MediaSession.ControllerInfo) = service.callback.onConnect(session, info).isAccepted
+            // Another app on the phone, which would read the queue's titles
+            assertFalse(accepted(controller("com.example.reader", 10_123)))
+            // Android Auto
+            assertTrue(accepted(controller("com.google.android.projection.gearhead", 10_124)))
+            // System UI and the system
+            assertTrue(accepted(controller("com.android.systemui", 10_125)))
+            assertTrue(accepted(controller("com.example.anything", android.os.Process.SYSTEM_UID)))
+            assertTrue(accepted(controller("com.example.platformapp", 10_127)))
+            // A controller Media3 trusts (it may control media for the system)
+            assertTrue(accepted(controller("com.example.trusted", 10_126, trusted = true)))
+            // Rex itself
+            assertTrue(accepted(controller(service.packageName, android.os.Process.myUid())))
+            // Only Rex itself may start a post or the sample
+            val auto = service.callback.onConnect(session, controller("com.google.android.projection.gearhead", 10_124))
+            assertFalse(auto.availableSessionCommands.contains(ListenService.COMMAND_LISTEN))
+            assertTrue(auto.availableSessionCommands.contains(ListenService.COMMAND_PARAGRAPH_FORWARD))
+        } finally {
+            stop(service)
+        }
+    }
+
+    @Test
+    fun androidAutoBrowsesTheQueueAndTheLatestPostsAndPlaysOne() {
+        val service = Robolectric.buildService(ListenService::class.java).create().get()
+        try {
+            val app = service.application as ListenTestApp
+            app.engine.canWriteFiles = false
+            app.queued = listOf(QueuedPost(2, "A longer post", "A blog"))
+            app.latest = listOf(QueuedPost(1, "A short post", "A blog"), QueuedPost(2, "A longer post", "A blog"))
+            val session = service.session!!
+            val auto = controller("com.google.android.projection.gearhead", 10_124)
+            val root = service.callback.onGetLibraryRoot(session, auto, null).get().value!!
+            assertEquals(ListenService.ROOT_ID, root.mediaId)
+            val lists = service.callback.onGetChildren(session, auto, root.mediaId, 0, 10, null).get().value!!
+            assertEquals(listOf("Listen next", "Latest posts"), lists.map { it.mediaMetadata.title.toString() })
+            assertTrue(lists.all { it.mediaMetadata.isBrowsable == true })
+            val queue = service.callback.onGetChildren(session, auto, ListenService.QUEUE_ID, 0, 10, null).get().value!!
+            assertEquals(listOf("A longer post"), queue.map { it.mediaMetadata.title.toString() })
+            val latest = service.callback.onGetChildren(session, auto, ListenService.LATEST_ID, 0, 1, null).get().value!!
+            assertEquals("a page of one", listOf(ListenService.postMediaId(1)), latest.map { it.mediaId })
+            assertTrue(latest.single().mediaMetadata.isPlayable == true)
+            assertTrue("the post's picture is Rex's icon", latest.single().mediaMetadata.artworkData?.isNotEmpty() == true)
+            // Choosing a post plays it, marked read like any other start. (Not run on: the fake engine speaks the
+            // whole post at once when the main thread runs.)
+            val player = service.player
+            player.setMediaItem(queue.single())
+            assertEquals(2L, app.listenState.now.value?.entryId)
+            assertEquals(listOf(2L), app.started)
+            assertTrue(player.mediaMetadata.artworkData?.isNotEmpty() == true)
+            // Anything that isn't a post is refused
+            assertTrue(runCatching { service.callback.onAddMediaItems(session, auto, mutableListOf(androidx.media3.common.MediaItem.fromUri("https://example.com/a.mp3"))).get() }.isFailure)
+        } finally {
+            stop(service)
+        }
     }
 
     @Test

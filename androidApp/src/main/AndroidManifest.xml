@@ -33,7 +33,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Listening: the media session for the lock screen, the notification and headphones -->
+        <!-- Android Auto lists Rex's listening queue and latest posts (titles only) -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Listening: the media session for the lock screen, the notification, headphones and Android Auto.
+             Exported so the system and the car can reach it; the service itself refuses any other app. -->
         <service
             android:name=".listen.ListenService"
             android:exported="true"

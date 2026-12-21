@@ -265,7 +265,18 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 
 ## Listening
 
-Rex can read a post aloud with your phone's own text-to-speech voices, the ones in Android's text-to-speech settings (Google's, Samsung's, RHVoice or another engine you installed). Nothing is sent anywhere: the voices work without the network, and Rex offers only voices that do. The Listen button in the reader is still to come; for now, Settings → Listening has **Play a sample**, which reads a few sentences with your choices.
+Rex can read a post aloud with your phone's own text-to-speech voices, the ones in Android's text-to-speech settings (Google's, Samsung's, RHVoice or another engine you installed). Nothing is sent anywhere: the voices work without the network, and Rex offers only voices that do.
+
+The Listen button is off until you turn on Settings → Listening → **Listen button**; with it off, the reader's bar keeps its five buttons and nothing changes for anyone who doesn't listen. With it on:
+
+- **Listen** (headphones) sits in the reader's bar between Full article and Share. It starts at the paragraph at the top of the screen, or at the start when you're at the top of the post, and becomes pause, and play again when paused, while that post plays. Rex can't ask the page which paragraph is on screen (its JavaScript is off), so it works this out from how far down the page you are; on a post with many pictures it may start a paragraph or two off.
+- While the post plays and its reader is open, the sentence being read is highlighted and the page follows it, as "find in page" does. If a sentence appears twice in the post, both copies light up; a sentence that can't be found isn't highlighted.
+- **Listen next**, in the post menu (a long press on a post on Home, a blog's page, Digest or search), queues the post to play after the one playing. With nothing playing, it starts the post. Queued posts play on in order, each from where its listening last stopped, and the queue is kept when Rex closes.
+- A long press on the Listen button, or on the now-playing bar, shows the queue: remove a post with ×, or drag it by its handle to another place (screen readers offer Move up and Move down).
+
+Rex remembers the last sentence played of each post. Opening a post you listened to more recently than you scrolled it opens at that sentence, highlighted until you touch the page, and Listen carries on from there; scroll first, and Listen starts from the screen. A post played to its end starts again at the top.
+
+While something plays, a slim bar at the foot of Home, Digest, a blog's page and Search shows its title with play and pause; tap it to open the post. The bar and playback from the lock screen, headphones and the car work whether the Listen button is on or off. Settings → Listening also has **Play a sample**, which reads a few sentences with your choices.
 
 Rex reads the post one sentence at a time, as a podcast app plays episodes. It goes on with the screen off and shows on the lock screen and in the notification, where play and pause, back and forward a sentence, and back and forward a paragraph work. Back within the first two seconds of a sentence goes to the sentence before; later, it starts the sentence again. Headphone buttons play, pause and skip; unplugging headphones or disconnecting Bluetooth pauses, and so does a call. Starting to listen to a post marks it read, as opening it does.
 
@@ -276,7 +287,12 @@ Settings → Listening:
 - **Voice:** the phone's default voice, or any installed voice that works without the network. A voice chosen on another device and missing here is kept by name, and the phone's default reads meanwhile.
 - **Speed:** 0.75× to 2×, in quarter steps. A speed changed from outside Rex, such as a watch or a car, becomes the new choice.
 - **Read footnotes:** off, footnotes are skipped; on, each is read after the paragraph that cites it, introduced as "Footnote". Footnote numbers are never read.
+- **Listen button:** the reader's Listen button and Listen next in the post menu, as above. Off unless turned on.
 - **Voice settings** opens Android's text-to-speech settings, where voices are installed.
+
+**Android Auto** lists two things in the car: the Listen next queue and the latest posts from your Front and Shelf blogs, titles only. Choosing one plays it. Android Auto lists only apps installed from the Play Store unless its developer setting for unknown sources is on (in Android Auto's settings, tap the version number repeatedly to unlock its developer settings, then turn on unknown sources there).
+
+Only Rex, the phone's own system (the lock screen, the notification, Bluetooth and headsets) and Android Auto can see or control what Rex is reading; other apps on the phone can't connect to it.
 
 Rex keeps the speech for the next few sentences in its cache, deletes each sentence once it has played, and deletes the rest when listening stops; the cache never holds more than 50 MB.
 
@@ -287,7 +303,7 @@ Miniflux keeps your subscriptions, posts, and read and starred status, so every 
 - each blog's level, whether you set it by hand, and the order of Front
 - each blog's "Always load full article"
 - theme, font, text size, line spacing and posts per blog, the level new blogs start on, and how often the Digest comes out
-- Listening's voice (by name), speed and "Read footnotes"
+- Listening's voice (by name), speed, "Read footnotes" and "Listen button"
 - Rex's suggestions you accepted, dismissed or undid, so a dismissed one stays quiet on the new device
 - the posts you opened in Rex, and since when Rex has recorded them, so suggestions don't start their 30-day wait again
 - your rules, your thumbs-downs, and the rules Rex offered that you answered, so a declined one stays declined

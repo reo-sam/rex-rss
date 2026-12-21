@@ -71,28 +71,37 @@ class ListenReaderUiTest {
     private val five = listOf("readToggle", "starToggle", "nextPost", "fullArticle", "share")
 
     @Test
+    fun theSwitchInSettingsIsOffUntilTurnedOn() = runComposeUiTest {
+        val rex = app()
+        setContent { ListeningSection(rex, FakeListen(rex)) }
+        onNodeWithTag("listenButtonSwitch").assertIsOff().performClick()
+        onNodeWithTag("listenButtonSwitch").assertIsOn()
+        assertTrue(rex.repo.listenButton)
+        assertTrue(rex.listenButton.value)
+    }
+
+    @Test
     fun theSwitchAddsListenBetweenFullArticleAndShare() = runComposeUiTest {
         val rex = app()
         val listen = FakeListen(rex)
         setContent { Box(Modifier.requiredWidth(360.dp).height(720.dp)) { App(rex, phone(listen)) } }
         waitUntil { onAllNodesWithTag("post-11").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("post-11").performClick()
+        waitUntil { onAllNodesWithTag("readerBar").fetchSemanticsNodes().isNotEmpty() }
         // Off, as in 0.5.0: five buttons
         five.forEach { onNodeWithTag(it).assertExists() }
         onNodeWithTag("listen").assertDoesNotExist()
-        onNodeWithTag("back").performClick()
-        onNodeWithTag("settings").performClick()
-        onNodeWithTag("listenButtonSwitch").performScrollTo().assertIsOff().performClick()
-        onNodeWithTag("listenButtonSwitch").assertIsOn()
-        assertTrue(rex.repo.listenButton)
-        onNodeWithTag("back").performClick()
-        onNodeWithTag("post-11").performClick()
         // On: six, Listen between Full article and Share, still one row that fits a narrow phone
+        rex.setListenButton(true)
+        waitUntil { onAllNodesWithTag("listen").fetchSemanticsNodes().isNotEmpty() }
         val six = listOf("readToggle", "starToggle", "nextPost", "fullArticle", "listen", "share")
         val bounds = six.map { onNodeWithTag(it, useUnmergedTree = true).getBoundsInRoot() }
         assertTrue(bounds.all { it.top == bounds[0].top }, "one row: $bounds")
         assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left }, "in order: $bounds")
         assertTrue(onNodeWithTag("readerBar").getBoundsInRoot().right <= 360.dp)
+        // and off again
+        rex.setListenButton(false)
+        waitUntil { onAllNodesWithTag("listen").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

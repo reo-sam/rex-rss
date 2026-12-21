@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.wav.WavExtractor
+import io.github.reosam.rex.data.QueuedPost
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.ListenState
@@ -39,6 +40,17 @@ interface ListenHost {
     /** The queued post to play when one ends, taken off the queue, and the sentence to start at; null when none. */
     fun nextToListen(): Pair<ListenPost, Int>? = null
 
+    /** Where listening to [post] picks up when it is chosen in the car: where it stopped, or its start. */
+    fun resumeSentence(post: ListenPost): Int = 0
+
+    /** Android Auto's lists: the Listen next queue, and the newest posts of Front and Shelf blogs. */
+    fun queuedPosts(): List<QueuedPost> = emptyList()
+
+    fun latestPosts(): List<QueuedPost> = emptyList()
+
+    /** The picture the lock screen, the notification and the car show: Rex's icon, as a PNG. */
+    fun artwork(context: Context): ByteArray? = iconPng(context)
+
     fun speechEngine(context: Context): SpeechEngine = TtsSpeechEngine(context)
 
     fun exoPlayer(context: Context): ExoPlayer = speechExoPlayer(context)
@@ -58,3 +70,17 @@ fun speechExoPlayer(
     val wavFiles = ProgressiveMediaSource.Factory(FileDataSource.Factory(), WavExtractor.FACTORY)
     return ExoPlayer.Builder(context, audioOnly, wavFiles).setClock(clock).build()
 }
+
+/** Rex's launcher icon drawn at [size] pixels as a PNG; null if it can't be drawn. */
+fun iconPng(context: Context, size: Int = 256): ByteArray? = runCatching {
+    val icon = context.packageManager.getApplicationIcon(context.applicationInfo)
+    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    icon.setBounds(0, 0, size, size)
+    icon.draw(canvas)
+    java.io.ByteArrayOutputStream().use { out ->
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        bitmap.recycle()
+        out.toByteArray()
+    }
+}.getOrNull()

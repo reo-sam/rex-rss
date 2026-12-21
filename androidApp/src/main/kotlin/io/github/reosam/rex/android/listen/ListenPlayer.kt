@@ -44,6 +44,8 @@ class ListenPlayer(
     private val engine: SpeechEngine,
     private val files: SpeechFiles,
     private val exo: ExoPlayer,
+    /** Rex's icon, shown as the post's picture on the lock screen, in the notification and in the car. */
+    private val artwork: ByteArray? = null,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -124,7 +126,7 @@ class ListenPlayer(
         host.listenState.setProblem(null)
         post = listenPost
         savedSentence = -1
-        items = mediaItems(listenPost)
+        items = mediaItems(listenPost, artwork)
         sentence = from.coerceIn(0, listenPost.script.size - 1)
         ended = false
         live = false
@@ -355,6 +357,21 @@ class ListenPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /**
+     * A post chosen from the session's lists (Android Auto): its item's id is [ListenService.postMediaId]. It
+     * plays from where its listening stopped, as when it plays on from the queue.
+     */
+    override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        val item = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
+        val entryId = item?.mediaId?.let(ListenService::entryOf)
+        val chosen = entryId?.let { host.listenPost(it, null) }
+        if (chosen != null) {
+            host.startedListening(chosen.entryId)
+            open(chosen, host.resumeSentence(chosen))
+        }
+        return Futures.immediateVoidFuture()
+    }
+
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleStop(): ListenableFuture<*> {
@@ -400,6 +417,7 @@ class ListenPlayer(
             Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
             Player.COMMAND_SET_SPEED_AND_PITCH,
+            Player.COMMAND_SET_MEDIA_ITEM, // a post chosen in Android Auto's lists
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
             Player.COMMAND_GET_METADATA,
             Player.COMMAND_GET_AUDIO_ATTRIBUTES,
@@ -407,13 +425,14 @@ class ListenPlayer(
         ).build()
 
         /** One item per sentence, each showing the post's title and blog. */
-        private fun mediaItems(post: ListenPost): List<MediaItemData> {
+        private fun mediaItems(post: ListenPost, artwork: ByteArray?): List<MediaItemData> {
             val metadata = MediaMetadata.Builder()
                 .setTitle(post.title)
                 .setDisplayTitle(post.title)
                 .setArtist(post.blogTitle)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
+                .apply { if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
                 .build()
             return List(post.script.size) { n ->
                 MediaItemData.Builder(n)

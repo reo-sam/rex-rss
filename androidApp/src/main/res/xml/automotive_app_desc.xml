@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto: Rex offers its listening service as a media app (M7 Part 3) -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>
