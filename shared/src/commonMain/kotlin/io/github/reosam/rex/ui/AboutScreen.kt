@@ -51,13 +51,23 @@ private val CREDITS = listOf(
 
 /** About: Rex's licence, the bundled fonts with their licences, and other credits. */
 @Composable
-fun AboutScreen(licenceText: (String) -> String?, openUrl: (String) -> Unit, modifier: Modifier = Modifier) {
+fun AboutScreen(
+    licenceText: (String) -> String?,
+    openUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** This copy's version, as "0.6.0"; nothing is shown when empty. */
+    version: String = "",
+) {
     var open by remember { mutableStateOf<String?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Rex", style = MaterialTheme.typography.titleLarge)
+        if (version.isNotBlank()) {
+            Text("Version $version", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("aboutVersion"))
+        }
         Text("A calm feed reader that works on its own or with your Miniflux server. Free software under the GNU General Public License, version 3 or later.",
             style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { openUrl("https://github.com/reo-sam/rex-rss") }) { Text("Source code") }

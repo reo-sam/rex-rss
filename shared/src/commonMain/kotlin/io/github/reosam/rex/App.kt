@@ -331,7 +331,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     },
                     modifier = inner,
                 )
-                Screen.About -> AboutScreen(platform::licenceText, platform::openUrl, inner)
+                Screen.About -> AboutScreen(platform::licenceText, platform::openUrl, inner, version = rex.appVersion)
                 Screen.Help -> HelpScreen(inner)
                 Screen.CrashReports -> CrashReportsScreen(
                     reports = rex.crashReports,

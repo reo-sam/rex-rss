@@ -44,6 +44,8 @@ class AboutTest {
         setContent { App(rex, platform) }
         onNodeWithTag("settings").performClick()
         onNodeWithTag("aboutButton").performScrollTo().performClick()
+        // The copy's version, under the name (a test app's is "dev")
+        onNodeWithText("Version dev").assertIsDisplayed()
         onNodeWithTag("sponsor").performScrollTo().performClick()
         kotlin.test.assertEquals(listOf("https://github.com/sponsors/reo-sam"), opened)
     }
