@@ -16,6 +16,7 @@ import org.junit.Test
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -52,7 +53,24 @@ class ListenServiceTest {
         return played
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /**
+     * Runs the main thread's waiting tasks, at most [max] of them. Not ShadowLooper.idle(): with a player on
+     * an auto-advancing fake clock, idle() runs for as long as the player has work, which can be for ever.
+     */
+    private fun settle(max: Int = 2_000) {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(max) {
+            if (looper.isIdle) return
+            looper.runOneTask()
+        }
+    }
+
+    /**
+     * The service, created as Android creates it. Not ServiceController.create(), which then idles the main
+     * thread: a player's fake clock, this test's or one left by the test before, can keep that going for ever.
+     */
+    private fun created(): ServiceController<ListenService> =
+        Robolectric.buildService(ListenService::class.java).also { it.get().onCreate() }
 
     /**
      * Destroys the service as Android would. Called directly: Robolectric's own destroy() then runs the main
@@ -66,7 +84,7 @@ class ListenServiceTest {
 
     @Test
     fun startsPlaysATwoSentenceScriptToTheEndAndStops() {
-        val service = Robolectric.buildService(ListenService::class.java).create()
+        val service = created()
         val app = service.get().application as ListenTestApp
         val player = service.get().player
         val played = sentencesPlayed(player)
@@ -95,7 +113,7 @@ class ListenServiceTest {
 
     @Test
     fun aQueuedPostPlaysOnAndEachSentenceIsSavedAsThePlaceListeningStopped() {
-        val service = Robolectric.buildService(ListenService::class.java).create()
+        val service = created()
         val app = service.get().application as ListenTestApp
         app.engine.canWriteFiles = false // live: one sentence after another, as fast as the test runs
         app.queue += 2L
@@ -118,7 +136,7 @@ class ListenServiceTest {
 
     @Test
     fun onlyRexTheSystemAndAndroidAutoMayConnect() {
-        val service = Robolectric.buildService(ListenService::class.java).create().get()
+        val service = created().get()
         try {
             val session = service.session!!
             // Robolectric has no platform key: a made-up system app stands in for the phone's own apps
@@ -147,7 +165,7 @@ class ListenServiceTest {
 
     @Test
     fun androidAutoBrowsesTheQueueAndTheLatestPostsAndPlaysOne() {
-        val service = Robolectric.buildService(ListenService::class.java).create().get()
+        val service = created().get()
         try {
             val app = service.application as ListenTestApp
             app.engine.canWriteFiles = false
@@ -182,7 +200,7 @@ class ListenServiceTest {
 
     @Test
     fun anEngineThatCantWriteFilesSpeaksLiveWithTheSameSentences() {
-        val service = Robolectric.buildService(ListenService::class.java).create()
+        val service = created()
         val app = service.get().application as ListenTestApp
         app.engine.canWriteFiles = false
         val player = service.get().player
@@ -196,13 +214,13 @@ class ListenServiceTest {
 
     @Test
     fun previousNextAndParagraphsMoveBySentenceAndParagraph() {
-        val service = Robolectric.buildService(ListenService::class.java).create()
+        val service = created()
         val app = service.get().application as ListenTestApp
         app.engine.canWriteFiles = false // live, so the sentence changes only when asked
         val player = service.get().player
         service.get().command(ListenService.ACTION_LISTEN, listen(2, sentence = 3))
         player.pause()
-        idle()
+        settle()
         assertEquals(3, player.currentMediaItemIndex) // "Three."
         player.seekToNext()
         assertEquals(4, player.currentMediaItemIndex)
@@ -220,7 +238,7 @@ class ListenServiceTest {
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals(1.5f, app.listenSettings.speed)
         service.get().command(ListenService.ACTION_STOP, Bundle.EMPTY)
-        idle()
+        settle()
         assertEquals(Player.STATE_IDLE, player.playbackState)
         assertNull(app.listenState.now.value)
         stop(service.get())
@@ -228,7 +246,7 @@ class ListenServiceTest {
 
     @Test
     fun aMissingVoiceIsReportedForTheReader() {
-        val service = Robolectric.buildService(ListenService::class.java).create()
+        val service = created()
         val app = service.get().application as ListenTestApp
         app.listenPostOverride = io.github.reosam.rex.listen.ListenPost(3, "हिंदी", "A blog",
             io.github.reosam.rex.listen.speechScript("Title", "", "",
