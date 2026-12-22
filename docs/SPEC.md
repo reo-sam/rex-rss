@@ -213,7 +213,8 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 Still to come, in order:
 
 1. **M8 Wider release.** Share-to-subscribe from the browser, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and a weekly copy of the settings file to a folder you choose, off until switched on, so a phone used without Miniflux has something to restore from. The Play Store is set aside: a new personal account must first run a 14-day closed test with at least 12 testers, for nothing F-Droid and Obtainium don’t already give. *Gate:* Rex is installable from F-Droid.
-2. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
+2. **M9 Desktop reader.** Posts open inside Rex on Windows and Linux, drawn natively in Compose from the same rewritten HTML the phone shows, parsed into blocks: no web engine, so the installers stay small and Rex’s own sheets work over the post. Three parts: blocks and text; pictures, tables and the rest; reading position, Next post and Full article. The brief is docs/tasks/M9.md. *Gate:* on the owner’s Windows PC, posts read as well as on the phone.
+3. **Later, if wanted:** Chef's Choice scoring, levels and rules kept in step across devices, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
 
