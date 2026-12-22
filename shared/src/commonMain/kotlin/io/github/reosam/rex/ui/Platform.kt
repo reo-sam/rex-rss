@@ -47,6 +47,9 @@ interface RexPlatform {
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 
+    /** Whether Settings offers "Add a blog" with Miniflux too, not only in phone-only mode: Android, since M8. */
+    val canAddToServer: Boolean get() = false
+
     /** Whether [saveFile] and [openFile] work here; Settings hides export and import where they don't. */
     val canUseFiles: Boolean get() = false
 

@@ -43,7 +43,19 @@ interface FeedSource {
      * Rex no longer keeps. Null when the source has no search of its own, as in phone-only mode.
      */
     suspend fun search(text: String, limit: Int): List<RemoteEntry>? = null
+
+    /**
+     * The feeds the server finds at [address], a page's or a feed's; empty when it finds none. Phone-only
+     * mode looks for feeds itself ([io.github.reosam.rex.local.FeedDiscovery]).
+     */
+    suspend fun discover(address: String): List<RemoteFoundFeed> = throw UnsupportedOperationException("No server")
+
+    /** Subscribes to a feed in [categoryId], or in the server's first category, and returns its id. */
+    suspend fun createFeed(feedUrl: String, categoryId: Long?): Long = throw UnsupportedOperationException("No server")
 }
+
+/** A feed the server found at an address. */
+data class RemoteFoundFeed(val url: String, val title: String)
 
 data class RemoteAccount(val id: Long, val username: String)
 
@@ -107,7 +119,7 @@ sealed class SourceException(message: String, cause: Throwable? = null) : Except
     class NotMiniflux(detail: String) : SourceException("That address doesn't look like a Miniflux server ($detail).")
 
     /** Miniflux answered with an error. */
-    class Server(val status: Int, detail: String) : SourceException("The server answered $status: $detail")
+    class Server(val status: Int, val detail: String) : SourceException("The server answered $status: $detail")
 
     /** Phone-only mode on mobile data with "Fetch on mobile data" off. */
     class WaitingForWifi : SourceException("Fetching waits for Wi-Fi: Fetch on mobile data is off in Settings.")

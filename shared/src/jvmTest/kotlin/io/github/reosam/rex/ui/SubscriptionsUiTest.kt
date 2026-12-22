@@ -145,10 +145,10 @@ class SubscriptionsUiTest {
     }
 
     @Test
-    fun withMinifluxThereIsNoAddOrUnsubscribeButExportStays() = runComposeUiTest {
+    fun onTheDesktopWithMinifluxThereIsNoAddOrUnsubscribeButExportStays() = runComposeUiTest {
         val rex = testApp()
         runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
-        val platform = RecordingPlatform()
+        val platform = RecordingPlatform(desktop = true)
         setContent { App(rex, platform) }
         onNodeWithTag("settings").performClick()
         assertTrue(runCatching { onNodeWithTag("addBlog").assertExists() }.isFailure)

@@ -520,6 +520,23 @@ jobs:
         if: always()
         run: cat shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.sync.SyncIntegrationTest.xml || true
 
+      # Add a blog with Miniflux (M8): a made-up blog put beside the generated feeds is found by the server,
+      # subscribed to and synced, then taken away again, so the counts the steps below check stay the same.
+      - name: Add a blog through the test server (discover, create, sync, the level for new blogs)
+        env:
+          REX_TEST_SERVER: http://localhost:8080
+          REX_TEST_USER: admin
+          REX_TEST_PASSWORD: test123
+          REX_TEST_FEEDS: ${{ github.workspace }}/feeds
+        run: >
+          ./gradlew --console=plain :shared:jvmTest
+          --tests io.github.reosam.rex.sync.AddBlogIntegrationTest
+
+      - name: Add a blog report
+        if: always()
+        run: |
+          grep -ho 'AddBlogIntegrationTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.sync.AddBlogIntegrationTest.xml || true
+
       # The reader's rewriting (footnotes, embeds, images, tables) over all 443 posts. It prints only
       # counts and post ids: this log is public and the posts are not.
       - name: Reader rewriting over every real post

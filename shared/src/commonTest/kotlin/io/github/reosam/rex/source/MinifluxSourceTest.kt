@@ -91,6 +91,36 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun discoversFeedsAndSubscribes() = runTest {
+        val s = source { req ->
+            if (req.url.encodedPath == "/v1/discover") {
+                respond("""[{"title":"Posts","url":"https://blog.example/feed","type":"atom"}]""", HttpStatusCode.OK, jsonHeaders)
+            } else respond("""{"feed_id":262}""", HttpStatusCode.Created, jsonHeaders)
+        }
+        assertEquals(listOf(RemoteFoundFeed("https://blog.example/feed", "Posts")), s.discover("https://blog.example/a-post"))
+        assertEquals(HttpMethod.Post, requests.last().method)
+        assertEquals("""{"url":"https://blog.example/a-post"}""", requests.last().body.toByteArray().decodeToString())
+        assertEquals(262, s.createFeed("https://blog.example/feed", 22))
+        assertEquals("/v1/feeds", requests.last().url.encodedPath)
+        assertEquals("""{"feed_url":"https://blog.example/feed","category_id":22}""", requests.last().body.toByteArray().decodeToString())
+        // Without a category the server uses its first
+        s.createFeed("https://blog.example/feed", null)
+        assertEquals("""{"feed_url":"https://blog.example/feed"}""", requests.last().body.toByteArray().decodeToString())
+    }
+
+    @Test
+    fun discoveryTellsNoFeedFromAServersError() = runTest {
+        val none = source { respond("""{"error_message":"Resource Not Found"}""", HttpStatusCode.NotFound, jsonHeaders) }
+        assertEquals(emptyList(), none.discover("https://blog.example/"))
+        val old = source { respond("404 page not found", HttpStatusCode.NotFound) }
+        assertFailsWith<SourceException.NotMiniflux> { old.discover("https://blog.example/") }
+        val broken = source { respond("""{"error_message":"This website is unreachable"}""", HttpStatusCode.InternalServerError, jsonHeaders) }
+        assertEquals("This website is unreachable", assertFailsWith<SourceException.Server> { broken.discover("https://blog.example/") }.detail)
+        val refused = source { respond("""{"error_message":"This feed already exists."}""", HttpStatusCode.BadRequest, jsonHeaders) }
+        assertEquals("This feed already exists.", assertFailsWith<SourceException.Server> { refused.createFeed("https://blog.example/feed", 1) }.detail)
+    }
+
+    @Test
     fun wrongKeyIsUnauthorized() = runTest {
         val s = source { respond("""{"error_message":"Access Unauthorized"}""", HttpStatusCode.Unauthorized, jsonHeaders) }
         assertFailsWith<SourceException.Unauthorized> { s.me() }

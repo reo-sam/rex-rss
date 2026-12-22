@@ -129,6 +129,8 @@ class SubscriptionsTest {
         assertEquals("http://example.com/feed", FeedDiscovery.normalizeAddress("http://example.com/feed"))
         assertNull(FeedDiscovery.normalizeAddress("ftp://example.com"))
         assertNull(FeedDiscovery.normalizeAddress("hello"))
+        assertEquals("http://bridge/feed", FeedDiscovery.normalizeAddress("http://bridge/feed"))
+        assertNull(FeedDiscovery.normalizeAddress("https://"))
         assertEquals(
             listOf("https://a.example/blog/feed", "https://a.example/blog/rss", "https://a.example/blog/atom.xml",
                 "https://a.example/blog/index.xml", "https://a.example/blog/feed.xml",

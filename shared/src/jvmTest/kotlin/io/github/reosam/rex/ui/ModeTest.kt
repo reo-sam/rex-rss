@@ -214,7 +214,9 @@ class ModeTest {
         onNodeWithTag("settings").performClick()
         onNodeWithTag("mode").assertTextContains("Miniflux")
         onNodeWithTag("serverUrl").assertTextContains("http://100.64.0.1")
-        onNodeWithTag("addBlog").assertDoesNotExist()
+        onNodeWithTag("addBlog").assertExists()
+        // Miniflux imports OPML itself
+        onNodeWithTag("importOpml").assertDoesNotExist()
         onNodeWithTag("signOut").performScrollTo().assertTextContains("Sign out").performClick()
         onNodeWithTag("signOutText").assertTextContains("Nothing changes on the server", substring = true)
     }

@@ -308,7 +308,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         fetchOnMobileData = it
                         platform.fetchingRulesChanged()
                     },
-                    blogs = if (rex.isPhoneOnly) {
+                    blogs = if (rex.isPhoneOnly || platform.canAddToServer) {
                         { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog) }, onImported = { syncNow() }) }
                     } else null,
                     listening = platform.listen?.let { listen -> { ListeningSection(rex, listen) } },

@@ -18,7 +18,10 @@ import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.local.OpmlException
 
-/** Phone-only mode's Settings → Blogs: Add a blog, and Import OPML where files can be opened. */
+/**
+ * Settings → Blogs: Add a blog, and in phone-only mode Import OPML where files can be opened (with Miniflux,
+ * the server imports OPML).
+ */
 @Composable
 fun BlogsSection(rex: RexApp, platform: RexPlatform, onAddBlog: () -> Unit, onImported: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
@@ -26,7 +29,7 @@ fun BlogsSection(rex: RexApp, platform: RexPlatform, onAddBlog: () -> Unit, onIm
         Text("Blogs", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onAddBlog, modifier = Modifier.testTag("addBlog")) { Text("Add a blog") }
-            if (platform.canUseFiles) {
+            if (rex.isPhoneOnly && platform.canUseFiles) {
                 OutlinedButton(
                     onClick = {
                         message = null

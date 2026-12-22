@@ -14,6 +14,7 @@ import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.source.EntryQuery
 import io.github.reosam.rex.source.FeedSource
+import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.RemoteEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -87,25 +88,7 @@ class SyncEngine(
             e
         }
 
-        val categories = source.categories()
-        val feeds = source.feeds()
-        db.transaction {
-            categories.forEach { q.upsertCategory(it.id, it.title) }
-            // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
-            val known = q.allFeeds().executeAsList().map { it.id }.toSet()
-            val startLevel = q.getValue(RexRepository.KEY_NEW_BLOG_LEVEL).executeAsOneOrNull()?.toLongOrNull()
-                ?.let { Level.fromCode(it) } ?: Level.Shelf
-            feeds.forEach { q.upsertFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.categoryId, it.id) }
-            if (startLevel != Level.Shelf) {
-                var front = q.maxFrontOrder().executeAsOne().maxOrder ?: -1L
-                for (f in feeds) {
-                    if (f.id in known || q.levelFor(f.id).executeAsOneOrNull() != null) continue
-                    val order = if (startLevel == Level.Front) ++front else 0L
-                    q.setLevel(f.id, startLevel.code, 0, order, now())
-                }
-            }
-            q.markFeedsRemovedExcept(feeds.map { it.id })
-        }
+        refreshFeeds(source)
 
         val lastFull = q.getValue(KEY_LAST_FULL_SYNC).executeAsOneOrNull()?.toLongOrNull()
         val lastStart = q.getValue(KEY_LAST_SYNC_START).executeAsOneOrNull()?.toLongOrNull()
@@ -159,6 +142,34 @@ class SyncEngine(
         q.refreshLastPublished()
         if (refreshError != null) throw refreshError
         return SyncReport(full, pushed, fetched, gone)
+    }
+
+    /**
+     * Brings the categories and the list of blogs in line with the source, without their posts, and returns
+     * the categories in the source's order. One transaction, so it may run beside a sync ("Add a blog" asks
+     * which blogs the server has now while the first sync is still bringing posts).
+     */
+    suspend fun refreshFeeds(source: FeedSource): List<RemoteCategory> {
+        val categories = source.categories()
+        val feeds = source.feeds()
+        db.transaction {
+            categories.forEach { q.upsertCategory(it.id, it.title) }
+            // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
+            val known = q.allFeeds().executeAsList().map { it.id }.toSet()
+            val startLevel = q.getValue(RexRepository.KEY_NEW_BLOG_LEVEL).executeAsOneOrNull()?.toLongOrNull()
+                ?.let { Level.fromCode(it) } ?: Level.Shelf
+            feeds.forEach { q.upsertFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.categoryId, it.id) }
+            if (startLevel != Level.Shelf) {
+                var front = q.maxFrontOrder().executeAsOne().maxOrder ?: -1L
+                for (f in feeds) {
+                    if (f.id in known || q.levelFor(f.id).executeAsOneOrNull() != null) continue
+                    val order = if (startLevel == Level.Front) ++front else 0L
+                    q.setLevel(f.id, startLevel.code, 0, order, now())
+                }
+            }
+            q.markFeedsRemovedExcept(feeds.map { it.id })
+        }
+        return categories
     }
 
     private suspend fun push(source: FeedSource): Int = pushRead(source) + pushStars(source)

@@ -30,7 +30,10 @@ import io.github.reosam.rex.local.FeedDiscovery
 import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.local.FoundFeed
 import io.github.reosam.rex.local.LocalStore
+import io.github.reosam.rex.local.DiscoveryException
+import io.github.reosam.rex.local.FeedLink
 import io.github.reosam.rex.local.OpmlBlog
+import io.github.reosam.rex.local.isCommentsFeed
 import io.github.reosam.rex.local.addressKey
 import io.github.reosam.rex.local.parseOpml
 import io.github.reosam.rex.local.writeOpml
@@ -42,6 +45,7 @@ import io.github.reosam.rex.source.LocalFeedSource
 import io.github.reosam.rex.source.HttpPageFetcher
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.source.PageFetcher
+import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
@@ -227,19 +231,44 @@ class RexApp(
         /** The address is a blog you follow already. */
         data class Followed(val blog: FollowedBlog) : BlogLookup
 
-        /** The feeds there, to pick from. */
-        data class Found(val feeds: List<FoundFeed>) : BlogLookup
+        /** The feeds there, to pick from, and the server's categories to put one in (none in phone-only mode). */
+        data class Found(val feeds: List<FoundFeed>, val categories: List<RemoteCategory> = emptyList()) : BlogLookup
     }
 
     data class FollowedBlog(val id: Long, val title: String)
 
     /**
      * "Add a blog": the blog you follow at a feed or site address or, when there is none (or [otherFeeds]
-     * asks for the site's other feeds), the feeds found there. Throws [io.github.reosam.rex.local.DiscoveryException].
+     * asks for the site's other feeds), the feeds found there. With Miniflux the server looks for them.
+     * Throws [io.github.reosam.rex.local.DiscoveryException], or [SourceException] with Miniflux.
      */
     suspend fun lookUp(address: String, otherFeeds: Boolean = false): BlogLookup {
         if (!otherFeeds) followedBlog(address)?.let { return BlogLookup.Followed(it) }
-        return BlogLookup.Found(findFeeds(address))
+        if (isPhoneOnly) return BlogLookup.Found(findFeeds(address))
+        val source = source() ?: throw SourceException.Unreachable(null)
+        // The blog may have been added on the server's own pages, or the first sync may still be running
+        val categories = tracked { engine.refreshFeeds(source) }
+        if (!otherFeeds) followedBlog(address)?.let { return BlogLookup.Followed(it) }
+        return BlogLookup.Found(findOnServer(source, address), categories)
+    }
+
+    /** As [FeedDiscovery] does on the phone: a bare domain that fails is tried at www., comments feeds go last. */
+    private suspend fun findOnServer(source: FeedSource, input: String): List<FoundFeed> {
+        val address = FeedDiscovery.normalizeAddress(input) ?: throw DiscoveryException("That isn't a web address.")
+        var problem: SourceException.Server? = null
+        for (attempt in listOfNotNull(address, FeedDiscovery.wwwVariant(input, address))) {
+            val found = try {
+                source.discover(attempt)
+            } catch (e: SourceException.Server) {
+                problem = problem ?: e
+                continue
+            }
+            val feeds = found.distinctBy { it.url }
+            return feeds.filterNot { isCommentsFeed(FeedLink(it.url, it.title)) }.ifEmpty { feeds }
+                .map { FoundFeed(it.url, feed = null, serverTitle = it.title) }
+                .ifEmpty { throw DiscoveryException("Found no feed at that address.") }
+        }
+        throw problem!!
     }
 
     /** The blog you follow whose feed, or else whose site, is at [address]; http or https, with or without www. */
@@ -263,7 +292,7 @@ class RexApp(
         if (isPhoneOnly) db.rexQueries.localFeeds().executeAsList().map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
         else db.rexQueries.allFeeds().executeAsList().filter { it.removed == 0L }.map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
 
-    /** The feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
+    /** Phone-only mode: the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
     suspend fun findFeeds(address: String): List<FoundFeed> = discovery.discover(address)
 
     /** The blog already subscribed at [feedUrl] in phone-only mode, if any. */
@@ -271,17 +300,25 @@ class RexApp(
         db.rexQueries.localFeedByUrl(feedUrl).executeAsOneOrNull()?.takeIf { it.removedAt == null }?.id
 
     /**
-     * Subscribes to a feed found by [findFeeds] in phone-only mode, with the posts already fetched, and
-     * syncs so it appears on the "New blogs start on" level. Returns the blog's id.
+     * Subscribes to a feed found by [lookUp] and syncs so it appears on the "New blogs start on" level.
+     * Phone-only mode keeps the posts already fetched; with Miniflux the server subscribes, in [categoryId] or
+     * its first category, and a refusal is thrown as [SourceException]. Returns the blog's id. If the sync
+     * after it fails, the blog stays subscribed and appears with the next one.
      */
-    suspend fun addBlog(found: FoundFeed): Long = tracked { addBlogNow(found) }
+    suspend fun addBlog(found: FoundFeed, categoryId: Long? = null): Long = tracked {
+        if (isPhoneOnly) addBlogNow(found) else {
+            val source = source() ?: throw SourceException.Unreachable(null)
+            source.createFeed(found.url, categoryId).also { runCatching { sync() } }
+        }
+    }
 
     private suspend fun addBlogNow(found: FoundFeed): Long {
+        val feed = requireNotNull(found.feed) { "found by a server" }
         purgeUnsubscribed(now())
         subscribedAt(found.url)?.let { return it }
         val id = LocalStore(db, now).run {
-            val id = subscribe(found.url, found.title, found.feed.siteUrl)
-            store(id, found.feed)
+            val id = subscribe(found.url, found.title, feed.siteUrl)
+            store(id, feed)
             id
         }
         localFetch.prune(id)

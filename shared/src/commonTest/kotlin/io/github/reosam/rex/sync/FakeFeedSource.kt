@@ -7,6 +7,7 @@ import io.github.reosam.rex.source.RemoteAccount
 import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.RemoteEntry
 import io.github.reosam.rex.source.RemoteFeed
+import io.github.reosam.rex.source.RemoteFoundFeed
 import io.github.reosam.rex.source.SourceException
 
 /** An in-memory Miniflux that behaves like the real API for what Rex uses. */
@@ -40,7 +41,8 @@ class FakeFeedSource : FeedSource {
 
     override suspend fun me() = check().let { RemoteAccount(1, "admin") }
     override suspend fun feeds(): List<RemoteFeed> = check().let { feeds.toList() }
-    override suspend fun categories() = check().let { listOf(RemoteCategory(1, "All")) }
+    val serverCategories = mutableListOf(RemoteCategory(1, "All"))
+    override suspend fun categories(): List<RemoteCategory> = check().let { serverCategories.toList() }
 
     override suspend fun entries(query: EntryQuery): EntryPage {
         check()
@@ -88,6 +90,31 @@ class FakeFeedSource : FeedSource {
         val words = text.lowercase().split(Regex("\\W+")).filter { it.isNotEmpty() }
         return byId().filter { e -> words.all { w -> (e.title + " " + e.content).lowercase().contains(w) } }
             .sortedByDescending { it.published }.take(limit)
+    }
+
+    /** The feeds discovery finds, by the address asked for; an address missing here can't be opened. */
+    val discoverable = mutableMapOf<String, List<RemoteFoundFeed>>()
+    val discoveries = mutableListOf<String>()
+    val created = mutableListOf<Pair<String, Long?>>()
+    /** The network goes right after the server has subscribed. */
+    var offlineAfterCreating = false
+
+    override suspend fun discover(address: String): List<RemoteFoundFeed> {
+        check()
+        discoveries += address
+        return discoverable[address] ?: throw SourceException.Server(500, "unable to open the page (Status Code = 404)")
+    }
+
+    /** Subscribes with one post, as Miniflux does before it answers; refuses a feed it has. */
+    override suspend fun createFeed(feedUrl: String, categoryId: Long?): Long {
+        check()
+        if (feeds.any { it.feedUrl == feedUrl }) throw SourceException.Server(400, "This feed already exists.")
+        created += feedUrl to categoryId
+        val id = (feeds.maxOfOrNull { it.id } ?: 0) + 1
+        addFeed(id, title = discoverable.values.flatten().firstOrNull { it.url == feedUrl }?.title ?: feedUrl, feedUrl = feedUrl)
+        addEntry((entries.keys.maxOrNull() ?: 0) + 1, id, published = 1_799_000_000_000L)
+        if (offlineAfterCreating) offline = true
+        return id
     }
 
     /** A change made in the Miniflux web interface. */
