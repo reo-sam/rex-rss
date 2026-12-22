@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,11 +26,11 @@ actual fun NoteBody(note: PostNote, html: String, baseUrl: String, background: C
     val blocks = remember(note) { readerBlocks(note.html, baseUrl) }
     BoxWithConstraints(modifier) {
         val width = maxWidth - 40.dp
-        SelectionContainer {
+        CompositionLocalProvider(LocalPostPictures provides rememberPostPictures(baseUrl, look, note)) { SelectionContainer {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp).testTag("noteText")) {
                 Text("Note ${note.label}", style = look.plain(0.8f, 1.4f, look.muted), modifier = Modifier.padding(bottom = look.ems(0.5f)))
                 BlockColumn(blocks, look, width, onLink)
             }
-        }
+        } }
     }
 }

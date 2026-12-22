@@ -31,7 +31,8 @@ sealed interface ReaderBlock {
     /**
      * A picture on its own line. [src] is what the page shows, empty when the post gives no address; [link]
      * is where a click goes: a `rex-image:` address (the viewer, with the largest version) or the page the
-     * picture links to. [width] and [height] are what the post says, in CSS pixels.
+     * picture links to. [width] and [height] are what the post says, in CSS pixels. [sources] are the other
+     * sizes the post offers it in (its `srcset`), for [sourceFor] to choose from.
      */
     data class Image(
         val src: String,
@@ -40,6 +41,7 @@ sealed interface ReaderBlock {
         val width: Int? = null,
         val height: Int? = null,
         val link: String? = null,
+        val sources: List<PictureSource> = emptyList(),
     ) : ReaderBlock
 
     /** A table; [caption] is its own `<caption>`, drawn above it. */
@@ -66,6 +68,25 @@ sealed interface ReaderBlock {
     /** A place links in the post can go to: whatever comes next. */
     data class Anchor(val id: String) : ReaderBlock
 }
+
+/** One of the sizes a picture comes in: so many pixels [width], or so many of them to a CSS pixel ([density]). */
+data class PictureSource(val url: String, val width: Int? = null, val density: Double? = null)
+
+/**
+ * The address to load for a picture drawn [px] pixels wide on a screen with [density] pixels to a CSS pixel,
+ * as a browser chooses: the smallest that fills them, or else the largest there is.
+ */
+fun ReaderBlock.Image.sourceFor(px: Int, density: Float): PictureSource {
+    val wanted = width?.let { (it * density).toInt().coerceAtMost(px) } ?: px
+    val sized = sources.filter { it.width != null }.sortedBy { it.width }
+    if (sized.isNotEmpty()) return sized.firstOrNull { it.width!! >= wanted } ?: sized.last()
+    val plain = PictureSource(src)
+    val dense = (sources + listOf(plain).filter { usable(src) }).sortedBy { it.density ?: 1.0 }
+    return dense.firstOrNull { (it.density ?: 1.0) >= density } ?: dense.lastOrNull() ?: plain
+}
+
+/** Not an inline stand-in some pages have until their script puts the picture there. */
+private fun usable(src: String) = src.isNotEmpty() && !src.startsWith("data:", ignoreCase = true)
 
 /** An item of a list; [marker] is what stands before it ("•", "3.", "b."), null for none. */
 data class ListItem(val marker: String?, val blocks: List<ReaderBlock>)
@@ -202,6 +223,9 @@ private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 
 /** A picture this small in either direction is a counting pixel, not something to see. */
 private const val PIXEL = 2
+
+/** Kinds of picture not every reader can draw. */
+private val RARE_KINDS = setOf("image/avif", "image/heic", "image/heif", "image/jxl")
 
 /** A picture at most this tall or wide, in CSS pixels, sits in its sentence as on the page. */
 private const val INLINE_PICTURE = 48
@@ -488,10 +512,13 @@ private class BlockParser(private val baseUrl: String, private val ids: Set<Stri
     private fun image(e: Element, flow: Flow, c: Context) {
         mark(e, flow)
         val picture = e.parent()?.takeIf { it.tagName() == "picture" }
-        val src = e.attr("src").ifBlank {
-            (listOf(e.attr("srcset")) + picture?.select("source[srcset]")?.map { it.attr("srcset") }.orEmpty())
-                .firstNotNullOfOrNull { srcsetCandidates(it).firstOrNull()?.url }.orEmpty()
-        }.trim()
+        // A `<picture>`'s own files only where the img names none: which of them a browser takes depends on more than size
+        val offered = srcsetCandidates(e.attr("srcset")).ifEmpty {
+            if (e.attr("src").isNotBlank()) emptyList()
+            else picture?.select("source[srcset]")?.sortedBy { it.attr("type").lowercase() in RARE_KINDS }
+                ?.firstNotNullOfOrNull { s -> srcsetCandidates(s.attr("srcset")).takeIf { it.isNotEmpty() } }.orEmpty()
+        }
+        val src = e.attr("src").ifBlank { offered.firstOrNull()?.url.orEmpty() }.trim()
         val width = pixels(e.attr("width"))
         val height = pixels(e.attr("height"))
         if (width != null && height != null && width <= PIXEL && height <= PIXEL) return
@@ -500,6 +527,7 @@ private class BlockParser(private val baseUrl: String, private val ids: Set<Stri
         val image = ReaderBlock.Image(
             src = if (src.startsWith("data:", ignoreCase = true) || src.isEmpty()) src else absolute(src),
             alt = alt, width = width, height = height, link = c.link,
+            sources = offered.map { PictureSource(absolute(it.url), it.width, it.density) },
         )
         if (c.pre || inSentence(e, picture, width, height, alt)) flow.add(Inline.Picture(image)) else flow.block(image)
     }

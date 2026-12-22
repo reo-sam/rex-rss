@@ -129,10 +129,27 @@ class ReaderBlocksTest {
     fun ruleBetweenParagraphs() = assertEquals(listOf(para("a"), Rule, para("b")), blocks("<p>a</p><hr><p>b</p>"))
 
     @Test
+    fun theSizeOfAPictureThatFillsItsPlaceIsChosen() {
+        fun chosen(html: String, px: Int, density: Float) = assertIs<Image>(blocks(html).single()).sourceFor(px, density).url.substringAfterLast('/')
+        val wide = "<img src=\"/a.jpg\" srcset=\"/a.jpg 400w, /b.jpg 800w, /c.jpg 1600w\">"
+        assertEquals(listOf("a.jpg", "b.jpg", "c.jpg", "c.jpg"), listOf(300, 680, 1360, 3000).map { chosen(wide, it, 1f) })
+        // A picture the post draws small needs no more than that
+        assertEquals("a.jpg", chosen(wide.replace("<img", "<img width=\"200\""), 1360, 2f))
+        val dense = "<img src=\"/a.jpg\" srcset=\"/b.jpg 2x, /c.jpg 3x\">"
+        assertEquals(listOf("a.jpg", "b.jpg", "b.jpg", "c.jpg"), listOf(1f, 1.5f, 2f, 4f).map { chosen(dense, 680, it) })
+        assertEquals("a.jpg", chosen("<img src=\"/a.jpg\">", 680, 2f))
+        // A stand-in written into the page gives way to the picture
+        assertEquals("b.jpg", chosen("<img src=\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\" srcset=\"/b.jpg 1x\">", 680, 1f))
+        // Of a <picture>'s kinds, one every reader draws
+        assertEquals("b.webp", chosen("<picture><source type=\"image/avif\" srcset=\"/b.avif\"><source type=\"image/webp\" srcset=\"/b.webp\"><img alt=\"b\"></picture>", 680, 1f))
+    }
+
+    @Test
     fun picturesKnowTheirAddressSizeCaptionAndWhereTheyLead() {
         val figure = blocks("<figure><img src=\"/a.jpg\" alt=\"A hill\" width=\"800\" height=\"600\" srcset=\"/a.jpg 800w, /big.jpg 2400w\"><figcaption>The <i>hill</i></figcaption></figure>")
         assertEquals(listOf(Image("https://blog.example/a.jpg", "A hill", text(run("The "), run("hill", style = InlineStyle(italic = true))),
-            800, 600, IMAGE_SCHEME + encodeRexPart("https://blog.example/big.jpg"))), figure)
+            800, 600, IMAGE_SCHEME + encodeRexPart("https://blog.example/big.jpg"),
+            listOf(PictureSource("https://blog.example/a.jpg", 800), PictureSource("https://blog.example/big.jpg", 2400)))), figure)
         // A picture that links to a page keeps the page
         val linked = assertIs<Image>(blocks("<p><a href=\"https://shop.example/\"><img src=\"https://cdn.example/b.png\"></a></p>").single())
         assertEquals("https://shop.example/", linked.link)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,12 +158,12 @@ private fun BlockView(block: ReaderBlock, look: ReaderLook, width: Dp, muted: Bo
     when (block) {
         is ReaderBlock.Paragraph ->
             // The whole width, so that a paragraph running from the right starts at the right
-            if (block.caption) Rich(block.text, look, captionStyle(look), open, Modifier.fillMaxWidth())
-            else Rich(block.text, look, look.body.copy(color = color), open, Modifier.fillMaxWidth().testTag("paragraph"))
+            if (block.caption) Rich(block.text, look, captionStyle(look), open, Modifier.fillMaxWidth(), width = width)
+            else Rich(block.text, look, look.body.copy(color = color), open, Modifier.fillMaxWidth().testTag("paragraph"), width = width)
         is ReaderBlock.Heading -> Rich(
             block.text, look,
             look.body.copy(color = color, fontWeight = FontWeight.Bold, fontSize = (headingSize(block.level) * look.size).sp, lineHeight = 1.3.em),
-            open, Modifier.fillMaxWidth().testTag("heading").semantics { heading() },
+            open, Modifier.fillMaxWidth().testTag("heading").semantics { heading() }, width = width,
         )
         is ReaderBlock.Code -> CodeView(block, look, open)
         is ReaderBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(look.rule))
@@ -171,7 +172,7 @@ private fun BlockView(block: ReaderBlock, look: ReaderLook, width: Dp, muted: Bo
                 Rich(RichText(block.formula.shown), look, look.body.copy(color = color), open, Modifier.testTag("formula"), wrap = false)
             }
         }
-        is ReaderBlock.Image -> ImageStandIn(block, look, open)
+        is ReaderBlock.Image -> PictureView(block, look, width, open)
         is ReaderBlock.Table -> TableView(block, look, width, open)
         is ReaderBlock.Details -> DetailsView(block, look, width, open)
         is ReaderBlock.EmbedCard -> EmbedView(block, look, open)
@@ -181,16 +182,26 @@ private fun BlockView(block: ReaderBlock, look: ReaderLook, width: Dp, muted: Bo
     }
 }
 
-private fun captionStyle(look: ReaderLook) = look.body.copy(color = look.muted, fontSize = (0.85f * look.size).sp, lineHeight = 1.4.em)
+internal fun captionStyle(look: ReaderLook) = look.body.copy(color = look.muted, fontSize = (0.85f * look.size).sp, lineHeight = 1.4.em)
 
-/** Text with its emphasis and links. */
+/** Text with its emphasis, links and pictures, the largest of them [width] wide. */
 @Composable
-private fun Rich(text: RichText, look: ReaderLook, style: TextStyle, open: (String) -> Unit, modifier: Modifier = Modifier, wrap: Boolean = true) {
-    val shown = remember(text, look, open) { annotated(text, look, open) }
-    Text(shown, style = style, modifier = modifier, softWrap = wrap)
+internal fun Rich(
+    text: RichText, look: ReaderLook, style: TextStyle, open: (String) -> Unit, modifier: Modifier = Modifier,
+    wrap: Boolean = true, width: Dp = READER_COLUMN,
+) {
+    val pictures = inlinePictures(text, look, width, open)
+    val here = pictures.map { it != null }
+    val shown = remember(text, look, open, here) { annotated(text, look, here, open) }
+    val content = pictures.withIndex().mapNotNull { (i, p) -> p?.let { pictureId(i) to it } }.toMap()
+    Text(shown, style = style, modifier = modifier, softWrap = wrap, inlineContent = content)
 }
 
-internal fun annotated(text: RichText, look: ReaderLook, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+private fun pictureId(i: Int) = "picture$i"
+
+/** [text] as Compose has it. [here] says which of its pictures, in order, are drawn; the others are their descriptions. */
+internal fun annotated(text: RichText, look: ReaderLook, here: List<Boolean>, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    var picture = 0
     fun run(r: Inline.Run) {
         val s = spanFor(r.style, look)
         if (s == null) append(r.text) else withStyle(s) { append(r.text) }
@@ -200,16 +211,24 @@ internal fun annotated(text: RichText, look: ReaderLook, open: (String) -> Unit)
             is Inline.Run -> run(p)
             is Inline.LineBreak -> append('\n')
             is Inline.Math -> p.formula.shown.forEach(::run)
-            // Until pictures are drawn (Part 2), what the picture says it is
-            is Inline.Picture -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(p.image.alt.ifEmpty { "[picture]" }) }
+            is Inline.Picture -> {
+                val i = picture++
+                val alt = p.image.alt.ifEmpty { "[picture]" }
+                // Copied, a picture is its description
+                if (here.getOrElse(i) { false }) appendInlineContent(pictureId(i), alt)
+                else withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(alt) }
+            }
         }
     }
+    // A picture that is drawn is clicked itself, and has no line under it
+    var seen = 0
+    val links = text.parts.map { if (it is Inline.Picture && here.getOrElse(seen++) { false }) null else it.link }
     var i = 0
     while (i < text.parts.size) {
         // One link however many styles its words have, so it lights up and is found as one
-        val link = text.parts[i].link
+        val link = links[i]
         val from = i
-        while (i < text.parts.size && text.parts[i].link == link) i++
+        while (i < text.parts.size && links[i] == link) i++
         val parts = text.parts.subList(from, i)
         if (link == null) parts.forEach(::part)
         else withLink(
@@ -261,26 +280,10 @@ private fun codeLines(text: RichText): RichText {
     return RichText(parts)
 }
 
-private fun Modifier.box(look: ReaderLook) = border(BorderStroke(1.dp, look.rule), RoundedCornerShape(8.dp))
+internal fun Modifier.box(look: ReaderLook) = border(BorderStroke(1.dp, look.rule), RoundedCornerShape(8.dp))
 
-private fun Modifier.opens(link: String, open: (String) -> Unit) =
+internal fun Modifier.opens(link: String, open: (String) -> Unit) =
     clickable { open(link) }.pointerHoverIcon(PointerIcon.Hand)
-
-/** A picture's place until Part 2 draws it: what it shows in words; a click opens it, or the page it links to. */
-@Composable
-private fun ImageStandIn(image: ReaderBlock.Image, look: ReaderLook, open: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        val link = image.link
-        Text(
-            if (image.alt.isBlank()) "Picture" else "Picture: ${image.alt}",
-            style = look.plain(0.85f, 1.4f, look.muted),
-            modifier = Modifier.fillMaxWidth().box(look)
-                .then(if (link != null) Modifier.opens(link, open) else Modifier)
-                .padding(horizontal = look.ems(0.9f), vertical = look.ems(0.7f)).testTag("picture"),
-        )
-        image.caption?.let { Rich(it, look, captionStyle(look), open, Modifier.padding(top = look.ems(0.4f))) }
-    }
-}
 
 /** A player's card: the box that opens the video or the sound where it plays. */
 @Composable

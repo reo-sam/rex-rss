@@ -46,7 +46,8 @@ private val CREDITS = listOf(
     "Gruvbox colours" to "Pavel Pertsev's Gruvbox palette, MIT licence",
     "Readability4J" to "Full article extraction, Apache License 2.0",
     "jsoup" to "HTML cleaning, MIT licence",
-    "AndroidSVG" to "SVG images in the image viewer, Apache License 2.0",
+    "AndroidSVG" to "SVG images in the image viewer on Android, Apache License 2.0",
+    "JSVG" to "SVG images on Windows and Linux, MIT licence",
 )
 
 /** About: Rex's licence, the bundled fonts with their licences, and other credits. */

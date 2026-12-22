@@ -114,6 +114,8 @@ kotlin {
         // compiled into each, rather than the same file twice
         androidMain { kotlin.srcDir("src/jvmShared/kotlin") }
         jvmMain { kotlin.srcDir("src/jvmShared/kotlin") }
+        // The same for the iPhone and the desktop, which both draw with Skia: decoding pictures
+        jvmMain { kotlin.srcDir("src/skiaShared/kotlin") }
         commonMain.dependencies {
             api(libs.compose.runtime)
             api(libs.compose.foundation)
@@ -141,12 +143,15 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             api(libs.sqldelight.sqliteDriver)
+            // SVG images in the reader and the viewer, with their words and styles, which Skia's own SVG leaves out
+            implementation(libs.jsvg)
             implementation(libs.readability4j)
             implementation(libs.jsoup)
         }
         if (buildIos) {
             // M1's schema for the iOS migration test, from the file the JVM's migration test reads
             iosTest { kotlin.srcDir(generateTestSchemas) }
+            iosMain { kotlin.srcDir("src/skiaShared/kotlin") }
             iosMain.dependencies {
                 implementation(libs.ktor.client.darwin)
                 implementation(libs.sqldelight.nativeDriver)
