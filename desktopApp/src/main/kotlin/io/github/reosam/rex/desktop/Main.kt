@@ -29,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.net.URI
 
@@ -68,8 +70,7 @@ fun main() {
             background.launch { runCatching { rex.pushOutbox() } }
         }
 
-        // Posts open in Rex, drawn from their blocks; Full article and the rest come with M9 Part 3
-        override val hasFullReader: Boolean get() = false
+        override val copyLink: (String) -> Boolean = ::copy
 
         override fun licenceText(path: String): String? = desktopLicenceText(path)
 
@@ -104,6 +105,16 @@ fun main() {
             CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
+}
+
+/** Puts [text] on the clipboard: false if another program holds it for longer than a moment, as Windows lets one do. */
+private fun copy(text: String): Boolean {
+    repeat(5) {
+        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+            .onSuccess { return true }
+        Thread.sleep(20)
+    }
+    return false
 }
 
 /** Rex's icon for the window and taskbar, drawn by tools/icon/make_icons.py. */

@@ -77,7 +77,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val look = remember(colors, text) { ReaderLook(colors, text) }
     // The space under the byline is the first block's (readerCss: header)
     val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
-    val places = remember(lines) { ReaderPlaces(listOf(HEADER_EMS) + lines.map(::roughHeight)) }
+    val places = remember(lines) { ReaderPlaces(listOf(HEADER_EMS) + lines.map(::roughHeight) + END_EMS) }
     val list = rememberLazyListState(remember(state) { state.initialFraction?.let { places.at(it).first } ?: 0 })
     // The place the post opens at, and the one it keeps while its text is set anew
     val keeper = remember(state) { PlaceKeeper(places, list, state.initialFraction) }
@@ -115,9 +115,10 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     }
     // The post isn't seen anywhere but at its place
     var placed by remember(state) { mutableStateOf(keeper.aim == null) }
-    // Taken while the text still stands as it was
-    val here = remember(look) { keeper.here() }
-    LaunchedEffect(state, look) {
+    // Taken while the text still stands as it was; at the very end, a suggestion that appears there comes into view
+    val end = LocalReaderEnd.current
+    val here = remember(look, end) { keeper.here() }
+    LaunchedEffect(state, look, end) {
         if (!placed) {
             try {
                 withFrameNanos { }
@@ -201,6 +202,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                         ReaderLineView(item, lines.getOrNull(i - 1), look, width, open)
                     }
                 }
+                item { end?.let { ReaderEndView(it, look, Modifier.width(width), open) } }
             }
         } }
         AnimatedVisibility(
@@ -226,6 +228,9 @@ private const val BACK_CHIP_MS = 6_000L
 
 /** About the height of the title and byline, for [ReaderPlaces]. */
 private const val HEADER_EMS = 4f
+
+/** And of the post's end, with its links. */
+private const val END_EMS = 5f
 
 /** Calls [then] when a mouse button goes down or the wheel turns over this, whatever is under the pointer. */
 private fun Modifier.onPointerInput(key: Any, then: () -> Unit) = pointerInput(key) {

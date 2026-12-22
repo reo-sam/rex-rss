@@ -177,7 +177,21 @@ const val ACTION_BLOG = "blog"
 const val ACTION_SUGGEST_HIDE = "suggest-hide-"
 const val ACTION_SUGGEST_NO = "suggest-no-"
 
-private const val THUMBS_DOWN_SVG = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3h3v11h-3zM17 14l-4 7a2.5 2.5 0 0 1-2.4-3.1L11.4 15H5.6a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 7 4h10z"/></svg>"""
+internal const val THUMBS_DOWN_PATH = "M17 3h3v11h-3zM17 14l-4 7a2.5 2.5 0 0 1-2.4-3.1L11.4 15H5.6a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 7 4h10z"
+private const val THUMBS_DOWN_SVG = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="$THUMBS_DOWN_PATH"/></svg>"""
+
+/** What the end of a post shows, for the desktop, which draws it itself; the phones' page has it from [readerEndHtml]. */
+data class ReaderEnd(
+    val blogTitle: String,
+    val disliked: Boolean = false,
+    val suggestion: io.github.reosam.rex.data.RuleSuggestion? = null,
+    val note: String? = null,
+)
+
+val LocalReaderEnd = androidx.compose.runtime.compositionLocalOf<ReaderEnd?> { null }
+
+/** The words of the link to the blog's page. */
+fun moreFrom(blogTitle: String): String = "More from ${blogTitle.ifBlank { "this blog" }}"
 
 /**
  * The end of every post: a quiet "Not for me" thumbs-down beside a link to the blog's page, and under them
@@ -192,7 +206,7 @@ fun readerEndHtml(
 ): String {
     val thumb = """<a class="rex-dislike${if (disliked) " rex-on" else ""}" href="$ACTION_SCHEME$ACTION_DISLIKE" """ +
         """aria-pressed="$disliked">$THUMBS_DOWN_SVG<span>Not for me</span></a>"""
-    val blog = """<a class="rex-blog" href="$ACTION_SCHEME$ACTION_BLOG">More from ${escapeHtml(blogTitle.ifBlank { "this blog" })}</a>"""
+    val blog = """<a class="rex-blog" href="$ACTION_SCHEME$ACTION_BLOG">${escapeHtml(moreFrom(blogTitle))}</a>"""
     val suggest = suggestion?.let {
         """<div class="rex-suggest">${escapeHtml(it.message)}<br>""" +
             """<a href="$ACTION_SCHEME$ACTION_SUGGEST_HIDE${it.id}">Hide</a>""" +

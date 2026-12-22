@@ -8,10 +8,16 @@ interface RexPlatform {
     fun openUrl(url: String)
 
     /**
-     * Shares a post: on Android the system share sheet with its title and link, which also offers the
-     * browser. Elsewhere it opens the link.
+     * Shares a post: the phone's share sheet with its title and link, which on Android also offers the browser.
+     * Not asked where there is a [copyLink].
      */
     fun share(title: String, url: String) = openUrl(url)
+
+    /**
+     * Where there is no share sheet (the desktop), Share copies the post's link with this: true once it is on the
+     * clipboard. Null where [share] is used.
+     */
+    val copyLink: ((url: String) -> Boolean)? get() = null
 
     /** Shares plain text (a crash report): the Android share sheet. Not offered where there is none. */
     fun shareText(subject: String, text: String) {}
@@ -43,12 +49,6 @@ interface RexPlatform {
 
     /** How a post's menu opens: a long press on a phone, a right click on the desktop. */
     val postMenuHint: String get() = "long-press"
-
-    /**
-     * False where the reader isn't finished yet (the desktop, until M9 Part 3): it shows the post, but not Full
-     * article or the links at the post's end, and the bar opens the post in the browser instead of sharing it.
-     */
-    val hasFullReader: Boolean get() = true
 
     /** Whether other apps can share a page to Rex (Android's share sheet), which Add a blog then mentions. */
     val takesSharedPages: Boolean get() = false

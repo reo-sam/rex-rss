@@ -48,7 +48,11 @@ class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
     override val deviceName: String get() = if (desktop) "computer" else "phone"
     override val hasMobileData: Boolean get() = !desktop
     override val refreshHint: String get() = if (desktop) "use Sync now in Settings" else "pull down"
-    override val hasFullReader: Boolean get() = !desktop
+    val copied = mutableListOf<String>()
+    /** As if another program held the clipboard. */
+    var clipboardBusy = false
+    override val copyLink: ((String) -> Boolean)?
+        get() = if (desktop) { url -> if (clipboardBusy) false else copied.add(url) } else null
     val opened = mutableListOf<String>()
     var signedIn = 0
     var signedOut = 0

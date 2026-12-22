@@ -203,13 +203,15 @@ jobs:
           Write-Host "Rex started, created its database and stayed up for 30 seconds"
 
       # The desktop's reader draws posts with Windows' own text engine and fonts (M9), so its tests run here
-      # too: a post opened and read by mouse and keyboard, the bundled fonts, Hindi and Urdu, pictures and the
-      # folder they're kept in, tables
+      # too: a post opened and read by mouse and keyboard, the place it's left at, the bar and the post's end, the
+      # bundled fonts, Hindi and Urdu, pictures and the folder they're kept in, tables
       - name: The desktop's reader on Windows
         shell: bash
         run: >
           ./gradlew --console=plain :shared:jvmTest
           --tests io.github.reosam.rex.ui.DesktopReaderTest
+          --tests io.github.reosam.rex.ui.DesktopPlaceTest
+          --tests io.github.reosam.rex.ui.DesktopReaderBarTest
           --tests io.github.reosam.rex.ui.ReaderKeysTest
           --tests io.github.reosam.rex.ui.ReaderLinesTest
           --tests io.github.reosam.rex.ui.DesktopPicturesTest

@@ -227,7 +227,7 @@ The top bar has the blog's name, which opens its page, and **Aa** for text and t
 - **Star:** marks the post to keep. With Miniflux it is starred there too; on this phone the star stays on the phone, and starred posts are never deleted.
 - **Next:** opens the next post in the list you came from: the next title down Home, the next older post on a blog's page, the next post in a Digest issue, or the next older post in Everything.
 - **Full article:** switches between what the feed sent and the full article from the blog's site.
-- **Share:** Android's share sheet, which also opens the post in your browser.
+- **Share:** Android's share sheet, which also opens the post in your browser. On Windows and Linux it copies the post's link.
 
 At the end of each post are **Not for me**, a thumbs-down that can lead to a rule (see Filters), and a link to the blog's page.
 
@@ -389,7 +389,7 @@ A table wider than the text scrolls sideways: drag the bar under it, or hold Shi
 
 A post opens where you left it, whatever size the window and the text have by then. Rex saves the place every 2 seconds while you scroll and when you leave the post. It is kept on this computer only: where you are in a post on your phone doesn't reach the computer, or the other way round, with Miniflux or without.
 
-The desktop reader isn't finished: the Full article button and Not for me aren't there yet, and in place of Share, the bar has a button that opens the post in your browser.
+The bar at the bottom is the phone's, without Listen, and so are Not for me and the link to the blog's page at the end of each post. Point at an icon to see its name. **Full article** works as on Android: through your Miniflux server, or from the post's own page, fetched by the computer. **Copy link** is the desktop's Share: it puts the post's address on the clipboard. To open the post in your browser, click its title.
 
 ## On iPhone
 

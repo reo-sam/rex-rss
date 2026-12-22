@@ -2,6 +2,8 @@ package io.github.reosam.rex.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
@@ -59,12 +61,11 @@ object RexIcons {
             " 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z",
     )
 
-    /** A window with an arrow leaving it: the post on its own site. */
-    val OpenInBrowser: ImageVector = icon(
-        "OpenInBrowser",
-        "M19,19H5V5h7V3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2v-7h-2v7z" +
-            "M14,3v2h3.59l-9.83,9.83 1.41,1.41L19,6.41V10h2V3h-7z",
-    )
+    /** "Not for me" at the end of a post: the outline the phone's reader draws (its SVG's path), for the desktop's. */
+    val ThumbsDown: ImageVector = thumb("ThumbsDown", filled = false)
+
+    /** The same, filled in once it's given. */
+    val ThumbsDownOn: ImageVector = thumb("ThumbsDownOn", filled = true)
 
     /** Listen (M7): headphones. */
     val Listen: ImageVector = icon(
@@ -97,6 +98,13 @@ object RexIcons {
         "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2" +
             " -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
     )
+
+    private fun thumb(name: String, filled: Boolean): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .addPath(addPathNodes(THUMBS_DOWN_PATH), fill = if (filled) SolidColor(Color.Black) else null,
+                stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            .build()
 
     private fun icon(name: String, path: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
