@@ -431,6 +431,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         onOpenBlog = { replaceTop(Screen.Blog(it)) },
                         modifier = inner,
                         initialAddress = screen.address,
+                        sharingHint = platform.takesSharedPages && screen.address.isEmpty(),
                     )
                 }
             }

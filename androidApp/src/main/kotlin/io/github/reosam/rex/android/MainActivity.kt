@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
         override val canUseFiles: Boolean get() = true
         override val canAddToServer: Boolean get() = true
+        override val takesSharedPages: Boolean get() = true
 
         // A getter, not a value: this object is built with the activity, before Android attaches its
         // context, and AndroidListenControls asks for the application context as it's made.

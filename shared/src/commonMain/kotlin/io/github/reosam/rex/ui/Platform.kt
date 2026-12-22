@@ -50,6 +50,9 @@ interface RexPlatform {
     /** Whether Settings offers "Add a blog" with Miniflux too, not only in phone-only mode: Android, since M8. */
     val canAddToServer: Boolean get() = false
 
+    /** Whether other apps can share a page to Rex (Android's share sheet), which Add a blog then mentions. */
+    val takesSharedPages: Boolean get() = false
+
     /** Whether [saveFile] and [openFile] work here; Settings hides export and import where they don't. */
     val canUseFiles: Boolean get() = false
 

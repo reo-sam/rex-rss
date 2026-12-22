@@ -58,6 +58,8 @@ fun AddBlogScreen(
     onOpenBlog: (Long) -> Unit,
     modifier: Modifier = Modifier,
     initialAddress: String = "",
+    /** Says that sharing a page from the browser is the easier way, where Rex takes shares. */
+    sharingHint: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(initialAddress) }
@@ -130,6 +132,10 @@ fun AddBlogScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("A blog's address or its feed's address.", style = MaterialTheme.typography.bodyMedium)
+        if (sharingHint) {
+            Text("The easier way: in your browser, share any page of the blog and choose Rex.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sharingHint"))
+        }
         OutlinedTextField(
             value = address,
             onValueChange = { address = it; error = null },

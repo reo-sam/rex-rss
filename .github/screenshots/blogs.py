@@ -114,7 +114,7 @@ def main():
             if not items:
                 raise ValueError("no posts in the feed")
             print("OK      %-17s %s (%s); %d posts; newest: %s" % (name, feed, how, len(items), items[0]), flush=True)
-            ok.append({"name": name, "feed": feed, "title": title or name, "level": level, "items": items})
+            ok.append({"name": name, "site": site, "feed": feed, "title": title or name, "level": level, "items": items})
         except Exception as e:
             print("FAILED  %-17s %s (%s): %s; carrying on without it" % (name, feed, how, e), flush=True)
     if not ok:
@@ -143,6 +143,8 @@ def main():
     word = max(SEARCH_WORDS, key=lambda w: sum(1 for t in titles if re.search(r"\b%s\b" % re.escape(w), t, re.I)))
     plan = {
         "blogs": [{"name": b["name"], "title": b["title"], "level": b["level"], "newest": b["items"][0]} for b in ok],
+        # The site drive.py shares to Rex, to check subscribing by sharing
+        "share": {"title": reader["title"], "site": reader["site"]},
         "readerBlog": reader["title"], "readerPost": post, "search": word,
     }
     with open(os.path.join(out, "plan.json"), "w") as f:

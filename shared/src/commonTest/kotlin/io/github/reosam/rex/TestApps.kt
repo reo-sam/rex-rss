@@ -68,6 +68,7 @@ class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
     var fileToOpen: String? = null
     override val canUseFiles: Boolean get() = true
     override val canAddToServer: Boolean get() = !desktop
+    override val takesSharedPages: Boolean get() = !desktop
     override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
     override fun openFile(kind: FileKind, done: (String?) -> Unit) = done(fileToOpen)
 }

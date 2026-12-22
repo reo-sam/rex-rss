@@ -66,6 +66,7 @@ class SharedPageTest {
         rex.share("On whiskers https://cats.example/whiskers")
         waitFor("foundFeed-0")
         onNodeWithTag("addBlogAddress").assertTextContains("https://cats.example/whiskers")
+        onNodeWithTag("sharingHint").assertDoesNotExist() // they know
         onNodeWithText("Cats weekly").assertExists()
         assertNull(rex.sharedPage.value, "opened once")
 

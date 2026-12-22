@@ -313,6 +313,44 @@ def tour(theme):
             note("no Filters button in Settings: %s" % labels()[:25])
 
 
+def share(text):
+    """Shares text to Rex as a browser does, from outside the app."""
+    shell("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '%s' -n %s/.android.ShareActivity"
+          % (text, PKG))
+    time.sleep(4)
+
+
+def share_check():
+    """Subscribing by sharing (M8), with the five blogs only. Its lines start with "share:"; no pictures."""
+    def check(what, ok):
+        note("share: %s: %s%s" % (what, "ok" if ok else "FAILED", "" if ok else "; on screen %s" % labels()[:20]))
+
+    sheet = shell("cmd package query-activities --brief -a android.intent.action.SEND -t text/plain")
+    check("Rex is in the share sheet for text", PKG in sheet)
+    home()
+    tap_text("Settings")
+    blog = PLAN["share"]
+    share("A page %s and more words" % blog["site"])
+    check("a followed blog's site says so", find(by_text("You follow this blog"), timeout=60) is not None)
+    back()
+    check("Back returns to Settings", find(by_text("Posts per blog on Home"), timeout=10) is not None)
+    # Unsubscribed from, the same site is found and subscribed to again. Its page says when it was followed.
+    share(blog["site"])
+    tap_text("Open its page", timeout=60)
+    if tap_text("Unsubscribe"):
+        time.sleep(3)
+        share(blog["site"])
+        n = find(by_text("Subscribe"), timeout=60)
+        check("the site's feed is found", n is not None)
+        if n is not None:
+            n.tap()
+            check("subscribing opens the blog's page", find(by_text("Unsubscribe"), timeout=60) is not None)
+    share("only words")
+    check("words without an address go to Home", find(by_text("no web address", exact=False), timeout=10) is not None and at_home())
+    tasks = shell("dumpsys activity activities")
+    check("one Rex, not two", len(set(re.findall(r"ActivityRecord\{\w+ u\d+ %s/\.android\.MainActivity" % re.escape(PKG), tasks))) == 1)
+
+
 def main():
     shell("settings put global hide_error_dialogs 1")
     demo_status_bar()
@@ -325,6 +363,7 @@ def main():
     time.sleep(10)
     demo_status_bar()
     tour("dark")
+    share_check()
 
 
 try:

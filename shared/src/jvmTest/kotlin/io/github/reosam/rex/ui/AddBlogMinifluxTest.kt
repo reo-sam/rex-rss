@@ -60,6 +60,7 @@ class AddBlogMinifluxTest {
         setContent { App(rex, RecordingPlatform()) }
         onNodeWithTag("settings").performClick()
         onNodeWithTag("addBlog").performScrollTo().performClick()
+        onNodeWithTag("sharingHint").assertExists()
         lookFor("https://new.example/a-post")
         waitFor("foundFeed-0")
         onNodeWithText("New blog").assertExists()
