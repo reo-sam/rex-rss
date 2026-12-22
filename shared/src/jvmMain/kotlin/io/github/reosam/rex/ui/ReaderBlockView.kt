@@ -5,16 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -32,6 +29,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -96,7 +95,7 @@ internal val READER_COLUMN = 680.dp
 internal fun ReaderLook.columnWidth(): Dp = minOf(ems(40f), READER_COLUMN)
 
 /** How far a list's items are set in, and a quote's text from its bar's left edge. */
-private val INDENT = 40.dp
+internal val INDENT = 40.dp
 private val BAR = 3.dp
 
 private fun Frame.width(look: ReaderLook): Dp = when (this) {
@@ -138,7 +137,7 @@ internal fun ReaderLineView(line: ReaderLine, previous: ReaderLine?, look: Reade
             left += frame.width(look)
         }
         Box(Modifier.padding(start = indent).fillMaxWidth()) {
-            BlockView(line.block, look, width - indent, muted = line.frames.any { it is Frame.Bar }, open)
+            BlockView(line.block, line.table, look, width - indent, muted = line.frames.any { it is Frame.Bar }, open)
         }
     }
 }
@@ -146,14 +145,36 @@ internal fun ReaderLineView(line: ReaderLine, previous: ReaderLine?, look: Reade
 /** Blocks in a column of their own, laid out whole: inside a cell, a box or a note. */
 @Composable
 internal fun BlockColumn(blocks: List<ReaderBlock>, look: ReaderLook, width: Dp, open: (String) -> Unit, modifier: Modifier = Modifier) {
-    val lines = remember(blocks) { readerLines(blocks).let { l -> l.mapIndexed { i, it -> if (i == 0) ReaderLine(it.block, it.frames, it.markers, 0f, it.anchors) else it } } }
+    val lines = remember(blocks) { readerLines(blocks).let { l -> l.mapIndexed { i, it -> if (i == 0) ReaderLine(it.block, it.frames, it.markers, 0f, it.anchors, it.table) else it } } }
+    val spots = LocalSpots.current
     Column(modifier) {
-        lines.forEachIndexed { i, line -> ReaderLineView(line, lines.getOrNull(i - 1), look, width, open) }
+        lines.forEachIndexed { i, line ->
+            if (line.anchors.isEmpty()) ReaderLineView(line, lines.getOrNull(i - 1), look, width, open)
+            else Box(Modifier.onPlaced { spots?.note(line.anchors, it) }) { ReaderLineView(line, lines.getOrNull(i - 1), look, width, open) }
+        }
     }
 }
 
+/** Where the places inside tables and boxes are on screen, so that a link goes to the very row and not the table's top. */
+internal class Spots {
+    private val at = mutableMapOf<String, LayoutCoordinates>()
+    /** The window onto the post. */
+    var window: LayoutCoordinates? = null
+
+    fun note(ids: List<String>, place: LayoutCoordinates) { for (id in ids) at[id] = place }
+
+    /** How far [id] is below the window's top; null for a place that isn't inside anything, or isn't laid out. */
+    fun below(id: String): Float? {
+        val place = at[id]?.takeIf { it.isAttached } ?: return null
+        val top = window?.takeIf { it.isAttached } ?: return null
+        return top.localPositionOf(place, Offset.Zero).y
+    }
+}
+
+internal val LocalSpots = staticCompositionLocalOf<Spots?> { null }
+
 @Composable
-private fun BlockView(block: ReaderBlock, look: ReaderLook, width: Dp, muted: Boolean, open: (String) -> Unit) {
+private fun BlockView(block: ReaderBlock, part: TablePart?, look: ReaderLook, width: Dp, muted: Boolean, open: (String) -> Unit) {
     val color = if (muted) look.muted else look.ink
     when (block) {
         is ReaderBlock.Paragraph ->
@@ -173,7 +194,10 @@ private fun BlockView(block: ReaderBlock, look: ReaderLook, width: Dp, muted: Bo
             }
         }
         is ReaderBlock.Image -> PictureView(block, look, width, open)
-        is ReaderBlock.Table -> TableView(block, look, width, open)
+        is ReaderBlock.Table -> {
+            val p = part ?: remember(block) { TablePart(TableFrame(block), first = true, last = true) }
+            TableView(block, p.frame, p.first, p.last, look, width, open)
+        }
         is ReaderBlock.Details -> DetailsView(block, look, width, open)
         is ReaderBlock.EmbedCard -> EmbedView(block, look, open)
         // Never lines of their own (readerLines); drawn whole if they ever were
@@ -261,12 +285,14 @@ private fun spanFor(s: InlineStyle, look: ReaderLook): SpanStyle? {
 @Composable
 private fun CodeView(block: ReaderBlock.Code, look: ReaderLook, open: (String) -> Unit) {
     val text = remember(block) { codeLines(block.text) }
-    Box(
-        Modifier.fillMaxWidth().background(look.rule, RoundedCornerShape(6.dp))
-            .horizontalScroll(rememberScrollState()).padding(look.ems(0.68f)).testTag("codeBlock"),
-    ) {
-        Rich(text, look, look.body.copy(fontFamily = ReaderFonts.code, fontSize = (0.85f * look.size).sp, lineHeight = 1.45.em,
-            textDirection = TextDirection.Ltr), open, wrap = false)
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxWidth().background(look.rule, RoundedCornerShape(6.dp)).testTag("codeBlock")) {
+        Box(Modifier.horizontalScroll(scroll).padding(look.ems(0.68f))) {
+            Rich(text, look, look.body.copy(fontFamily = ReaderFonts.code, fontSize = (0.85f * look.size).sp, lineHeight = 1.45.em,
+                textDirection = TextDirection.Ltr), open, wrap = false)
+        }
+        // In the space under the last line, once it is known that a line is too long
+        if (scroll.maxValue in 1 until Int.MAX_VALUE) SidewaysBar(scroll, look, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -303,60 +329,5 @@ private fun DetailsView(d: ReaderBlock.Details, look: ReaderLook, width: Dp, ope
     Column(Modifier.fillMaxWidth().box(look).padding(horizontal = side, vertical = look.ems(0.55f)).testTag("details")) {
         Rich(d.summary, look, look.body.copy(fontWeight = FontWeight.SemiBold), open)
         if (d.blocks.isNotEmpty()) BlockColumn(d.blocks, look, width - side * 2, open, Modifier.padding(top = look.ems(0.5f)))
-    }
-}
-
-/**
- * A table, plainly, until Part 2: every column as wide as the next, scrolling sideways when they don't fit
- * the text's width.
- */
-@Composable
-private fun TableView(table: ReaderBlock.Table, look: ReaderLook, width: Dp, open: (String) -> Unit) {
-    val grid = remember(table) { TableGrid(table) }
-    val column = maxOf(width / grid.columns, look.ems(8f))
-    Column(Modifier.fillMaxWidth()) {
-        table.caption?.let { Rich(it, look, captionStyle(look), open, Modifier.padding(bottom = look.ems(0.4f))) }
-        Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("table")) {
-            grid.rows.forEachIndexed { r, row ->
-                if (r > 0) {
-                    val head = table.rows[r - 1].header
-                    Box(Modifier.width(column * grid.columns).height(if (head) 2.dp else 1.dp).background(if (head) look.muted else look.rule))
-                }
-                Row(Modifier.widthIn(min = column * grid.columns), horizontalArrangement = Arrangement.Start) {
-                    var at = 0
-                    for ((col, cell) in row) {
-                        if (col > at) Spacer(Modifier.width(column * (col - at)))
-                        val side = look.ems(0.6f)
-                        val w = column * cell.columns.coerceAtMost(grid.columns - col)
-                        BlockColumn(cell.blocks, look, w - side * 2, open, Modifier.width(w).padding(horizontal = side, vertical = look.ems(0.35f)))
-                        at = col + cell.columns.coerceAtMost(grid.columns - col)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Which column each cell starts in, once cells that span columns and rows have taken theirs. */
-internal class TableGrid(table: ReaderBlock.Table) {
-    val rows: List<List<Pair<Int, io.github.reosam.rex.article.TableCell>>>
-    val columns: Int
-
-    init {
-        val taken = mutableMapOf<Int, Int>() // column → rows still covered from above
-        var widest = 1
-        rows = table.rows.map { row ->
-            val covered = taken.filterValues { it > 0 }.keys.toSet()
-            for (c in covered) taken[c] = taken.getValue(c) - 1
-            var at = 0
-            row.cells.map { cell ->
-                while (at in covered) at++
-                val start = at
-                for (c in start until start + cell.columns) if (cell.rows > 1) taken[c] = maxOf(taken[c] ?: 0, cell.rows - 1)
-                at += cell.columns
-                start to cell
-            }.also { widest = maxOf(widest, at) }
-        }
-        columns = widest
     }
 }

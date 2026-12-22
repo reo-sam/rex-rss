@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -70,9 +72,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     // The space under the byline is the first block's (readerCss: header)
     val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
     val list = rememberLazyListState()
-    val jumps = remember(state) { Jumps(lines, list) }
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val jumps = remember(state) { Jumps(lines, list, with(density) { READER_TOP_PADDING_PX.dp.toPx() }) }
+    val scope = rememberCoroutineScope()
 
     /** What a click on a link or a picture does. */
     val open: (String) -> Unit = remember(state, look, density) {
@@ -144,9 +146,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     ) {
         val side = READER_SIDE_PADDING_PX.dp
         val width = minOf(maxWidth - side * 2, look.columnWidth())
-        CompositionLocalProvider(LocalPostPictures provides pictures) { SelectionContainer {
+        CompositionLocalProvider(LocalPostPictures provides pictures, LocalSpots provides jumps.spots) { SelectionContainer {
             LazyColumn(
-                Modifier.fillMaxSize().testTag("postBody"),
+                Modifier.fillMaxSize().onPlaced { jumps.spots.window = it }.testTag("postBody"),
                 state = list,
                 contentPadding = PaddingValues(start = side, end = side, top = READER_TOP_PADDING_PX.dp, bottom = READER_BOTTOM_PADDING_PX.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -218,7 +220,9 @@ private fun PostHeader(state: PostBodyState, look: ReaderLook, modifier: Modifie
 }
 
 /** Jumps to a place in the post, and the place to go Back to. */
-private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState) {
+private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState, private val top: Float) {
+    val spots = Spots()
+
     /** Where the reader was before the first of a run of jumps. */
     var backTo by mutableStateOf<Pair<Int, Int>?>(null)
     var count by mutableStateOf(0)
@@ -237,6 +241,10 @@ private class Jumps(private val lines: List<ReaderLine>, private val list: LazyL
         list.scrollToItem(item)
         val gap = lines[item - 1].gap
         if (gap > 1f) list.scrollToItem(item, ((gap - 1f) * space).toInt())
+        // A place inside a table or a box: down to it, now that it's laid out
+        if (id in lines[item - 1].anchors) return
+        withFrameNanos { }
+        spots.below(id)?.let { list.scrollBy(it - top) }
     }
 
     suspend fun back() {
