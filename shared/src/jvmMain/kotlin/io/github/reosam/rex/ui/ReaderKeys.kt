@@ -47,6 +47,8 @@ internal class ReaderKeys(
     /** One line of the body text, in pixels. */
     private val line: () -> Float,
     private val back: () -> Unit,
+    /** The reader has pressed a key that moves the post. */
+    private val moving: () -> Unit = {},
 ) {
     fun handle(e: KeyEvent): Boolean {
         if (e.isCtrlPressed || e.isAltPressed || e.isMetaPressed) return false
@@ -63,7 +65,10 @@ internal class ReaderKeys(
             else -> return false
         }
         // The key going up again is the post's too, so nothing else takes it for a press
-        if (e.type == KeyEventType.KeyDown) move()
+        if (e.type == KeyEventType.KeyDown) {
+            if (e.key != Key.Escape) moving()
+            move()
+        }
         return true
     }
 
@@ -72,13 +77,13 @@ internal class ReaderKeys(
 
     /** Still to scroll. */
     private var left = 0f
-    private var moving: Job? = null
+    private var going: Job? = null
 
     private fun by(pixels: Float) {
         // Turning round starts from here, not from where the last keys were heading
         left = if (left * pixels < 0) pixels else left + pixels
-        if (moving?.isActive == true) return
-        moving = scope.launch {
+        if (going?.isActive == true) return
+        going = scope.launch {
             try {
                 list.scroll(MutatePriority.UserInput) {
                     while (abs(left) >= 0.5f) {
@@ -96,9 +101,9 @@ internal class ReaderKeys(
     }
 
     private fun to(place: suspend () -> Unit) {
-        moving?.cancel()
+        going?.cancel()
         left = 0f
-        moving = scope.launch { place() }
+        going = scope.launch { place() }
     }
 
     private companion object {

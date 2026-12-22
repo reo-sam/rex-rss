@@ -387,7 +387,9 @@ Pictures show in the post, at their own size or as wide as the text. Click one t
 
 A table wider than the text scrolls sideways: drag the bar under it, or hold Shift and turn the wheel. A line of code too long for the text has the same bar. An expandable box opens and closes with a click on its first line. A video or sound is a card that opens where it plays, in your browser; that goes for a file in the post itself too.
 
-The desktop reader isn't finished. A post opens at its top each time, not where you left it, and the Full article button and Not for me aren't there yet. In place of Share, the bar has a button that opens the post in your browser.
+A post opens where you left it, whatever size the window and the text have by then. Rex saves the place every 2 seconds while you scroll and when you leave the post. It is kept on this computer only: where you are in a post on your phone doesn't reach the computer, or the other way round, with Miniflux or without.
+
+The desktop reader isn't finished: the Full article button and Not for me aren't there yet, and in place of Share, the bar has a button that opens the post in your browser.
 
 ## On iPhone
 

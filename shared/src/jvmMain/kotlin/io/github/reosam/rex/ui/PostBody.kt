@@ -40,8 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -57,7 +61,9 @@ import io.github.reosam.rex.article.readerBlocks
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 /**
  * The desktop's reader (M9): the post drawn by Rex itself from its blocks, with no web view. The title and
@@ -71,7 +77,12 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val look = remember(colors, text) { ReaderLook(colors, text) }
     // The space under the byline is the first block's (readerCss: header)
     val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
-    val list = rememberLazyListState()
+    val places = remember(lines) { ReaderPlaces(listOf(HEADER_EMS) + lines.map(::roughHeight)) }
+    val list = rememberLazyListState(remember(state) { state.initialFraction?.let { places.at(it).first } ?: 0 })
+    // The place the post opens at, and the one it keeps while its text is set anew
+    val keeper = remember(state) { PlaceKeeper(places, list, state.initialFraction) }
+    val clock = remember(state) { TimeSource.Monotonic.markNow() }
+    val saver = remember(state) { PositionSaver(state.savePosition) { clock.elapsedNow().inWholeMilliseconds } }
     val density = LocalDensity.current
     val jumps = remember(state) { Jumps(lines, list, with(density) { READER_TOP_PADDING_PX.dp.toPx() }) }
     val scope = rememberCoroutineScope()
@@ -79,7 +90,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     /** What a click on a link or a picture does. */
     val open: (String) -> Unit = remember(state, look, density) {
         { url ->
-            routeReaderLink(url, state) { id -> scope.launch { jumps.to(id, with(density) { look.ems(1f).roundToPx() }) } }
+            routeReaderLink(url, state) { id -> keeper.letGo(); scope.launch { jumps.to(id, with(density) { look.ems(1f).roundToPx() }) } }
         }
     }
 
@@ -100,11 +111,25 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val keyboard = remember { FocusRequester() }
     val line by rememberUpdatedState(with(density) { look.lineHeight.toPx() })
     val keys = remember(state) {
-        ReaderKeys(list, scope, line = { line }, back = state.back)
+        ReaderKeys(list, scope, line = { line }, back = state.back, moving = keeper::letGo)
     }
-    LaunchedEffect(state) {
-        withFrameNanos { }
-        state.shown()
+    // The post isn't seen anywhere but at its place
+    var placed by remember(state) { mutableStateOf(keeper.aim == null) }
+    // Taken while the text still stands as it was
+    val here = remember(look) { keeper.here() }
+    LaunchedEffect(state, look) {
+        if (!placed) {
+            try {
+                withFrameNanos { }
+                keeper.keep(state.initialFraction ?: 0.0) { placed = true; state.shown() }
+            } finally {
+                placed = true
+            }
+        } else {
+            withFrameNanos { }
+            state.shown()
+            if (here != null && here > 0) keeper.keep(here)
+        }
     }
     // The post has the keyboard as soon as it opens, and again when a note or a picture over it closes
     LaunchedEffect(state, state.covered) {
@@ -116,20 +141,37 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         DesktopKeys.post = handler
         onDispose { if (DesktopKeys.post === handler) DesktopKeys.post = null }
     }
-    // The bar hides on the way down and comes back on the way up and at the end, as on the phone
+    // The bar hides on the way down and comes back on the way up and at the end, as on the phone, and the place is
+    // saved every 2 seconds; neither while Rex itself is finding the place
     LaunchedEffect(state) {
         var before = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
         snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, !list.canScrollForward) }
             .collect { (item, offset, atEnd) ->
                 val dy = if (item == before.first) offset - before.second else (item - before.first) * FAR
                 before = item to offset
+                if (keeper.aim != null) return@collect
                 state.onScroll(dy, atEnd)
+                places.fraction(list)?.let(saver::onScroll)
             }
+    }
+    // And once the reader stops, so that a computer switched off with the post open has the place too
+    LaunchedEffect(state) {
+        snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.drop(1).collectLatest {
+            delay(ReadingPosition.SAVE_EVERY_MS)
+            if (keeper.aim == null) saver.flush()
+        }
+    }
+    DisposableEffect(state) {
+        onDispose {
+            keeper.here()?.let(saver::onScroll)
+            saver.flush()
+        }
     }
     // A link in a note's sheet that goes to a place in the post
     LaunchedEffect(state.pendingJump) {
         val id = state.pendingJump ?: return@LaunchedEffect
         state.pendingJump = null
+        keeper.letGo()
         jumps.to(id, with(density) { look.ems(1f).roundToPx() })
     }
     // The Back chip stays a few seconds after each jump
@@ -141,14 +183,14 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 
     BoxWithConstraints(
         // Before anything inside takes the key: a list scrolls by whole screens on its own, losing the place
-        modifier.background(background).onPreviewKeyEvent { !state.covered && keys.handle(it) }
+        modifier.background(background).onPointerInput(state, keeper::letGo).onPreviewKeyEvent { !state.covered && keys.handle(it) }
             .focusRequester(keyboard).focusable().testTag("reader"),
     ) {
         val side = READER_SIDE_PADDING_PX.dp
         val width = minOf(maxWidth - side * 2, look.columnWidth())
         CompositionLocalProvider(LocalPostPictures provides pictures, LocalSpots provides jumps.spots, LocalBoxes provides jumps.boxes) { SelectionContainer {
             LazyColumn(
-                Modifier.fillMaxSize().onPlaced { jumps.spots.window = it }.testTag("postBody"),
+                Modifier.fillMaxSize().graphicsLayer { alpha = if (placed) 1f else 0f }.onPlaced { jumps.spots.window = it }.testTag("postBody"),
                 state = list,
                 contentPadding = PaddingValues(start = side, end = side, top = READER_TOP_PADDING_PX.dp, bottom = READER_BOTTOM_PADDING_PX.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -181,6 +223,19 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 }
 
 private const val BACK_CHIP_MS = 6_000L
+
+/** About the height of the title and byline, for [ReaderPlaces]. */
+private const val HEADER_EMS = 4f
+
+/** Calls [then] when a mouse button goes down or the wheel turns over this, whatever is under the pointer. */
+private fun Modifier.onPointerInput(key: Any, then: () -> Unit) = pointerInput(key) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press || event.type == PointerEventType.Scroll) then()
+        }
+    }
+}
 
 /** How many pictures are fetched before they are reached, below the top of the window and above it. */
 private const val PICTURES_AHEAD = 10
