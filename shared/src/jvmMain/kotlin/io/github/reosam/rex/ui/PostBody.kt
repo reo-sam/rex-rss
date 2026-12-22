@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,17 +23,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -74,9 +81,21 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         }
     }
 
+    val keyboard = remember { FocusRequester() }
+    val line by rememberUpdatedState(with(density) { look.lineHeight.toPx() })
+    val keys = remember(state) {
+        ReaderKeys(list, scope, line = { line }, back = state.back)
+    }
     LaunchedEffect(state) {
         withFrameNanos { }
         state.shown()
+        // The post has the keyboard as soon as it opens
+        keyboard.requestFocus()
+    }
+    DisposableEffect(state) {
+        val handler = { e: KeyEvent -> !state.covered && keys.handle(e) }
+        DesktopKeys.post = handler
+        onDispose { if (DesktopKeys.post === handler) DesktopKeys.post = null }
     }
     // The bar hides on the way down and comes back on the way up and at the end, as on the phone
     LaunchedEffect(state) {
@@ -101,7 +120,11 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
         jumps.backTo = null
     }
 
-    BoxWithConstraints(modifier.background(background)) {
+    BoxWithConstraints(
+        // Before anything inside takes the key: a list scrolls by whole screens on its own, losing the place
+        modifier.background(background).onPreviewKeyEvent { !state.covered && keys.handle(it) }
+            .focusRequester(keyboard).focusable().testTag("reader"),
+    ) {
         val side = READER_SIDE_PADDING_PX.dp
         val width = minOf(maxWidth - side * 2, look.columnWidth())
         SelectionContainer {
@@ -112,9 +135,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 item { PostHeader(state, look, Modifier.width(width), open) }
-                itemsIndexed(lines) { i, line ->
+                itemsIndexed(lines) { i, item ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        ReaderLineView(line, lines.getOrNull(i - 1), look, width, open)
+                        ReaderLineView(item, lines.getOrNull(i - 1), look, width, open)
                     }
                 }
             }

@@ -15,6 +15,7 @@ import io.github.reosam.rex.data.FileSecretStore
 import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.ui.DesktopKeys
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.desktopLicenceText
@@ -88,7 +89,8 @@ fun main() {
         }
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon()) {
+        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon(),
+            onPreviewKeyEvent = DesktopKeys::preview, onKeyEvent = DesktopKeys::handle) {
             App(rex, platform)
         }
     }

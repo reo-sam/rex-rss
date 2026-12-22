@@ -386,6 +386,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     modifier = inner,
                     onOpenBlog = { go(Screen.Blog(it)) },
                     onListenQueue = { queueOpen = true },
+                    onBack = { back() },
                 )
                 is Screen.Blog -> BlogScreen(
                     rex = rex,

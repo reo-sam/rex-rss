@@ -88,7 +88,12 @@ class PostBodyState(
     val startedAt: TimeMark = TimeSource.Monotonic.markNow(),
     /** The post rewritten for the reader, for the desktop, which draws it itself; the phones' page holds the same. */
     val article: RewrittenPost = RewrittenPost(""),
+    /** Closes the text options if they're open, or else leaves the post: the desktop's Esc key. */
+    val back: () -> Unit = {},
 ) {
+    /** A footnote or a picture is showing over the post, which then leaves the keyboard to it. */
+    var covered by mutableStateOf(false)
+
     /** How long the post took to show at its saved place, in milliseconds; null until it has. */
     var renderMs by mutableStateOf<Long?>(null)
         private set
@@ -198,6 +203,8 @@ fun ReaderScreen(
     onOpenBlog: (Long) -> Unit = {},
     /** A long press on the Listen button: the Listen next queue. */
     onListenQueue: (() -> Unit)? = null,
+    /** Leaves the post (the desktop's Esc key). */
+    onBack: () -> Unit = {},
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
     if (post == null) {
@@ -293,6 +300,7 @@ fun ReaderScreen(
             }
         }
     }
+    val escape by rememberUpdatedState(if (showTextOptions) onDismissTextOptions else onBack)
     // Listening stopped in this version more recently than the reader last scrolled it: open there
     val listenOpenAt = remember(entryId, showingFull) {
         if (switched || platform.listen == null) null else listenPlaceToOpen(rex, entryId, showingFull)
@@ -320,8 +328,10 @@ fun ReaderScreen(
             action = { endAction(it) },
             startedAt = openedAt,
             article = rewritten,
+            back = { escape() },
         ).also { it.openAt = listenOpenAt }
     }
+    LaunchedEffect(state, openNote != null, viewImage != null) { state.covered = openNote != null || viewImage != null }
     // While this post is read aloud, its sentence is highlighted; cleared when listening stops or moves on
     val listen = platform.listen
     val listenOn by rex.listenButton.collectAsState()

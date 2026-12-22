@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -64,6 +65,8 @@ internal data class ReaderLook(val colors: ReaderColors, val text: TextOptions) 
     val link = color(colors.link)
     val rule = color(colors.rule)
     val size: Int = text.sizePx
+
+    val lineHeight: Dp get() = ems(text.lineHeight.toFloatOrNull() ?: 1.6f)
 
     /** An em of the body text. */
     fun ems(n: Float): Dp = (n * size).dp
@@ -123,10 +126,13 @@ internal fun ReaderLineView(line: ReaderLine, previous: ReaderLine?, look: Reade
         var left = 0.dp
         for (frame in line.frames) {
             line.markers[frame]?.let { marker ->
-                Text(
-                    marker, style = look.body, softWrap = false,
-                    modifier = Modifier.padding(start = left).width(INDENT - 8.dp).wrapContentWidth(Alignment.End, unbounded = true),
-                )
+                // As on a page, a marker isn't part of the text one selects and copies
+                DisableSelection {
+                    Text(
+                        marker, style = look.body, softWrap = false,
+                        modifier = Modifier.padding(start = left).width(INDENT - 8.dp).wrapContentWidth(Alignment.End, unbounded = true),
+                    )
+                }
             }
             left += frame.width(look)
         }
