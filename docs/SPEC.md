@@ -212,7 +212,7 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M8 Wider release.** Share-to-subscribe from the browser, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and the Play Store if wanted; a new personal Play account must first run a 14-day closed test with at least 12 testers. *Gate:* Rex is installable from F-Droid.
+1. **M8 Wider release.** Share-to-subscribe from the browser, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and a weekly copy of the settings file to a folder you choose, off until switched on, so a phone used without Miniflux has something to restore from. The Play Store is set aside: a new personal account must first run a 14-day closed test with at least 12 testers, for nothing F-Droid and Obtainium don’t already give. *Gate:* Rex is installable from F-Droid.
 2. **Later, if wanted:** Chef's Choice scoring, a desktop reader, a FreshRSS backend, maths.
 
 For agent work, each milestone starts from a short task file: goal, screens touched, data model changes, gate, and what is out of scope. Unit tests cover the curation logic; screenshot tests cover Home and the reader.
