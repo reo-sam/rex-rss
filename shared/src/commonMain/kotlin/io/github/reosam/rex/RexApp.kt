@@ -57,7 +57,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -67,7 +72,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
 
 /** What the sync is doing, for the pull-to-refresh spinner and Settings. */
-data class SyncStatus(val running: Boolean = false, val lastError: String? = null)
+data class SyncStatus(
+    val running: Boolean = false,
+    val lastError: String? = null,
+    /** How many syncs have ended. A quick one can end before anyone following this saw it [running]. */
+    val ended: Int = 0,
+)
 
 /** What one [RexApp.backgroundSync] did. */
 enum class BackgroundSync {
@@ -114,6 +124,9 @@ class RexApp(
     private val discovery by lazy { FeedDiscovery(fetcher) }
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    /** Each sync that ends from now on, however it ended; syncs that end together count once. */
+    fun syncsEnding(): Flow<Unit> = syncStatus.map { it.ended }.distinctUntilChanged().drop(1).map { }
 
     private val _theme = MutableStateFlow(repo.theme)
     /** The chosen theme; Settings and the reader's `Aa` sheet both change it. */
@@ -224,7 +237,7 @@ class RexApp(
         jobs.forEach { it.join() }
         secrets.clear()
         clearAllHere()
-        _status.value = SyncStatus()
+        _status.update { SyncStatus(ended = it.ended) }
         _signedIn.value = false
     }
 
@@ -437,15 +450,15 @@ class RexApp(
     private suspend fun syncNow(forceFull: Boolean): SyncReport? {
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
-        _status.value = _status.value.copy(running = true)
+        _status.update { it.copy(running = true) }
         val report = try {
-            engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
+            engine.sync(source, forceFull).also { _status.update { SyncStatus(ended = it.ended + 1) } }
         } catch (e: CancellationException) {
             // Stopped (iPhone's background time ran out, say): not running any more, so the next sync starts
-            _status.value = _status.value.copy(running = false)
+            _status.update { it.copy(running = false, ended = it.ended + 1) }
             throw e
         } catch (e: Exception) {
-            _status.value = SyncStatus(running = false, lastError = e.message)
+            _status.update { SyncStatus(lastError = e.message, ended = it.ended + 1) }
             indexBackfill()
             throw e
         }
