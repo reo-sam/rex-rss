@@ -41,15 +41,19 @@ private fun xmlEscape(s: String) = buildString(s.length) {
     }
 }
 
-/** A feed found for "Add a blog", with what the confirmation shows: its title and newest post. */
+/**
+ * A feed found for "Add a blog", with what the confirmation shows: its title and newest post. [feed] is null
+ * for one the Miniflux server found, which says only its address and title ([serverTitle]).
+ */
 class FoundFeed(
     val url: String,
-    val feed: ParsedFeed,
-    val etag: String?,
-    val lastModified: String?,
+    val feed: ParsedFeed?,
+    val etag: String? = null,
+    val lastModified: String? = null,
+    private val serverTitle: String = "",
 ) {
-    val title: String get() = feed.title.ifBlank { url }
-    val newest: ParsedEntry? get() = feed.entries.maxByOrNull { it.published ?: Long.MIN_VALUE }
+    val title: String get() = (feed?.title ?: serverTitle).ifBlank { url }
+    val newest: ParsedEntry? get() = feed?.entries?.maxByOrNull { it.published ?: Long.MIN_VALUE }
 }
 
 /** Why "Add a blog" found nothing, in plain words. */
@@ -131,7 +135,9 @@ class FeedDiscovery(private val fetcher: FeedFetcher) {
                 else -> "https://$t"
             }
             val host = withScheme.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
-            return if (host.isEmpty() || (!host.contains('.') && !host.startsWith("localhost") && !host.contains(':'))) null else withScheme
+            // A host of one word is a web address only with its scheme typed: http://bridge/feed on a home network
+            val plausible = "://" in t || host.contains('.') || host.startsWith("localhost") || host.contains(':')
+            return if (host.isEmpty() || !plausible) null else withScheme
         }
 
         /**

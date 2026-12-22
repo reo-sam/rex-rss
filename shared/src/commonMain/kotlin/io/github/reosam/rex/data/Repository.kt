@@ -755,6 +755,8 @@ class RexRepository(
         const val MODE_LOCAL = "local"
         const val KEY_FETCH_ON_MOBILE_DATA = "fetchOnMobileData"
         const val KEY_USERNAME = "username"
+        /** The address of a page shared with Rex before it was set up, kept until it is. */
+        const val KEY_SHARED_ADDRESS = "sharedAddress"
         const val KEY_LAST_SYNC_START = "lastSyncStart"
         const val KEY_LAST_SYNC_END = "lastSyncEnd"
         const val KEY_LAST_FULL_SYNC = "lastFullSync"

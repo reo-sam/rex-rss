@@ -30,6 +30,13 @@ REX_TEST_SERVER=http://localhost:8080 REX_TEST_USER=admin REX_TEST_PASSWORD=test
     ./gradlew :shared:jvmTest --tests io.github.reosam.rex.sync.SyncIntegrationTest
 ```
 
+`AddBlogIntegrationTest` (M8) subscribes through the server as Add a blog does. It puts a made-up blog in the folder the feed server serves, so it also needs that folder, and removes the blog and its files again:
+
+```sh
+REX_TEST_SERVER=http://localhost:8080 REX_TEST_USER=admin REX_TEST_PASSWORD=test123 REX_TEST_FEEDS="$PWD/feeds" \
+    ./gradlew :shared:jvmTest --tests io.github.reosam.rex.sync.AddBlogIntegrationTest
+```
+
 The test Miniflux is then at http://localhost:8080 (user `admin`, password `test123`) with 41 feeds and 443 posts, 215 read and 37 starred. Python 3.8+ only; no packages needed.
 
 ## Test status

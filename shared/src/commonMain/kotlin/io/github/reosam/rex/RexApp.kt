@@ -21,6 +21,7 @@ import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_SHARED_ADDRESS
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
@@ -30,7 +31,12 @@ import io.github.reosam.rex.local.FeedDiscovery
 import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.local.FoundFeed
 import io.github.reosam.rex.local.LocalStore
+import io.github.reosam.rex.local.DiscoveryException
+import io.github.reosam.rex.local.FeedLink
 import io.github.reosam.rex.local.OpmlBlog
+import io.github.reosam.rex.local.isCommentsFeed
+import io.github.reosam.rex.local.addressInSharedText
+import io.github.reosam.rex.local.addressKey
 import io.github.reosam.rex.local.parseOpml
 import io.github.reosam.rex.local.writeOpml
 import io.github.reosam.rex.local.LocalFetch
@@ -41,6 +47,7 @@ import io.github.reosam.rex.source.LocalFeedSource
 import io.github.reosam.rex.source.HttpPageFetcher
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.source.PageFetcher
+import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
 import io.github.reosam.rex.sync.SyncEngine
@@ -50,7 +57,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -60,7 +72,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
 
 /** What the sync is doing, for the pull-to-refresh spinner and Settings. */
-data class SyncStatus(val running: Boolean = false, val lastError: String? = null)
+data class SyncStatus(
+    val running: Boolean = false,
+    val lastError: String? = null,
+    /** How many syncs have ended. A quick one can end before anyone following this saw it [running]. */
+    val ended: Int = 0,
+)
 
 /** What one [RexApp.backgroundSync] did. */
 enum class BackgroundSync {
@@ -108,6 +125,9 @@ class RexApp(
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
     val syncStatus: StateFlow<SyncStatus> = _status.asStateFlow()
 
+    /** Each sync that ends from now on, however it ended; syncs that end together count once. */
+    fun syncsEnding(): Flow<Unit> = syncStatus.map { it.ended }.distinctUntilChanged().drop(1).map { }
+
     private val _theme = MutableStateFlow(repo.theme)
     /** The chosen theme; Settings and the reader's `Aa` sheet both change it. */
     val theme: StateFlow<ThemeChoice> = _theme.asStateFlow()
@@ -119,6 +139,30 @@ class RexApp(
 
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    /** A page shared with Rex: its [address], null when the shared text had none. [nth] tells one share from the next. */
+    data class SharedPage(val address: String?, val nth: Int)
+
+    private var shares = 0
+    private val _sharedPage = MutableStateFlow(repo.value(KEY_SHARED_ADDRESS)?.let { SharedPage(it, ++shares) })
+
+    /** The page shared last, until the screens have opened it ([sharedPageOpened]). */
+    val sharedPage: StateFlow<SharedPage?> = _sharedPage.asStateFlow()
+
+    /**
+     * Another app shared [text] with Rex: "Add a blog" opens with the first address in it. Before Rex is set up
+     * the address is kept on the device, since setting up can mean leaving Rex to make an API key.
+     */
+    fun share(text: String) {
+        val address = addressInSharedText(text)
+        if (address != null && !_signedIn.value) repo.putValue(KEY_SHARED_ADDRESS, address)
+        _sharedPage.value = SharedPage(address, ++shares)
+    }
+
+    fun sharedPageOpened() {
+        db.rexQueries.deleteValue(KEY_SHARED_ADDRESS)
+        _sharedPage.value = null
+    }
 
     private fun isSignedInNow() = isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null)
 
@@ -193,7 +237,7 @@ class RexApp(
         jobs.forEach { it.join() }
         secrets.clear()
         clearAllHere()
-        _status.value = SyncStatus()
+        _status.update { SyncStatus(ended = it.ended) }
         _signedIn.value = false
     }
 
@@ -221,7 +265,73 @@ class RexApp(
 
     // Subscriptions
 
-    /** "Add a blog": the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
+    /** What "Add a blog" found at an address. */
+    sealed interface BlogLookup {
+        /** The address is a blog you follow already. */
+        data class Followed(val blog: FollowedBlog) : BlogLookup
+
+        /** The feeds there, to pick from, and the server's categories to put one in (none in phone-only mode). */
+        data class Found(val feeds: List<FoundFeed>, val categories: List<RemoteCategory> = emptyList()) : BlogLookup
+    }
+
+    data class FollowedBlog(val id: Long, val title: String)
+
+    /**
+     * "Add a blog": the blog you follow at a feed or site address or, when there is none (or [otherFeeds]
+     * asks for the site's other feeds), the feeds found there. With Miniflux the server looks for them.
+     * Throws [io.github.reosam.rex.local.DiscoveryException], or [SourceException] with Miniflux.
+     */
+    suspend fun lookUp(address: String, otherFeeds: Boolean = false): BlogLookup {
+        if (!otherFeeds) followedBlog(address)?.let { return BlogLookup.Followed(it) }
+        if (isPhoneOnly) return BlogLookup.Found(findFeeds(address))
+        val source = source() ?: throw SourceException.Unreachable(null)
+        // The blog may have been added on the server's own pages, or the first sync may still be running
+        val categories = tracked { engine.refreshFeeds(source) }
+        if (!otherFeeds) followedBlog(address)?.let { return BlogLookup.Followed(it) }
+        return BlogLookup.Found(findOnServer(source, address), categories)
+    }
+
+    /** As [FeedDiscovery] does on the phone: a bare domain that fails is tried at www., comments feeds go last. */
+    private suspend fun findOnServer(source: FeedSource, input: String): List<FoundFeed> {
+        val address = FeedDiscovery.normalizeAddress(input) ?: throw DiscoveryException("That isn't a web address.")
+        var problem: SourceException.Server? = null
+        for (attempt in listOfNotNull(address, FeedDiscovery.wwwVariant(input, address))) {
+            val found = try {
+                source.discover(attempt)
+            } catch (e: SourceException.Server) {
+                problem = problem ?: e
+                continue
+            }
+            val feeds = found.distinctBy { it.url }
+            return feeds.filterNot { isCommentsFeed(FeedLink(it.url, it.title)) }.ifEmpty { feeds }
+                .map { FoundFeed(it.url, feed = null, serverTitle = it.title) }
+                .ifEmpty { throw DiscoveryException("Found no feed at that address.") }
+        }
+        throw problem!!
+    }
+
+    /** The blog you follow whose feed, or else whose site, is at [address]; http or https, with or without www. */
+    fun followedBlog(address: String): FollowedBlog? {
+        val key = addressKey(address) ?: return null
+        val followed = followed()
+        return (followed.firstOrNull { addressKey(it.feedUrl) == key } ?: followed.firstOrNull { addressKey(it.siteUrl) == key })
+            ?.let { FollowedBlog(it.id, it.title) }
+    }
+
+    /** The blog you follow with this feed. Unlike [followedBlog], another feed of the same site doesn't count. */
+    fun followedFeed(feedUrl: String): FollowedBlog? {
+        val key = addressKey(feedUrl) ?: return null
+        return followed().firstOrNull { addressKey(it.feedUrl) == key }?.let { FollowedBlog(it.id, it.title) }
+    }
+
+    private class Subscription(val id: Long, val title: String, val feedUrl: String, val siteUrl: String)
+
+    /** Every blog subscribed to; phone-only includes those not fetched yet. */
+    private fun followed(): List<Subscription> =
+        if (isPhoneOnly) db.rexQueries.localFeeds().executeAsList().map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
+        else db.rexQueries.allFeeds().executeAsList().filter { it.removed == 0L }.map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
+
+    /** Phone-only mode: the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
     suspend fun findFeeds(address: String): List<FoundFeed> = discovery.discover(address)
 
     /** The blog already subscribed at [feedUrl] in phone-only mode, if any. */
@@ -229,17 +339,25 @@ class RexApp(
         db.rexQueries.localFeedByUrl(feedUrl).executeAsOneOrNull()?.takeIf { it.removedAt == null }?.id
 
     /**
-     * Subscribes to a feed found by [findFeeds] in phone-only mode, with the posts already fetched, and
-     * syncs so it appears on the "New blogs start on" level. Returns the blog's id.
+     * Subscribes to a feed found by [lookUp] and syncs so it appears on the "New blogs start on" level.
+     * Phone-only mode keeps the posts already fetched; with Miniflux the server subscribes, in [categoryId] or
+     * its first category, and a refusal is thrown as [SourceException]. Returns the blog's id. If the sync
+     * after it fails, the blog stays subscribed and appears with the next one.
      */
-    suspend fun addBlog(found: FoundFeed): Long = tracked { addBlogNow(found) }
+    suspend fun addBlog(found: FoundFeed, categoryId: Long? = null): Long = tracked {
+        if (isPhoneOnly) addBlogNow(found) else {
+            val source = source() ?: throw SourceException.Unreachable(null)
+            source.createFeed(found.url, categoryId).also { runCatching { sync() } }
+        }
+    }
 
     private suspend fun addBlogNow(found: FoundFeed): Long {
+        val feed = requireNotNull(found.feed) { "found by a server" }
         purgeUnsubscribed(now())
         subscribedAt(found.url)?.let { return it }
         val id = LocalStore(db, now).run {
-            val id = subscribe(found.url, found.title, found.feed.siteUrl)
-            store(id, found.feed)
+            val id = subscribe(found.url, found.title, feed.siteUrl)
+            store(id, feed)
             id
         }
         localFetch.prune(id)
@@ -332,15 +450,15 @@ class RexApp(
     private suspend fun syncNow(forceFull: Boolean): SyncReport? {
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
-        _status.value = _status.value.copy(running = true)
+        _status.update { it.copy(running = true) }
         val report = try {
-            engine.sync(source, forceFull).also { _status.value = SyncStatus(running = false, lastError = null) }
+            engine.sync(source, forceFull).also { _status.update { SyncStatus(ended = it.ended + 1) } }
         } catch (e: CancellationException) {
             // Stopped (iPhone's background time ran out, say): not running any more, so the next sync starts
-            _status.value = _status.value.copy(running = false)
+            _status.update { it.copy(running = false, ended = it.ended + 1) }
             throw e
         } catch (e: Exception) {
-            _status.value = SyncStatus(running = false, lastError = e.message)
+            _status.update { SyncStatus(lastError = e.message, ended = it.ended + 1) }
             indexBackfill()
             throw e
         }

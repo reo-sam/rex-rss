@@ -24,7 +24,7 @@ fun feedLinksInPage(body: ByteArray, url: String): List<FeedLink> {
     return posts.ifEmpty { links }
 }
 
-private fun isCommentsFeed(link: FeedLink) =
+internal fun isCommentsFeed(link: FeedLink) =
     link.title.contains("comments", ignoreCase = true) || link.url.contains("/comments/feed", ignoreCase = true)
 
 /**

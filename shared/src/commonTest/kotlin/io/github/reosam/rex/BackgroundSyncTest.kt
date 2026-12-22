@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -115,5 +116,26 @@ class BackgroundSyncTest {
         LocalStore(rex.db, rex.now).subscribe("https://blog.example/feed", "A blog")
         assertEquals(BackgroundSync.Synced, rex.backgroundSync())
         assertEquals(1, asked.size)
+    }
+
+    /**
+     * iPhone asks for its next background refresh whenever a sync ends. Here whoever follows the status can't
+     * run while the sync does, as when it ends before another thread has looked, so "running" is never seen.
+     */
+    @Test
+    fun aSyncThatEndsBeforeAnyoneSawItRunningIsStillNoticed() = runBlocking {
+        val rex = testApp(server)
+        rex.signIn("http://100.64.0.1", GOOD_KEY)
+        var ended = 0
+        val following = launch { rex.syncsEnding().collect { ended++ } }
+        yield()
+        rex.sync()
+        yield()
+        assertEquals(1, ended)
+        server.offline = true
+        assertEquals(BackgroundSync.Failed, rex.backgroundSync())
+        yield()
+        assertEquals(2, ended, "a failed one too")
+        following.cancelAndJoin()
     }
 }

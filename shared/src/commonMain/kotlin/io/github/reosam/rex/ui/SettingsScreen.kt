@@ -64,7 +64,7 @@ fun SettingsScreen(
     /** Phone-only mode: whether blogs are fetched on mobile data; null (and hidden) with Miniflux. */
     fetchOnMobileData: Boolean? = null,
     onFetchOnMobileData: (Boolean) -> Unit = {},
-    /** Phone-only mode: Add a blog and Import OPML, at the top. */
+    /** Add a blog, and Import OPML in phone-only mode, at the top. */
     blogs: (@Composable () -> Unit)? = null,
     /** Settings → Listening, where the platform reads aloud (Android). */
     listening: (@Composable () -> Unit)? = null,

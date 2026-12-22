@@ -29,11 +29,33 @@ The key is stored encrypted on the phone. If your server's address starts with h
 
 The first sync copies your blogs and posts to the phone. After that Rex syncs in the background about once an hour, when you open it, and when you pull down on Home.
 
+You can subscribe to a blog from Rex: use Settings → Add a blog or, on Android, share a page of it to Rex. See "Adding a blog" below.
+
+## Adding a blog
+
+### Sharing a page to Rex
+
+On Android, the quickest way to subscribe is from your browser: open the blog, or any post on it, use the browser's **Share**, and choose **Rex**. Rex opens Add a blog with the page's address filled in and looks for the blog's feed at once; tap **Subscribe**. It works from a blog's home page, a post's page or a feed's address. If Rex was open, Back returns to what you were looking at.
+
+- **A blog you follow already:** Rex says "You follow this blog", with a button to its page, and subscribes to nothing. If the site has several feeds and you want another of them, tap "Look for other feeds here".
+- **More than one address in what you shared:** Rex takes the first.
+- **No web address in it:** Rex says so and goes to Home.
+- **Rex isn't set up yet:** it keeps the address, and looks it up once you've chosen where your blogs come from.
+
+Sharing a page fetches only that page and the feeds it points to; with Miniflux, your server fetches them.
+
+### Typing an address
+
+**Add a blog** in Settings takes a blog's address or its feed's address. Rex shows the feeds it finds there; if a site has several, pick one. The new blog starts on the level you chose for new blogs. If you type a bare domain, such as oneusefulthing.org, and it doesn't answer, Rex also tries its www. form.
+
+- **With Miniflux,** your server looks for the feed and subscribes to it, in its first category unless you pick another. Rex then syncs, so the blog is there straight away. If the server can't open the page or refuses the feed, Rex shows what it said. Removing a blog is still done in Miniflux.
+- **On this phone,** Rex looks for the feeds the page points to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml), and shows each feed's title and newest post.
+
 ## On this phone, without Miniflux
 
 "Start on this phone" first asks which level blogs you add should start on (you can change it later in Settings, and move any blog), then offers three ways to begin: import an OPML file, import a Rex settings file, or add a blog.
 
-- **Add a blog** (also in Settings): type a blog's address or its feed's address. For a site, Rex looks for the feeds its pages point to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml). It shows each feed's title and newest post; if a site has several feeds, pick one. The new blog starts on the level you chose for new blogs. If you type a bare domain, such as oneusefulthing.org, and it doesn't answer, Rex also tries its www. form.
+- **Add a blog** (also in Settings): type a blog's address or its feed's address. See "Adding a blog" above. On Android you can also share a page of the blog to Rex from your browser.
 - **Import OPML** (also in Settings): an OPML file is the subscription list most feed readers export; in Miniflux it is under Feeds → Export. Rex adds every feed in it, including those inside folders (folders themselves aren't kept), skips blogs you already have, and says how many it added and skipped. Their posts arrive as they're fetched.
 - **Import Rex settings** (on the first screen, and in Settings → Move or back up): a settings file saved from Rex, on this device or another, with or without Miniflux. Rex subscribes to the blogs it lists and gives them their levels and choices. On the first screen, the file's own choice of where new blogs start is kept.
 - **Unsubscribe** is on each blog's page. The blog goes at once, and Undo brings it back for a few seconds; after that its posts and level are deleted from the phone.
@@ -249,7 +271,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 ## Settings
 
 - **Mode:** Miniflux, with your server's address, signed-in user and Change server or key; or On this phone.
-- **Blogs** (on this phone only): Add a blog and Import OPML.
+- **Blogs:** Add a blog and, on this phone, Import OPML.
 - **Posts per blog on Home:** two or three.
 - **New blogs start on:** the level a blog you subscribe to from now on starts on: Front, Shelf (the default), Digest or Quiet. Choose Quiet to have new subscriptions wait on their own pages, like bookmarks, until you move them. Rex can still suggest moving them later.
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
@@ -329,7 +351,7 @@ The file never holds your API key: each device signs in with a key of its own, w
 - Theme, text settings and posts per blog are replaced, and Listening's choices too when the file has them (files from before Listening leave them as they are).
 - Suggestion history and opened posts are added to what's already on the device, never doubled.
 - Rules the device lacks are added; rules already there are kept, and none is deleted. A rule for a blog that isn't subscribed here is skipped, unless the import subscribes to it. Thumbs-downs apply to posts the device already has.
-- On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: subscribe in Miniflux itself.
+- On this phone, without Miniflux, a file that lists blogs this phone lacks offers to subscribe to them, and they then take their levels. This works with a file saved in Miniflux mode too, which is how you move from Miniflux to Rex alone. With Miniflux, only levels and choices apply: import the subscriptions in Miniflux itself.
 
 **Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
 
@@ -366,6 +388,8 @@ Rex for iPhone needs iOS 16 or later. It isn't in the App Store: each release ha
 With a free Apple ID, the signature lasts 7 days. Open SideStore and refresh Rex (My Apps → Refresh All) at least once a week. If a week passes, Rex won't open until you refresh it; your blogs, levels and settings are kept. A free Apple ID allows three sideloaded apps at a time, SideStore itself among them.
 
 Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters, settings and the reader, with footnotes, the image viewer, the Aa panel, Next post, Star, Mark unread and Not for me. The image viewer shows JPEG, PNG, WebP, GIF (its first frame) and SVG; for other kinds, such as HEIC or AVIF, it offers Safari. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
+
+Rex isn't in the iPhone's share sheet: a share extension counts as a second app, and a free Apple ID can sign only a few app IDs a week, so it would use up one of yours. Copy the blog's address and paste it into Settings → Add a blog instead.
 
 On iPhone, new posts arrive mostly when you open Rex. iOS, not Rex, decides when an app may fetch in the background: Rex asks for one every hour, and iOS allows it now and then (often a few times a day, more for apps you use daily) and never once you've swiped Rex away in the app switcher (until you open it again). So Rex also fetches whenever you open it after 15 minutes away, and when you pull down on Home. A background fetch, like any other, sends what you've read to Miniflux and, on this phone, keeps to Wi-Fi when Fetch on mobile data is off. If Background App Refresh is off for Rex (iPhone Settings → General → Background App Refresh), or Low Power Mode is on, it fetches only while open.
 

@@ -8,6 +8,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -25,7 +26,7 @@ import kotlin.time.Instant
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
  * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
- * `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
+ * `POST /v1/discover`, `POST /v1/feeds`, `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
  */
@@ -135,8 +136,34 @@ class MinifluxSource(
         return page.entries.map { it.toRemote() }
     }
 
+    /**
+     * `POST /v1/discover`: Miniflux opens the page and looks for feeds as its own "Add feed" page does. Where
+     * it finds none it answers 404 with its usual JSON error, which any other server's 404 doesn't have.
+     */
+    override suspend fun discover(address: String): List<RemoteFoundFeed> {
+        val response = send {
+            client.post("$base/v1/discover") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(DiscoverJson.serializer(), DiscoverJson(address)))
+            }
+        }
+        if (response.status.value == 404 && response.headers["Content-Type"].orEmpty().contains("json")) return emptyList()
+        return decode<List<FoundJson>>(response).map { RemoteFoundFeed(it.url, it.title) }
+    }
+
+    /** `POST /v1/feeds`: Miniflux fetches the feed before it answers, so its posts are there for the next sync. */
+    override suspend fun createFeed(feedUrl: String, categoryId: Long?): Long = call<CreatedJson> {
+        client.post("$base/v1/feeds") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(CreateFeedJson.serializer(), CreateFeedJson(feedUrl, categoryId)))
+        }
+    }.feedId
+
     private suspend inline fun <reified T> call(request: () -> HttpResponse): T {
-        val response = send(request)
+        return decode(send(request))
+    }
+
+    private suspend inline fun <reified T> decode(response: HttpResponse): T {
         checkStatus(response)
         val text = response.bodyAsText()
         return try {
@@ -239,6 +266,19 @@ private data class EntryJson(
 
 @Serializable
 private data class StatusJson(@SerialName("entry_ids") val entryIds: List<Long>, val status: String)
+
+@Serializable
+private data class DiscoverJson(val url: String)
+
+@Serializable
+private data class FoundJson(val url: String, val title: String = "")
+
+/** Without a category (left out when null), Miniflux uses its first. */
+@Serializable
+private data class CreateFeedJson(@SerialName("feed_url") val feedUrl: String, @SerialName("category_id") val categoryId: Long? = null)
+
+@Serializable
+private data class CreatedJson(@SerialName("feed_id") val feedId: Long)
 
 @Serializable
 private data class ContentJson(val content: String = "")

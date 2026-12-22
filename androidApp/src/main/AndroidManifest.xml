@@ -33,6 +33,21 @@
             </intent-filter>
         </activity>
 
+        <!-- "Rex" in the share sheet for text, which is what browsers share: Add a blog opens with the page's address -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Android Auto lists Rex's listening queue and latest posts (titles only) -->
         <meta-data
             android:name="com.google.android.gms.car.application"

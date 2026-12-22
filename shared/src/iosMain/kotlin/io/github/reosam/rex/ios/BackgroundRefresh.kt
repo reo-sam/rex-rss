@@ -7,10 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
@@ -75,7 +71,7 @@ internal class BackgroundRefresh(
     /** Follows the app: signing in or out asks for or withdraws the run, and each sync that ends asks again. */
     fun follow(): Job = scope.launch {
         launch { rex.signedIn.collect { schedule() } }
-        rex.syncStatus.map { it.running }.distinctUntilChanged().drop(1).filter { !it }.collect { schedule() }
+        rex.syncsEnding().collect { schedule() }
     }
 
     /** One run: asks for the next first, so one is always waiting even if iOS cuts this one short. */

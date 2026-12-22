@@ -14,8 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +83,8 @@ sealed interface Screen {
     data object About : Screen
     data object Help : Screen
     data object ChangeServer : Screen
-    data object AddBlog : Screen
+    /** Add a blog; with the [address] of a page shared with Rex, looked up at once ([share] tells shares apart). */
+    data class AddBlog(val address: String = "", val share: Int = 0) : Screen
     data class Blog(val feedId: Long) : Screen
     /** Every rule ([feedId] null), or one blog's own. */
     data class Filters(val feedId: Long?) : Screen
@@ -133,8 +136,26 @@ fun App(rex: RexApp, platform: RexPlatform) {
             }
         }
 
+        // A page shared with Rex opens Add a blog over whatever is showing, once Rex is set up
+        val sharedPage by rex.sharedPage.collectAsState()
+        LaunchedEffect(sharedPage, signedIn) {
+            val shared = sharedPage ?: return@LaunchedEffect
+            val address = shared.address
+            if (address != null && !signedIn) return@LaunchedEffect // kept until then
+            rex.sharedPageOpened()
+            queueOpen = false; hideFrom = null; homeMenuOpen = false; textOptionsOpen = false
+            if (address == null) {
+                if (signedIn) { stack.clear(); stack.add(Screen.Home) }
+                // Long: Rex has only just come to the front
+                scope.launch { snackbar.showSnackbar("What you shared has no web address in it.", duration = SnackbarDuration.Long) }
+            } else {
+                val add = Screen.AddBlog(address, shared.nth)
+                if (stack.last() is Screen.AddBlog) replaceTop(add) else go(add)
+            }
+        }
+
         if (!signedIn) {
-            Scaffold { padding ->
+            Scaffold(snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("snackbar")) }) { padding ->
                 WelcomeScreen(
                     platform = platform,
                     initialUrl = rex.serverUrl.orEmpty(),
@@ -169,12 +190,13 @@ fun App(rex: RexApp, platform: RexPlatform) {
                                     )
                                 }
                             }
-                            PhoneStart.AddBlog -> stack.add(Screen.AddBlog)
+                            PhoneStart.AddBlog -> stack.add(Screen.AddBlog())
                         }
                         platform.onSignedIn()
                         syncNow()
                     },
                     modifier = Modifier.padding(padding),
+                    sharedAddress = sharedPage?.address,
                 )
             }
             return@RexTheme
@@ -308,9 +330,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         fetchOnMobileData = it
                         platform.fetchingRulesChanged()
                     },
-                    blogs = if (rex.isPhoneOnly) {
-                        { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog) }, onImported = { syncNow() }) }
-                    } else null,
+                    blogs = { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog()) }, onImported = { syncNow() }) },
                     listening = platform.listen?.let { listen -> { ListeningSection(rex, listen) } },
                     transfer = if (platform.canUseFiles) {
                         { SettingsTransferSection(rex, platform, onImported = {
@@ -402,11 +422,17 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     modifier = inner,
                 )
                 Screen.Everything -> EverythingScreen(rex, onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Everything)) }, modifier = inner)
-                Screen.AddBlog -> AddBlogScreen(
-                    rex = rex,
-                    onAdded = { replaceTop(Screen.Blog(it)) },
-                    modifier = inner,
-                )
+                // A new share starts the screen afresh
+                is Screen.AddBlog -> key(screen) {
+                    AddBlogScreen(
+                        rex = rex,
+                        onAdded = { replaceTop(Screen.Blog(it)) },
+                        onOpenBlog = { replaceTop(Screen.Blog(it)) },
+                        modifier = inner,
+                        initialAddress = screen.address,
+                        sharingHint = platform.takesSharedPages && screen.address.isEmpty(),
+                    )
+                }
             }
             if (queueOpen) ListenQueueSheet(rex, onDismiss = { queueOpen = false })
             hideFrom?.let { entryId ->
@@ -439,7 +465,7 @@ private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {
     Screen.About -> "About"
     Screen.Help -> "Help"
     Screen.ChangeServer -> "Server"
-    Screen.AddBlog -> "Add a blog"
+    is Screen.AddBlog -> "Add a blog"
     is Screen.Blog -> rex.repo.feed(screen.feedId)?.title.orEmpty()
     is Screen.Filters -> if (screen.feedId == null) "Filters"
         else "Filters: ${rex.repo.feed(screen.feedId)?.title.orEmpty()}"

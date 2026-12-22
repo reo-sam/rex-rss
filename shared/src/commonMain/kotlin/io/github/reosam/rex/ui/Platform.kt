@@ -47,6 +47,9 @@ interface RexPlatform {
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 
+    /** Whether other apps can share a page to Rex (Android's share sheet), which Add a blog then mentions. */
+    val takesSharedPages: Boolean get() = false
+
     /** Whether [saveFile] and [openFile] work here; Settings hides export and import where they don't. */
     val canUseFiles: Boolean get() = false
 
