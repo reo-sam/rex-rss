@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.wav.WavExtractor
 import io.github.reosam.rex.data.QueuedPost
+import io.github.reosam.rex.listen.SpeechEngine
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.ListenState

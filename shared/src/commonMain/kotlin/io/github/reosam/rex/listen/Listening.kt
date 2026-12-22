@@ -60,7 +60,7 @@ data class SpeechVoice(
     val label: String,
 )
 
-/** What a platform that reads aloud offers the shared screens (Android from M7 Part 2). */
+/** What a platform that reads aloud offers the shared screens (Android from M7 Part 2, iPhone from Part 4). */
 interface ListenControls {
     /** Starts reading post [entryId] aloud from script item [sentence]; [full] picks the version, or the reader's own. */
     fun listen(entryId: Long, sentence: Int = 0, full: Boolean? = null)
@@ -79,6 +79,9 @@ interface ListenControls {
 
     /** Opens the phone's own text-to-speech settings, where voices are installed. */
     fun openVoiceSettings()
+
+    /** Where voices are installed, in words, on a phone that lets no app open those settings; null where [openVoiceSettings] does. */
+    val voicesWhere: String? get() = null
 }
 
 /** The entry id the sample plays under; no post has it, so nothing is marked read. */

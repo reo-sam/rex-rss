@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.reosam.rex.listen.SpeechEngine
 import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.SentencePause

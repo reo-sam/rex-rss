@@ -39,6 +39,8 @@ fun MainViewController(): UIViewController {
     lateinit var host: RexHostController
     val platform = IosPlatform(rex, IosApp.background) { host }
     host = RexHostController(ComposeUIViewController { App(rex, platform) })
+    // CI's simulator check of listening (debug builds only)
+    if (listenCheckRequested()) runListenCheck(rex, platform.listen)
     // Opening the app (or coming back to it) syncs when the last sync is over 15 minutes old, as on Android.
     // On iPhone this is where most new posts come from: iOS runs the background refresh only now and then.
     NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidBecomeActiveNotification, null,

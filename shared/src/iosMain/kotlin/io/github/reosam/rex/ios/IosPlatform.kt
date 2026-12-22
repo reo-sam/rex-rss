@@ -66,6 +66,9 @@ internal class IosPlatform(
         background.launchFinishingInBackground("Send read status") { runCatching { rex.pushOutbox() } }
     }
 
+    /** Listening (M7 Part 4); a post that starts playing is marked read, which is sent as when one is opened. */
+    override val listen: IosListening = IosListening(rex, onStarted = ::pushStatusSoon)
+
     override val deviceName: String get() = "iPhone"
     override val refreshHint: String get() = "pull down"
     override val postMenuHint: String get() = "long-press"

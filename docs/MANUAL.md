@@ -255,7 +255,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
 - **Filters:** every rule, for one blog or all of them. See Filters above.
 - **Theme:** as in the Aa panel.
-- **Listening** (Android): how Rex reads posts aloud. See Listening below.
+- **Listening** (Android and iPhone): how Rex reads posts aloud. See Listening below.
 - **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
 - **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
 - **Crash reports:** see below.
@@ -265,7 +265,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 
 ## Listening
 
-Rex can read a post aloud with your phone's own text-to-speech voices, the ones in Android's text-to-speech settings (Google's, Samsung's, RHVoice or another engine you installed). Nothing is sent anywhere: the voices work without the network, and Rex offers only voices that do.
+Rex can read a post aloud with your phone's own text-to-speech voices, the ones in Android's text-to-speech settings (Google's, Samsung's, RHVoice or another engine you installed), or on an iPhone with iOS's own (see Listening on iPhone below). Nothing is sent anywhere: the voices work without the network, and Rex offers only voices that do.
 
 The Listen button is off until you turn on Settings → Listening → **Listen button**; with it off, the reader's bar keeps its five buttons and nothing changes for anyone who doesn't listen. With it on:
 
@@ -296,6 +296,15 @@ Settings → Listening:
 Only Rex, the phone's own system (the lock screen, the notification, Bluetooth and headsets) and Android Auto can see or control what Rex is reading; other apps on the phone can't connect to it.
 
 Rex keeps the speech for the next few sentences in its cache, deletes each sentence once it has played, and deletes the rest when listening stops; the cache never holds more than 50 MB.
+
+### Listening on iPhone
+
+Everything above works the same on an iPhone, the Listen button, the highlight, Listen next, the now-playing bar and the settings, except:
+
+- **Voices** are iOS's own, which work without the network. More, and better ones (marked Enhanced or Premium), can be downloaded in the iPhone's Settings → Accessibility → Spoken Content (Read & Speak on newer versions) → Voices. iOS doesn't let Rex open that screen, so Rex says where it is instead of showing a Voice settings button. The voices Siri itself speaks with aren't offered to other apps. If iOS has no Urdu voice, Urdu lines are read by your default voice, and the reader says so once.
+- **The lock screen,** Control Center and headphones have play and pause, and back and forward a sentence; back and forward a paragraph is only on Android. Listening goes on with the screen locked or another app in front, plays even when the ring switch is on silent, pauses for a call or an alarm and goes on after it, and pauses when headphones are unplugged. Swiping Rex away in the app switcher stops it; its place is kept.
+- **The highlight:** if a sentence appears twice in the post, only one copy lights up, normally the one being read. Tapping the page takes the highlight off until the next sentence, and while you have text selected to copy, no sentence is highlighted. When listening stops, the last sentence can stay very slightly paler until you tap the page.
+- There is no CarPlay list; in a car, the iPhone's usual play controls work.
 
 ## Moving to another device, and backups
 

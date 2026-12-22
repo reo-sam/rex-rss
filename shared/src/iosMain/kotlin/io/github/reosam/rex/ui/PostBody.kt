@@ -49,7 +49,8 @@ import kotlin.time.TimeSource
  * The reader on iPhone: a WKWebView with page scripts off, the same stylesheet as Android, links handed to
  * the app (notes to the sheet, images to the viewer, places in the post within the page, the rest to
  * Safari), and the reading position read and set through the web view's scroll view, saved every 2 seconds
- * while scrolling and when the post is left.
+ * while scrolling and when the post is left. While the post is read aloud, the sentence is
+ * highlighted (SentenceHighlight).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -61,8 +62,13 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val baseUrl = state.post.url.ifBlank { "about:blank" }
     val jumps = remember(state) { InPageJumps(baseUrl) }
     var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
+    // Listening's highlight waits for the page
+    var pageReady by remember(state) { mutableStateOf(false) }
 
     val webView = remember(state) { readerWebView(background) }
+    val highlight = remember(state) {
+        SentenceHighlight(webView, scope) { clock.elapsedNow().inWholeMilliseconds }.also { readerHighlightMade?.invoke(it) }
+    }
     val delegate = remember(state) {
         ReaderWebDelegate(
             page = { pageKey(jumps.page) },
@@ -77,6 +83,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 restorer.cancel()
             },
             onLoaded = {
+                pageReady = true
                 restorer.start(webView.scrollView)
                 // No saved place: the post is shown once it has loaded
                 if (!restorer.active) shown(state)
@@ -89,12 +96,20 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val scrolling = remember(state) {
         ScrollWatch(
             onScroll = { view, dy ->
+                state.seen(view)
                 if (!restorer.active) {
-                    state.onScroll((dy * screenScale).toInt(), view.atEnd())
+                    // Following the sentence being read mustn't hide the reader's bar
+                    state.onScroll(if (highlight.scrolling()) 0 else (dy * screenScale).toInt(), view.atEnd())
                     saver.onScroll(view.fraction())
                 }
             },
-            onTouch = { restorer.cancel() },
+            onTouch = {
+                restorer.cancel()
+                // Scrolled by hand: Listen starts from the screen, and the place listening stopped stops showing
+                state.followsListening = false
+                highlight.touched = true
+                if (state.highlight == null) highlight.clear()
+            },
         )
     }
 
@@ -107,6 +122,8 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             restorer.rearm(here)
         }
         loadedHtml = html
+        pageReady = false
+        highlight.clear()
         webView.navigationDelegate = delegate
         webView.UIDelegate = delegate
         webView.scrollView.delegate = scrolling
@@ -128,10 +145,39 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             if (!restorer.active) saver.onScroll(webView.scrollView.fraction())
             saver.flush()
             restorer.cancel()
+            highlight.clear()
             webView.stopLoading()
             webView.scrollView.delegate = null
             webView.navigationDelegate = null
             webView.UIDelegate = null
+        }
+    }
+
+    // Listening (M7): the place it stopped, once, when the post opens there; then the sentence being read,
+    // tinted and scrolled to (SentenceHighlight). Text that isn't found shows nothing.
+    var listened by remember(state) { mutableStateOf(false) }
+    fun show(text: String, animated: Boolean) {
+        state.followsListening = true
+        highlight.show(text, animated) { found -> state.findResult = if (found) "found" else "none" }
+    }
+    LaunchedEffect(pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        state.seen(webView.scrollView)
+        val at = state.openAt ?: return@LaunchedEffect
+        state.openAt = null
+        // Left highlighted until the reader scrolls the page
+        if (state.highlight == null) show(at, false)
+    }
+    LaunchedEffect(state.highlight, pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        val text = state.highlight
+        if (text != null) {
+            restorer.cancel()
+            show(text, true)
+            listened = true
+        } else if (listened) {
+            listened = false
+            highlight.clear()
         }
     }
 
@@ -181,6 +227,15 @@ private fun shown(state: PostBodyState) {
     if (state.renderMs == null) state.shown()
 }
 
+/** Where the top of the screen is in the page, for where Listen starts (ListenStart); points are CSS pixels here. */
+private fun PostBodyState.seen(view: UIScrollView) {
+    val y = view.offsetY.coerceAtLeast(0.0)
+    val height = view.contentHeight
+    viewTop = if (height <= 0) 0.0 else (y / height).coerceAtMost(1.0)
+    viewTopPx = y
+    viewWidthPx = view.viewWidth
+}
+
 /** The scroll view's delegate: how far each scroll moved, in points, and when a finger starts a drag. */
 private class ScrollWatch(
     private val onScroll: (UIScrollView, Double) -> Unit,
@@ -196,6 +251,9 @@ private class ScrollWatch(
     }
 
     override fun scrollViewWillBeginDragging(scrollView: UIScrollView) = onTouch()
+
+    // A tap on the status bar
+    override fun scrollViewDidScrollToTop(scrollView: UIScrollView) = onTouch()
 }
 
 /**

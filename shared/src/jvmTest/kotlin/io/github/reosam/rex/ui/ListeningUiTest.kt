@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class ListeningUiTest {
-    private class FakeListen(val installed: List<SpeechVoice>) : ListenControls {
+    private class FakeListen(val installed: List<SpeechVoice>, override val voicesWhere: String? = null) : ListenControls {
         var samples = 0
         var voiceSettings = 0
         override fun listen(entryId: Long, sentence: Int, full: Boolean?) {}
@@ -69,6 +69,15 @@ class ListeningUiTest {
         onNodeWithTag("listenVoice").assertTextContains("The phone's default voice")
         // Kept by name, for a phone that has it
         assertEquals("en-us-x-elsewhere", rex.repo.listenSettings.voice)
+    }
+
+    @Test
+    fun aPhoneWhoseVoiceSettingsRexCantOpenSaysWhereTheyAre() = runComposeUiTest {
+        val rex = testApp()
+        setContent { ListeningSection(rex, FakeListen(voices, voicesWhere = "In Settings, under Voices.")) }
+        onNodeWithTag("voicesWhere").assertTextContains("In Settings, under Voices.")
+        onNodeWithTag("voiceSettings").assertDoesNotExist()
+        onNodeWithTag("playSample").assertExists()
     }
 
     @Test
