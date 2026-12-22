@@ -47,9 +47,6 @@ interface RexPlatform {
     /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
     val showsPostsInApp: Boolean get() = true
 
-    /** Whether Settings offers "Add a blog" with Miniflux too, not only in phone-only mode: Android, since M8. */
-    val canAddToServer: Boolean get() = false
-
     /** Whether other apps can share a page to Rex (Android's share sheet), which Add a blog then mentions. */
     val takesSharedPages: Boolean get() = false
 

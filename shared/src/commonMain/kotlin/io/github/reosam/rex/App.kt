@@ -330,9 +330,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         fetchOnMobileData = it
                         platform.fetchingRulesChanged()
                     },
-                    blogs = if (rex.isPhoneOnly || platform.canAddToServer) {
-                        { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog()) }, onImported = { syncNow() }) }
-                    } else null,
+                    blogs = { BlogsSection(rex, platform, onAddBlog = { go(Screen.AddBlog()) }, onImported = { syncNow() }) },
                     listening = platform.listen?.let { listen -> { ListeningSection(rex, listen) } },
                     transfer = if (platform.canUseFiles) {
                         { SettingsTransferSection(rex, platform, onImported = {

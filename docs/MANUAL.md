@@ -29,7 +29,7 @@ The key is stored encrypted on the phone. If your server's address starts with h
 
 The first sync copies your blogs and posts to the phone. After that Rex syncs in the background about once an hour, when you open it, and when you pull down on Home.
 
-On Android you can subscribe to a blog from Rex: share a page of it to Rex, or use Settings → Add a blog. See "Adding a blog" below.
+You can subscribe to a blog from Rex: use Settings → Add a blog or, on Android, share a page of it to Rex. See "Adding a blog" below.
 
 ## Adding a blog
 
@@ -48,7 +48,7 @@ Sharing a page fetches only that page and the feeds it points to; with Miniflux,
 
 **Add a blog** in Settings takes a blog's address or its feed's address. Rex shows the feeds it finds there; if a site has several, pick one. The new blog starts on the level you chose for new blogs. If you type a bare domain, such as oneusefulthing.org, and it doesn't answer, Rex also tries its www. form.
 
-- **With Miniflux** (Android), your server looks for the feed and subscribes to it, in its first category unless you pick another. Rex then syncs, so the blog is there straight away. If the server can't open the page or refuses the feed, Rex shows what it said. Removing a blog is still done in Miniflux.
+- **With Miniflux,** your server looks for the feed and subscribes to it, in its first category unless you pick another. Rex then syncs, so the blog is there straight away. If the server can't open the page or refuses the feed, Rex shows what it said. Removing a blog is still done in Miniflux.
 - **On this phone,** Rex looks for the feeds the page points to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml), and shows each feed's title and newest post.
 
 ## On this phone, without Miniflux
@@ -271,7 +271,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 ## Settings
 
 - **Mode:** Miniflux, with your server's address, signed-in user and Change server or key; or On this phone.
-- **Blogs:** Add a blog (with Miniflux, on Android only) and, on this phone, Import OPML.
+- **Blogs:** Add a blog and, on this phone, Import OPML.
 - **Posts per blog on Home:** two or three.
 - **New blogs start on:** the level a blog you subscribe to from now on starts on: Front, Shelf (the default), Digest or Quiet. Choose Quiet to have new subscriptions wait on their own pages, like bookmarks, until you move them. Rex can still suggest moving them later.
 - **Digest comes out:** weekly (the default), every two weeks, or monthly.
@@ -375,7 +375,7 @@ What Rex does to keep posts from doing harm, and how to report a security proble
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Listening isn't on the desktop, and with Miniflux you add blogs in Miniflux itself. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Listening isn't on the desktop. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
 
 ## On iPhone
 
@@ -389,7 +389,7 @@ With a free Apple ID, the signature lasts 7 days. Open SideStore and refresh Rex
 
 Rex on iPhone has the same screens as on Android: both first-screen choices, Home, levels, Digest, search, filters, settings and the reader, with footnotes, the image viewer, the Aa panel, Next post, Star, Mark unread and Not for me. The image viewer shows JPEG, PNG, WebP, GIF (its first frame) and SVG; for other kinds, such as HEIC or AVIF, it offers Safari. Export and import use the Files app, so an OPML file or a settings file from another device works the same way. Your Miniflux API key is kept in the iPhone's Keychain. Pull down on Home to fetch; long-press a post for its menu. Use the back arrow at the top left; swiping from the screen's edge doesn't go back yet.
 
-Rex isn't in the iPhone's share sheet: a share extension counts as a second app, and a free Apple ID can sign only a few app IDs a week, so it would use up one of yours. On this phone, copy the blog's address and paste it into Settings → Add a blog; with Miniflux, add the blog in Miniflux itself.
+Rex isn't in the iPhone's share sheet: a share extension counts as a second app, and a free Apple ID can sign only a few app IDs a week, so it would use up one of yours. Copy the blog's address and paste it into Settings → Add a blog instead.
 
 On iPhone, new posts arrive mostly when you open Rex. iOS, not Rex, decides when an app may fetch in the background: Rex asks for one every hour, and iOS allows it now and then (often a few times a day, more for apps you use daily) and never once you've swiped Rex away in the app switcher (until you open it again). So Rex also fetches whenever you open it after 15 minutes away, and when you pull down on Home. A background fetch, like any other, sends what you've read to Miniflux and, on this phone, keeps to Wi-Fi when Fetch on mobile data is off. If Background App Refresh is off for Rex (iPhone Settings → General → Background App Refresh), or Low Power Mode is on, it fetches only while open.
 

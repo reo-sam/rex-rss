@@ -145,15 +145,19 @@ class SubscriptionsUiTest {
     }
 
     @Test
-    fun onTheDesktopWithMinifluxThereIsNoAddOrUnsubscribeButExportStays() = runComposeUiTest {
+    fun onTheDesktopWithMinifluxABlogCanBeAddedAndExportStays() = runComposeUiTest {
         val rex = testApp()
         runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
         val platform = RecordingPlatform(desktop = true)
         setContent { App(rex, platform) }
         onNodeWithTag("settings").performClick()
-        assertTrue(runCatching { onNodeWithTag("addBlog").assertExists() }.isFailure)
+        onNodeWithTag("importOpml").assertDoesNotExist()
         onNodeWithTag("exportOpml").performScrollTo().performClick()
         assertTrue(platform.savedFiles.last().first.endsWith(".opml"))
+        onNodeWithTag("addBlog").performScrollTo().performClick()
+        onNodeWithTag("addBlogAddress").assertExists()
+        // Only Android has a share sheet to mention
+        onNodeWithTag("sharingHint").assertDoesNotExist()
     }
 }
 
