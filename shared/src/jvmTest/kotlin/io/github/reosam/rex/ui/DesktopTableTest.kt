@@ -93,6 +93,15 @@ class DesktopTableTest {
         assertEquals(300f, widths(680f, 2, CellWidth(0, 2, 60f, 300f), CellWidth(0, 1, 40f, 80f), CellWidth(1, 1, 40f, 90f)).sum(), 0.1f)
     }
 
+    @Test
+    fun everyColumnOfATableHasItsWidthEvenAnEmptyOne() {
+        val wide = "<table><tr>${"<th>A heading of words</th>".repeat(14)}</tr><tr><td></td><td>x</td></tr></table>"
+        val measured = measureTables(readerBlocks("<table><tr><td></td><td>a</td></tr></table>$wide<table>${"<tr><td>a</td><td></td></tr>".repeat(80)}</table>", ""))
+        assertEquals(listOf(false, true, false), measured.map { it.wide })
+        assertEquals(listOf(1, 1, 4), measured.map { it.parts })
+        assertEquals(listOf(null, null, null), measured.map { it.problem })
+    }
+
     // --- In the app ---
 
     private fun ComposeUiTest.open(post: String) {

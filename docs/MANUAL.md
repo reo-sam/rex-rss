@@ -381,9 +381,13 @@ Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Hom
 
 Posts open in Rex, in the theme, font, size and spacing the Aa panel sets. Footnotes open in a sheet, and links within a post jump there with a Back chip, as on the phone; the title and links to other pages open your browser. Select text with the mouse to copy it. Rex draws posts itself, without a browser inside it, so a post never runs a script here either. Letters its own fonts don't have, Hindi and Urdu for instance, are drawn in your computer's fonts. A formula is written on one line, with its fractions as a/b.
 
-The keys: Space or Page Down goes a screen down, Shift+Space or Page Up a screen up, the up and down arrows move a line, Home and End go to the post's ends, and Esc closes the Aa panel or an open footnote, or else goes back.
+The keys: Space or Page Down goes a screen down, Shift+Space or Page Up a screen up, the up and down arrows move a line, Home and End go to the post's ends, and Esc closes the Aa panel, an open footnote or an open picture, or else goes back.
 
-The desktop reader isn't finished. A picture shows as a box with its description, which opens it in your browser; every column of a table is equally wide; an expandable box is always open; and a video or sound is a link to where it plays. A post opens at its top each time, not where you left it, and the Full article button and Not for me aren't there yet. In place of Share, the bar has a button that opens the post in your browser.
+Pictures show in the post, at their own size or as wide as the text. Click one to look at it closely: the mouse wheel zooms in and out where the pointer is, dragging moves the picture, a double click zooms in and out, and a click or Esc closes it. A picture that links to a page opens the page instead, as on the phone. Rex draws JPEG, PNG, WebP, GIF (its first frame) and SVG; one of another kind, such as AVIF, or one that can't be loaded, leaves its description and a link that opens it in your browser. Pictures are kept on the computer so a post opens quickly the next time, at most 200 MB of them, the oldest making way for new ones; one kept over a week is fetched again when you next see it. Sign out, or Start over, removes them. They are in the folder `Rex cache` under `%LOCALAPPDATA%` on Windows and in `~/.cache/rex` on Linux.
+
+A table wider than the text scrolls sideways: drag the bar under it, or hold Shift and turn the wheel. A line of code too long for the text has the same bar. An expandable box opens and closes with a click on its first line. A video or sound is a card that opens where it plays, in your browser; that goes for a file in the post itself too.
+
+The desktop reader isn't finished. A post opens at its top each time, not where you left it, and the Full article button and Not for me aren't there yet. In place of Share, the bar has a button that opens the post in your browser.
 
 ## On iPhone
 

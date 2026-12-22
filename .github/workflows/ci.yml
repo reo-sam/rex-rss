@@ -203,7 +203,8 @@ jobs:
           Write-Host "Rex started, created its database and stayed up for 30 seconds"
 
       # The desktop's reader draws posts with Windows' own text engine and fonts (M9), so its tests run here
-      # too: a post opened and read by mouse and keyboard, the bundled fonts, Hindi and Urdu
+      # too: a post opened and read by mouse and keyboard, the bundled fonts, Hindi and Urdu, pictures and the
+      # folder they're kept in, tables
       - name: The desktop's reader on Windows
         shell: bash
         run: >
@@ -211,6 +212,9 @@ jobs:
           --tests io.github.reosam.rex.ui.DesktopReaderTest
           --tests io.github.reosam.rex.ui.ReaderKeysTest
           --tests io.github.reosam.rex.ui.ReaderLinesTest
+          --tests io.github.reosam.rex.ui.DesktopPicturesTest
+          --tests io.github.reosam.rex.ui.DesktopTableTest
+          --tests io.github.reosam.rex.ui.PictureStoreTest
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v6

@@ -82,6 +82,7 @@ internal class TableGrid(table: ReaderBlock.Table) {
  */
 internal class TableFrame(private val table: ReaderBlock.Table) {
     val grid = TableGrid(table)
+    val rows: Int get() = table.rows.size
     val scroll = ScrollState(0)
 
     private var measured: Triple<ReaderLook, Dp, Density>? = null
