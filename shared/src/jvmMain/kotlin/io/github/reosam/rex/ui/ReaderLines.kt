@@ -26,7 +26,12 @@ internal class ReaderLine(
     val gap: Float,
     /** The places in the post that begin here. */
     val anchors: List<String>,
+    /** For a table, which of its rows [block] is. */
+    val table: TablePart? = null,
 )
+
+/** Some of the rows of [frame]'s table, or all of them. */
+internal class TablePart(val frame: TableFrame, val first: Boolean, val last: Boolean)
 
 /** The [ReaderLine]s of a post's blocks. [above] is the space kept above the first, unless its own is larger. */
 internal fun readerLines(blocks: List<ReaderBlock>, above: Float = 0f): List<ReaderLine> =
@@ -58,6 +63,11 @@ private class LineBuilder(private var margin: Float) {
                 blocks(b.blocks, frames + Frame.Bar(), tight = false)
                 space(1.2f)
             }
+            is ReaderBlock.Table -> {
+                space(1.2f)
+                table(b, frames)
+                space(1.2f)
+            }
             else -> {
                 val m = when (b) {
                     is ReaderBlock.Paragraph -> if (b.caption) 0.45f else if (tight) 0f else 1f
@@ -83,8 +93,18 @@ private class LineBuilder(private var margin: Float) {
         if (lines.size == before && item.marker != null) line(ReaderBlock.Paragraph(RichText(emptyList())), frames + indent)
     }
 
-    private fun line(b: ReaderBlock, frames: List<Frame>) {
-        lines += ReaderLine(b, frames, markers, margin, anchors)
+    /** A long table is a line for every so many of its rows, with nothing between them. */
+    private fun table(t: ReaderBlock.Table, frames: List<Frame>) {
+        val frame = TableFrame(t)
+        val parts = if (t.rows.size <= TABLE_PART * 2) listOf(t.rows.indices) else frame.grid.parts(t.rows.size, TABLE_PART)
+        parts.forEachIndexed { i, rows ->
+            val part = if (parts.size == 1) t else ReaderBlock.Table(t.rows.slice(rows), t.caption.takeIf { i == 0 })
+            line(part, frames, TablePart(frame, first = i == 0, last = i == parts.lastIndex))
+        }
+    }
+
+    private fun line(b: ReaderBlock, frames: List<Frame>, table: TablePart? = null) {
+        lines += ReaderLine(b, frames, markers, margin, anchors, table)
         margin = 0f
         markers = mutableMapOf()
         anchors = mutableListOf()
@@ -94,7 +114,7 @@ private class LineBuilder(private var margin: Float) {
         val last = lines.lastOrNull()
         // A place at the very end of the post is its last line
         if (anchors.isNotEmpty() && last != null) {
-            lines[lines.lastIndex] = ReaderLine(last.block, last.frames, last.markers, last.gap, last.anchors + anchors)
+            lines[lines.lastIndex] = ReaderLine(last.block, last.frames, last.markers, last.gap, last.anchors + anchors, last.table)
         }
         return lines
     }
@@ -103,7 +123,7 @@ private class LineBuilder(private var margin: Float) {
 /** Every id whose place is in this line: before it, or inside its table or box. */
 internal fun ReaderLine.places(): List<String> = anchors + placesIn(block)
 
-private fun placesIn(b: ReaderBlock): List<String> = when (b) {
+internal fun placesIn(b: ReaderBlock): List<String> = when (b) {
     is ReaderBlock.Anchor -> listOf(b.id)
     is ReaderBlock.Details -> b.blocks.flatMap(::placesIn)
     is ReaderBlock.Table -> b.rows.flatMap { r -> r.cells.flatMap { c -> c.blocks.flatMap(::placesIn) } }

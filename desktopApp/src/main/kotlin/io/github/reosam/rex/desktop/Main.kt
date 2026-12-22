@@ -2,6 +2,7 @@ package io.github.reosam.rex.desktop
 
 import java.awt.Frame
 import java.awt.FileDialog
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
@@ -17,7 +18,10 @@ import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.ui.DesktopKeys
 import io.github.reosam.rex.ui.FileKind
+import io.github.reosam.rex.ui.LocalPictureStore
+import io.github.reosam.rex.ui.PictureStore
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.desktopCacheDir
 import io.github.reosam.rex.ui.desktopLicenceText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +53,13 @@ fun main() {
             runCatching { rex.sync() }
         }
     }
+    val pictures = PictureStore(File(desktopCacheDir(), "pictures"))
     val platform = object : RexPlatform {
+        // The pictures kept from the blogs go with them
+        override fun onSignedOut() {
+            background.launch { pictures.clear() }
+        }
+
         override fun openUrl(url: String) {
             runCatching { Desktop.getDesktop().browse(URI(url)) }
         }
@@ -91,7 +101,7 @@ fun main() {
     application {
         Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon(),
             onPreviewKeyEvent = DesktopKeys::preview, onKeyEvent = DesktopKeys::handle) {
-            App(rex, platform)
+            CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
 }

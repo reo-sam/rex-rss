@@ -24,8 +24,11 @@ import kotlin.math.abs
 object DesktopKeys {
     internal var post: ((KeyEvent) -> Boolean)? = null
 
-    /** For the window's `onKeyEvent`: true when the open post used the key. */
-    fun handle(event: KeyEvent): Boolean = post?.invoke(event) ?: false
+    /** The picture open over the post, which has the keys first. */
+    internal var viewer: ((KeyEvent) -> Boolean)? = null
+
+    /** For the window's `onKeyEvent`: true when the open post, or the picture over it, used the key. */
+    fun handle(event: KeyEvent): Boolean = viewer?.invoke(event) ?: post?.invoke(event) ?: false
 
     /**
      * For the window's `onPreviewKeyEvent`: Esc goes to the open post before anything else, since a button

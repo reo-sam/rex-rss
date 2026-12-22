@@ -26,6 +26,7 @@ kotlinx-serialization = "1.13.0"
 ktor = "3.6.2"
 readability4j = "1.0.8"
 androidsvg = "1.4"
+jsvg = "2.2.0"
 sqldelight = "2.4.1"
 
 [libraries]
@@ -48,6 +49,7 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-mu
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 readability4j = { module = "net.dankito.readability4j:readability4j", version.ref = "readability4j" }
 androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
+jsvg = { module = "com.github.weisj:jsvg", version.ref = "jsvg" }
 ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
 fleeksoft-charset = { module = "com.fleeksoft.charset:charset", version.ref = "fleeksoftCharset" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }

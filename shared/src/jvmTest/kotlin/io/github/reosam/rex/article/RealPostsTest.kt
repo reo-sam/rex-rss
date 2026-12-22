@@ -3,6 +3,7 @@ package io.github.reosam.rex.article
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.sync.SyncEngine
+import io.github.reosam.rex.ui.measureTables
 import kotlinx.coroutines.runBlocking
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -128,6 +129,12 @@ class RealPostsTest {
         }
         walk(blocks)
         for ((what, n) in found) count("blocks: $what", n)
+        // The desktop's tables: every row in some part of its table, and columns of a real width
+        for (t in measureTables(blocks)) {
+            count("tables on the desktop: " + if (t.wide) "scrolling sideways" else "fitting the text", 1)
+            if (t.parts > 1) count("tables on the desktop: laid out in parts", 1)
+            t.problem?.let { problems += "post ${p.id}: a table on the desktop $it" }
+        }
         // Pictures the page shows: not a card's thumbnail, a counting pixel, or one with neither address nor alt text
         val pictures = after.select("img").count { img ->
             img.parents().none { it.hasClass("rex-embed") } &&

@@ -1,17 +1,34 @@
 package io.github.reosam.rex.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** The desktop has no reader yet: a stand-in that names the image, so the way there can be tested. */
+/**
+ * The image over the post on the desktop, from the pictures already here or else the web, decoded by
+ * Skia as on the iPhone, or drawn by JSVG if it's an SVG. The mouse wheel zooms where the pointer is and dragging looks around; a double click
+ * zooms in and out, and a click or Esc closes it.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 actual fun ImageViewer(
     url: String,
@@ -21,10 +38,35 @@ actual fun ImageViewer(
     onOpenInBrowser: (String) -> Unit,
     showReport: Boolean,
 ) {
-    Box(
-        Modifier.fillMaxSize().background(Color.Black).clickable(onClick = onDismiss).testTag("imageViewer"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(url, color = Color.White)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val window = LocalWindowInfo.current.containerSize
+    val screenPx = maxOf(window.width, window.height).coerceAtLeast(1)
+    val store = LocalPictureStore.current
+    val result by produceState<ViewerImage>(ViewerImage.Loading, url, store) {
+        value = try {
+            val bytes = store?.bytes(url, baseUrl) ?: throw ImageProblem("no pictures here")
+            withContext(Dispatchers.Default) { decodeImage(bytes, "", url, screenPx * 2, ::drawSvg) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImageProblem) {
+            ViewerImage.Failed(e.report)
+        } catch (e: Exception) {
+            ViewerImage.Failed("download failed: ${e::class.simpleName}")
+        }
+    }
+    // Esc closes it, wherever the keyboard is, and the post under it doesn't move
+    val keyboard = remember { FocusRequester() }
+    LaunchedEffect(Unit) { keyboard.requestFocus() }
+    DisposableEffect(Unit) {
+        val handler = { e: KeyEvent ->
+            if (e.key == Key.Escape && e.type == KeyEventType.KeyDown) currentOnDismiss()
+            e.key == Key.Escape
+        }
+        DesktopKeys.viewer = handler
+        onDispose { if (DesktopKeys.viewer === handler) DesktopKeys.viewer = null }
+    }
+    val backdrop = remember(background) { cssColor(background) }
+    Box(Modifier.focusRequester(keyboard).focusable()) {
+        ImageViewerScreen(result, url, backdrop, onDismiss = { currentOnDismiss() }, onOpenInBrowser, showReport, keepInView = true)
     }
 }

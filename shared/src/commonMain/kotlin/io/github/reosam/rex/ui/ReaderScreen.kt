@@ -459,6 +459,8 @@ fun ReaderScreen(
                     baseUrl = post.url.ifBlank { "about:blank" },
                     background = palette.background,
                     onLink = { url ->
+                        // The sheet lies over everything, so it makes way for the picture
+                        if (url.startsWith(IMAGE_SCHEME)) openNote = null
                         // Another note replaces this one; a place in the post closes the sheet and goes there
                         routeReaderLink(url, state) { id -> openNote = null; state.pendingJump = id }
                     },

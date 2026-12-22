@@ -29,17 +29,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.source.defaultHttpClient
+import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlin.math.pow
 
 /**
  * An image full screen on the reader's background ([background], a CSS colour), with pinch-to-zoom,
@@ -88,6 +92,12 @@ internal sealed interface ViewerImage {
 /** At most this much is downloaded for one image. */
 internal const val MAX_IMAGE_BYTES = 40 * 1024 * 1024
 
+/** Why an image couldn't be fetched; [report] is for debug builds. */
+internal class ImageProblem(val report: String) : Exception(report)
+
+/** What Rex asks a server for: every kind the phones draw. */
+internal const val IMAGE_KINDS = "image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5"
+
 /**
  * Downloads [url], with the post's address as the referrer as the blog's own page would send, and hands the
  * bytes and the server's content type to [decode].
@@ -95,25 +105,30 @@ internal const val MAX_IMAGE_BYTES = 40 * 1024 * 1024
 internal suspend fun loadImage(url: String, referer: String, decode: (ByteArray, String) -> ViewerImage): ViewerImage {
     val client = defaultHttpClient()
     return try {
-        val response = client.get(url) {
-            header(HttpHeaders.Accept, "image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5")
-            if (referer.startsWith("http")) header(HttpHeaders.Referrer, referer)
-        }
-        if (!response.status.isSuccess()) {
-            ViewerImage.Failed("HTTP ${response.status.value} for ${url.take(70)}")
-        } else {
-            val type = response.headers[HttpHeaders.ContentType].orEmpty()
-            val body = response.bodyAsBytes()
-            if (body.size > MAX_IMAGE_BYTES) ViewerImage.Failed("too large: ${body.size / 1024} KB")
-            else decode(body, type)
-        }
+        val (body, type) = client.fetchImage(url, referer)
+        decode(body, type)
     } catch (e: CancellationException) {
         throw e
+    } catch (e: ImageProblem) {
+        ViewerImage.Failed(e.report)
     } catch (e: Exception) {
         ViewerImage.Failed("download failed: ${e::class.simpleName}")
     } finally {
         client.close()
     }
+}
+
+/** An image's bytes and the content type its server gives it. Throws an [ImageProblem], or what the client throws. */
+internal suspend fun HttpClient.fetchImage(url: String, referer: String, kinds: String = IMAGE_KINDS, userAgent: String? = null): Pair<ByteArray, String> {
+    val response = get(url) {
+        header(HttpHeaders.Accept, kinds)
+        if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
+        if (referer.startsWith("http")) header(HttpHeaders.Referrer, referer)
+    }
+    if (!response.status.isSuccess()) throw ImageProblem("HTTP ${response.status.value} for ${url.take(70)}")
+    val body = response.bodyAsBytes()
+    if (body.size > MAX_IMAGE_BYTES) throw ImageProblem("too large: ${body.size / 1024} KB")
+    return body to response.headers[HttpHeaders.ContentType].orEmpty()
 }
 
 /**
@@ -141,7 +156,8 @@ internal fun decodeEither(bytes: ByteArray, type: String, url: String, raster: (
 
 /**
  * The viewer's screen: [result] on [backdrop], fitted with zoom and pan once loaded, or a failure with an
- * Open in browser button. With [showReport] (debug builds) a failure also says why, at the top.
+ * Open in browser button. With [showReport] (debug builds) a failure also says why, at the top. With
+ * [keepInView] (the desktop) the zoomed image can't be dragged out of sight.
  */
 @Composable
 internal fun ImageViewerScreen(
@@ -151,11 +167,12 @@ internal fun ImageViewerScreen(
     onDismiss: () -> Unit,
     onOpenInBrowser: (String) -> Unit,
     showReport: Boolean,
+    keepInView: Boolean = false,
 ) {
     Box(Modifier.fillMaxSize().background(backdrop).testTag("imageViewer"), contentAlignment = Alignment.Center) {
         when (result) {
             is ViewerImage.Loading -> CircularProgressIndicator()
-            is ViewerImage.Shown -> ZoomableImage(result, onTap = onDismiss)
+            is ViewerImage.Shown -> ZoomableImage(result, onTap = onDismiss, keepInView)
             is ViewerImage.Failed -> Column(
                 Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -179,18 +196,24 @@ internal fun ImageViewerScreen(
     }
 }
 
-/** The image fitted to the screen, with pinch, pan and double-tap zoom; a single tap closes. */
+/** The image fitted to the screen, with pinch, pan and double-tap zoom, and a mouse's wheel; a single tap closes. */
 @Composable
-private fun ZoomableImage(image: ViewerImage.Shown, onTap: () -> Unit) {
+private fun ZoomableImage(image: ViewerImage.Shown, onTap: () -> Unit, keepInView: Boolean) {
     val currentOnTap by rememberUpdatedState(onTap)
+    val ratio = image.width.toFloat() / image.height.coerceAtLeast(1)
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    fun place(at: Offset, screen: IntSize) = when {
+        scale == 1f -> Offset.Zero
+        keepInView -> panLimit(screen, ratio, scale).let { Offset(at.x.coerceIn(-it.x, it.x), at.y.coerceIn(-it.y, it.y)) }
+        else -> at
+    }
     Box(
         Modifier.fillMaxSize()
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 8f)
-                    offset = if (scale == 1f) Offset.Zero else offset + pan
+                    scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                    offset = place(offset + pan, size)
                 }
             }
             .pointerInput(Unit) {
@@ -200,6 +223,21 @@ private fun ZoomableImage(image: ViewerImage.Shown, onTap: () -> Unit) {
                         if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
                     },
                 )
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: continue
+                        if (event.type != PointerEventType.Scroll || change.scrollDelta.y == 0f) continue
+                        val before = scale
+                        scale = (scale * WHEEL_ZOOM.pow(-change.scrollDelta.y.coerceIn(-3f, 3f))).coerceIn(1f, MAX_ZOOM)
+                        // What is under the pointer stays under it
+                        val pointer = change.position - Offset(size.width / 2f, size.height / 2f)
+                        offset = place(pointer + (offset - pointer) * (scale / before), size)
+                        change.consume()
+                    }
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -208,7 +246,7 @@ private fun ZoomableImage(image: ViewerImage.Shown, onTap: () -> Unit) {
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .aspectRatio(image.width.toFloat() / image.height.coerceAtLeast(1))
+                .aspectRatio(ratio)
                 .graphicsLayer {
                     scaleX = scale; scaleY = scale
                     translationX = offset.x; translationY = offset.y
@@ -217,6 +255,20 @@ private fun ZoomableImage(image: ViewerImage.Shown, onTap: () -> Unit) {
                 .testTag("imageViewerImage"),
         )
     }
+}
+
+private const val MAX_ZOOM = 8f
+
+/** How much one step of a mouse's wheel zooms. */
+private const val WHEEL_ZOOM = 1.2f
+
+/** How far an image of this [ratio], fitted to [screen] and then zoomed to [scale], can move each way before its edge comes in. */
+internal fun panLimit(screen: IntSize, ratio: Float, scale: Float): Offset {
+    val width = minOf(screen.width.toFloat(), screen.height * ratio)
+    return Offset(
+        ((width * scale - screen.width) / 2).coerceAtLeast(0f),
+        ((width / ratio * scale - screen.height) / 2).coerceAtLeast(0f),
+    )
 }
 
 /** A CSS colour as the reader's palette writes it (#rgb or #rrggbb), or black. */

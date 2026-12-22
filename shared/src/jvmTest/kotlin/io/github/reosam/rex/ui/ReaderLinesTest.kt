@@ -54,14 +54,6 @@ class ReaderLinesTest {
         assertEquals(listOf(listOf("a"), listOf("b"), listOf("c")), l.map { it.places() })
     }
 
-    @Test
-    fun cellsKeepTheirColumnsAroundSpans() {
-        val t = readerBlocks("<table><tr><td rowspan=2>a</td><td colspan=2>b</td></tr><tr><td>c</td><td>d</td></tr></table>", "").single()
-        val grid = TableGrid(t as ReaderBlock.Table)
-        assertEquals(3, grid.columns)
-        assertEquals(listOf(listOf(0, 1), listOf(1, 2)), grid.rows.map { r -> r.map { it.first } })
-    }
-
     /** [check] with a function that lays [String]s out in the reader's body text, 600 pixels wide at most. */
     private fun measuring(font: ReaderFont = ReaderFont.Literata, check: ((String) -> TextLayoutResult) -> Unit) {
         val scene = ImageComposeScene(10, 10, Density(1f)) {

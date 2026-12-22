@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -50,10 +53,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import io.github.reosam.rex.article.IMAGE_SCHEME
-import io.github.reosam.rex.article.decodeRexPart
 import io.github.reosam.rex.article.readerBlocks
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -69,15 +72,28 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     // The space under the byline is the first block's (readerCss: header)
     val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
     val list = rememberLazyListState()
-    val jumps = remember(state) { Jumps(lines, list) }
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val jumps = remember(state) { Jumps(lines, list, with(density) { READER_TOP_PADDING_PX.dp.toPx() }) }
+    val scope = rememberCoroutineScope()
 
-    /** What a click on a link does. Pictures open in the browser until the desktop has its own viewer (Part 2). */
+    /** What a click on a link or a picture does. */
     val open: (String) -> Unit = remember(state, look, density) {
         { url ->
-            if (url.startsWith(IMAGE_SCHEME)) state.openLink(decodeRexPart(url.removePrefix(IMAGE_SCHEME)))
-            else routeReaderLink(url, state) { id -> scope.launch { jumps.to(id, with(density) { look.ems(1f).roundToPx() }) } }
+            routeReaderLink(url, state) { id -> scope.launch { jumps.to(id, with(density) { look.ems(1f).roundToPx() }) } }
+        }
+    }
+
+    val pictures = rememberPostPictures(state.post.url, look, state)
+    // Pictures are fetched a few ahead of the reader and, for the way back up, behind: each has its right height
+    // by the time it's on screen, and a long gallery isn't fetched whole for its first page
+    LaunchedEffect(pictures, lines) {
+        val places = lines.flatMapIndexed { i, line -> line.block.pictures().map { i to pictures.source(it).url } }
+        if (places.isEmpty()) return@LaunchedEffect
+        snapshotFlow { list.firstVisibleItemIndex - 1 }.collectLatest { top ->
+            val at = places.indexOfFirst { it.first >= top }.let { if (it < 0) places.size else it }
+            val near = places.subList(at, minOf(at + PICTURES_AHEAD, places.size)) +
+                places.subList(maxOf(at - PICTURES_BEHIND, 0), at).asReversed()
+            coroutineScope { for ((_, url) in near) launch { pictures.find(url) } }
         }
     }
 
@@ -89,8 +105,11 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     LaunchedEffect(state) {
         withFrameNanos { }
         state.shown()
-        // The post has the keyboard as soon as it opens
-        keyboard.requestFocus()
+    }
+    // The post has the keyboard as soon as it opens, and again when a note or a picture over it closes
+    LaunchedEffect(state, state.covered) {
+        withFrameNanos { }
+        if (!state.covered) keyboard.requestFocus()
     }
     DisposableEffect(state) {
         val handler = { e: KeyEvent -> !state.covered && keys.handle(e) }
@@ -127,9 +146,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     ) {
         val side = READER_SIDE_PADDING_PX.dp
         val width = minOf(maxWidth - side * 2, look.columnWidth())
-        SelectionContainer {
+        CompositionLocalProvider(LocalPostPictures provides pictures, LocalSpots provides jumps.spots, LocalBoxes provides jumps.boxes) { SelectionContainer {
             LazyColumn(
-                Modifier.fillMaxSize().testTag("postBody"),
+                Modifier.fillMaxSize().onPlaced { jumps.spots.window = it }.testTag("postBody"),
                 state = list,
                 contentPadding = PaddingValues(start = side, end = side, top = READER_TOP_PADDING_PX.dp, bottom = READER_BOTTOM_PADDING_PX.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -141,7 +160,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                     }
                 }
             }
-        }
+        } }
         AnimatedVisibility(
             visible = jumps.backTo != null,
             enter = fadeIn(), exit = fadeOut(),
@@ -162,6 +181,21 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
 }
 
 private const val BACK_CHIP_MS = 6_000L
+
+/** How many pictures are fetched before they are reached, below the top of the window and above it. */
+private const val PICTURES_AHEAD = 10
+private const val PICTURES_BEHIND = 4
+
+/** The pictures of what [key] stands for, a post or a note at [address], as large as the text is wide. */
+@Composable
+internal fun rememberPostPictures(address: String, look: ReaderLook, key: Any): PostPictures {
+    val store = LocalPictureStore.current
+    val density = LocalDensity.current
+    val column = look.columnWidth()
+    return remember(key, store, density, column) {
+        PostPictures(store, address, with(density) { column.roundToPx() }, density.density)
+    }
+}
 
 /** What moving on by one block counts as, in pixels, when telling the bar which way the post scrolls. */
 private const val FAR = 1_000
@@ -185,8 +219,14 @@ private fun PostHeader(state: PostBodyState, look: ReaderLook, modifier: Modifie
     }
 }
 
+/** A box just opened has what it holds laid out by then. */
+private const val FRAMES_TO_OPEN = 3
+
 /** Jumps to a place in the post, and the place to go Back to. */
-private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState) {
+private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState, private val top: Float) {
+    val spots = Spots()
+    val boxes = Boxes()
+
     /** Where the reader was before the first of a run of jumps. */
     var backTo by mutableStateOf<Pair<Int, Int>?>(null)
     var count by mutableStateOf(0)
@@ -201,10 +241,19 @@ private class Jumps(private val lines: List<ReaderLine>, private val list: LazyL
         val item = places[id] ?: return
         if (backTo == null) backTo = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
         count++
+        boxes.openTo(id, lines[item - 1].block)
         // Every line begins with the space above it
         list.scrollToItem(item)
         val gap = lines[item - 1].gap
         if (gap > 1f) list.scrollToItem(item, ((gap - 1f) * space).toInt())
+        // A place inside a table or a box: down to it, now that it's laid out
+        if (id in lines[item - 1].anchors) return
+        repeat(FRAMES_TO_OPEN) {
+            withFrameNanos { }
+            val down = spots.below(id) ?: return@repeat
+            list.scrollBy(down - top)
+            return
+        }
     }
 
     suspend fun back() {
