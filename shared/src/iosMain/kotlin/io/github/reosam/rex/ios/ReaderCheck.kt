@@ -84,23 +84,29 @@ internal fun ReaderCheck() {
             picture("reader")
             // The sentence being read, further down than the screen shows: found, scrolled to and highlighted
             state.highlight = READ_ALOUD
-            delay(2000)
+            until("the sentence was highlighted") { state.findResult != null && loaded.highlight?.tinted == true }
+            delay(1500) // the page glides there
             say("highlight ${state.findResult} at ${hundredths(v.scrollView.fraction())}, " +
                 "screen top ${state.viewTopPx?.toInt()} of ${v.scrollView.contentHeight.toInt()}")
             picture("highlight")
             // The next one, on the same screen: the highlight moves, the page doesn't
+            state.findResult = null
             state.highlight = READ_NEXT
-            delay(2000)
+            until("the next sentence was highlighted") { state.findResult != null && loaded.highlight?.tinted == true }
+            delay(1500)
             say("next ${state.findResult} at ${hundredths(v.scrollView.fraction())}")
             picture("highlight-next")
             state.highlight = null
-            delay(1500)
+            until("the highlight was taken off") { loaded.highlight?.tinted == false }
+            delay(500)
             say("highlight cleared at ${hundredths(v.scrollView.fraction())}")
             picture("highlight-off")
             // Text selected by hand, to copy it, must show in iOS's own way: a finger rests, then the selection changes
             loaded.highlight?.pressed()
-            v.findString(READ_ALOUD, WKFindConfiguration()) { }
-            delay(1500)
+            var selected = false
+            v.findString(READ_ALOUD, WKFindConfiguration()) { selected = true }
+            until("text was selected") { selected }
+            delay(3000)
             picture("selection")
         }
     }
@@ -120,6 +126,15 @@ private suspend fun picture(name: String) {
 }
 
 private const val PICTURE_WAITS = 120
+
+/** Waits for [done], as long as a busy machine may take, and says so if it never comes. */
+private suspend fun until(what: String, done: () -> Boolean) {
+    repeat(300) {
+        if (done()) return
+        delay(100)
+    }
+    say("gave up waiting until $what")
+}
 
 private const val READ_ALOUD = "This one sentence stands for the one being read aloud."
 private const val READ_NEXT = "Another follows it."

@@ -54,6 +54,9 @@ internal class SentenceHighlight(private val view: WKWebView, private val scope:
     /** A sentence is to be tinted: from [show] until [clear]. */
     private var wanted = false
 
+    /** The sentence is found and tinted; for the simulator check. */
+    val tinted: Boolean get() = tints.isNotEmpty()
+
     /** The reader scrolled by hand since the sentence was shown. */
     var touched = false
 
@@ -210,7 +213,7 @@ internal class SentenceHighlight(private val view: WKWebView, private val scope:
 
     private companion object {
         const val STEP_MS = 50L
-        const val SETTLE_MS = 1_000L
+        const val SETTLE_MS = 2_000L
         const val FOLLOW_MS = 300L
         const val SCROLL_MS = 1_000L
     }
