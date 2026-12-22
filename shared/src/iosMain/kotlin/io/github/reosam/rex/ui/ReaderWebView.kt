@@ -185,6 +185,9 @@ internal val UIScrollView.contentHeight: Double get() = contentSize.useContents 
 internal val UIScrollView.viewHeight: Double get() = bounds.useContents { size.height }
 
 @OptIn(ExperimentalForeignApi::class)
+internal val UIScrollView.viewWidth: Double get() = bounds.useContents { size.width }
+
+@OptIn(ExperimentalForeignApi::class)
 internal fun UIScrollView.scrollToY(y: Double) = setContentOffset(CGPointMake(0.0, y), animated = false)
 
 /** The position as a fraction, from the scroll view's numbers (in points; only their ratio counts). */

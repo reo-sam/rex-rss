@@ -354,6 +354,11 @@ jobs:
           SIMCTL_CHILD_REX_READER_CHECK=1 xcrun simctl launch --stdout="$PWD/reader-check.log" "$REX_IOS_SIMULATOR" "$bundle"
           for i in $(seq 1 30); do grep -q "scripts" reader-check.log 2>/dev/null && break; sleep 2; done
           xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-reader.png
+          # Then a sentence highlighted as while listening, and the highlight taken off
+          for i in $(seq 1 20); do grep -q "highlight .* at" reader-check.log && break; sleep 1; done
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight.png
+          for i in $(seq 1 20); do grep -q "highlight cleared" reader-check.log && break; sleep 1; done
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight-off.png
           xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
           cat reader-check.log
           grep -q "RexReaderCheck notes 1" reader-check.log || { echo "The sample's footnote wasn't found"; exit 1; }
@@ -362,6 +367,7 @@ jobs:
           position=$(sed -n 's/.*RexReaderCheck position \([0-9.]*\) .*/\1/p' reader-check.log | tail -1)
           awk -v p="$position" 'BEGIN { exit !(p >= 0.45 && p <= 0.55) }' || { echo "The post opened at $position, not about 0.5"; exit 1; }
           echo "The reader showed the sample post at its middle ($position) with page scripts off"
+          for f in rex-ios-highlight rex-ios-highlight-off; do sips -Z 700 -s format jpeg -s formatOptions 45 $f.png --out $f.jpg >/dev/null; echo "PICTURE $f"; base64 -i $f.jpg | fold -w 4000; echo "END $f"; done
 
       - name: Upload the simulator's screens
         if: always()
@@ -371,6 +377,8 @@ jobs:
           path: |
             rex-ios-first-screen.png
             rex-ios-reader.png
+            rex-ios-highlight.png
+            rex-ios-highlight-off.png
           if-no-files-found: warn
 
       # The .ipa for sideloading: the app built for iPhone without signing (SideStore or AltStore signs it

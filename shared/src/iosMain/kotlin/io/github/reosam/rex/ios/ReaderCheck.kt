@@ -31,7 +31,9 @@ import kotlin.experimental.ExperimentalNativeApi
  * The simulator check CI runs on debug builds (REX_READER_CHECK=1 in the app's environment): a sample post,
  * made up here, in the real reader, opened at its middle, with lines on standard output that CI reads. The
  * post links nowhere real and its one picture is in the page, so nothing is fetched. Its body ends with a
- * script that would retitle the page; the title staying empty shows that page scripts don't run.
+ * script that would retitle the page; the title staying empty shows that page scripts don't run. Then it
+ * highlights a sentence near the end, as while listening, and takes the highlight off again (M7 Part 4); CI
+ * takes a picture of each, and they must differ.
  */
 
 /** True in a debug build started for the reader check. */
@@ -74,9 +76,24 @@ internal fun ReaderCheck() {
             val v = loaded.view ?: return@LaunchedEffect say("no web view")
             say("position ${hundredths(v.scrollView.fraction())} of a page ${v.scrollView.contentHeight.toInt()} points tall")
             say(if (v.title.isNullOrEmpty()) "scripts off" else "scripts RAN: ${v.title}")
+            delay(PICTURE_MS)
+            // The sentence being read, further down than the screen shows: found, scrolled to and highlighted
+            state.highlight = READ_ALOUD
+            delay(2000)
+            say("highlight ${state.findResult} at ${hundredths(v.scrollView.fraction())}, " +
+                "screen top ${state.viewTopPx?.toInt()} of ${v.scrollView.contentHeight.toInt()}")
+            delay(PICTURE_MS)
+            state.highlight = null
+            delay(1500)
+            say("highlight cleared at ${hundredths(v.scrollView.fraction())}")
         }
     }
 }
+
+/** How long each state stays on screen for CI's picture of it. */
+private const val PICTURE_MS = 8_000L
+
+private const val READ_ALOUD = "This one sentence stands for the one being read aloud."
 
 private class WebViewHolder { var view: WKWebView? = null }
 
@@ -98,7 +115,9 @@ private val SAMPLE_BODY = buildString {
     append("\"></p>")
     repeat(12) { append(PARAGRAPH) }
     append("<h2 id=\"later\">A later section</h2>")
-    repeat(12) { append(PARAGRAPH) }
+    repeat(9) { append(PARAGRAPH) }
+    append("<p>A paragraph for listening. This one <em>sentence</em> stands for the one being read aloud. Another follows it.</p>")
+    repeat(3) { append(PARAGRAPH) }
     append("<div class=\"footnotes\"><ol><li id=\"fn:1\"><p>The footnote's text, shown in a sheet. <a href=\"#fnref:1\">↩</a></p></li></ol></div>")
 }
 

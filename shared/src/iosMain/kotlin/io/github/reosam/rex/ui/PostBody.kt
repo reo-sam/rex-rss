@@ -40,6 +40,7 @@ import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIScrollView
 import platform.UIKit.UIScrollViewDelegateProtocol
+import platform.WebKit.WKFindConfiguration
 import platform.WebKit.WKWebView
 import platform.darwin.NSObject
 import kotlin.math.abs
@@ -49,7 +50,8 @@ import kotlin.time.TimeSource
  * The reader on iPhone: a WKWebView with page scripts off, the same stylesheet as Android, links handed to
  * the app (notes to the sheet, images to the viewer, places in the post within the page, the rest to
  * Safari), and the reading position read and set through the web view's scroll view, saved every 2 seconds
- * while scrolling and when the post is left.
+ * while scrolling and when the post is left. While the post is read aloud, the web view's own find shows the
+ * sentence (M7 Part 4).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -61,6 +63,9 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val baseUrl = state.post.url.ifBlank { "about:blank" }
     val jumps = remember(state) { InPageJumps(baseUrl) }
     var loadedHtml by remember(state) { mutableStateOf<String?>(null) }
+    // Listening's find waits for the page; finds scroll the page, which mustn't hide the reader's bar
+    var pageReady by remember(state) { mutableStateOf(false) }
+    val finds = remember(state) { ListenFinds { clock.elapsedNow().inWholeMilliseconds } }
 
     val webView = remember(state) { readerWebView(background) }
     val delegate = remember(state) {
@@ -77,6 +82,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
                 restorer.cancel()
             },
             onLoaded = {
+                pageReady = true
                 restorer.start(webView.scrollView)
                 // No saved place: the post is shown once it has loaded
                 if (!restorer.active) shown(state)
@@ -89,12 +95,18 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val scrolling = remember(state) {
         ScrollWatch(
             onScroll = { view, dy ->
+                state.seen(view)
                 if (!restorer.active) {
-                    state.onScroll((dy * screenScale).toInt(), view.atEnd())
+                    state.onScroll(if (finds.recent()) 0 else (dy * screenScale).toInt(), view.atEnd())
                     saver.onScroll(view.fraction())
                 }
             },
-            onTouch = { restorer.cancel() },
+            onTouch = {
+                restorer.cancel()
+                // Scrolled by hand: Listen starts from the screen, and the place listening stopped stops showing
+                state.followsListening = false
+                if (state.highlight == null && finds.shown) finds.clear(webView)
+            },
         )
     }
 
@@ -107,6 +119,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             restorer.rearm(here)
         }
         loadedHtml = html
+        pageReady = false
         webView.navigationDelegate = delegate
         webView.UIDelegate = delegate
         webView.scrollView.delegate = scrolling
@@ -132,6 +145,28 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
             webView.scrollView.delegate = null
             webView.navigationDelegate = null
             webView.UIDelegate = null
+        }
+    }
+
+    // Listening (M7): the place it stopped, once, when the post opens there; then the sentence being read,
+    // which the web view's find selects and scrolls to. Text that isn't found shows nothing.
+    LaunchedEffect(pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        state.seen(webView.scrollView)
+        val at = state.openAt ?: return@LaunchedEffect
+        state.openAt = null
+        // Left highlighted until the reader scrolls the page
+        if (state.highlight == null) finds.find(webView, at, state)
+    }
+    LaunchedEffect(state.highlight, pageReady) {
+        if (!pageReady) return@LaunchedEffect
+        val text = state.highlight
+        if (text != null) {
+            restorer.cancel()
+            finds.find(webView, text, state)
+            finds.highlighting = true
+        } else if (finds.highlighting) {
+            finds.clear(webView)
         }
     }
 
@@ -181,6 +216,58 @@ private fun shown(state: PostBodyState) {
     if (state.renderMs == null) state.shown()
 }
 
+/** Where the top of the screen is in the page, for where Listen starts (ListenStart); points are CSS pixels here. */
+private fun PostBodyState.seen(view: UIScrollView) {
+    val y = view.offsetY.coerceAtLeast(0.0)
+    val height = view.contentHeight
+    viewTop = if (height <= 0) 0.0 else (y / height).coerceAtMost(1.0)
+    viewTopPx = y
+    viewWidthPx = view.viewWidth
+}
+
+/**
+ * Listening's highlight, by the web view's own find, with no script in the page. iPhone's find selects the
+ * next match after the one selected and scrolls to it; the selection is drawn only while the web view has
+ * the focus, so it takes it. (Nothing in the reader types, so no keyboard shows or hides.) Unlike Android's
+ * find, only one copy of a sentence that appears twice lights up: the next one down the page.
+ */
+private class ListenFinds(private val nowMs: () -> Long) {
+    private var at: Long? = null
+
+    /** The find showing is the sentence being read, cleared when listening stops. */
+    var highlighting = false
+
+    /** A find of Rex's is showing on the page. */
+    var shown = false
+        private set
+
+    fun find(view: WKWebView, text: String, state: PostBodyState) {
+        at = nowMs()
+        shown = true
+        state.followsListening = true
+        view.becomeFirstResponder()
+        view.findString(text, WKFindConfiguration()) { result ->
+            state.findResult = if (result?.matchFound == true) "found" else "none"
+        }
+    }
+
+    /** Takes the highlight off: a find for text no page has drops the selection the last one made. */
+    fun clear(view: WKWebView) {
+        shown = false
+        highlighting = false
+        view.findString(NOWHERE, WKFindConfiguration()) {}
+        view.resignFirstResponder()
+    }
+
+    /** A find was made in the last moment: the page may still be scrolling to it. */
+    fun recent(): Boolean = at?.let { nowMs() - it < FIND_SCROLL_MS } == true
+
+    private companion object {
+        const val FIND_SCROLL_MS = 1_500L
+        const val NOWHERE = "\u2042rex\u2042"
+    }
+}
+
 /** The scroll view's delegate: how far each scroll moved, in points, and when a finger starts a drag. */
 private class ScrollWatch(
     private val onScroll: (UIScrollView, Double) -> Unit,
@@ -196,6 +283,9 @@ private class ScrollWatch(
     }
 
     override fun scrollViewWillBeginDragging(scrollView: UIScrollView) = onTouch()
+
+    // A tap on the status bar
+    override fun scrollViewDidScrollToTop(scrollView: UIScrollView) = onTouch()
 }
 
 /**
