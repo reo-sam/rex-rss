@@ -44,4 +44,7 @@ desktop_png(256).save("desktopApp/icons/rex.ico", sizes=[(16, 16), (24, 24), (32
 # iPhone: the same visible square, opaque and unrounded, since iOS draws its own rounded corners
 os.makedirs("iosApp/iosApp/Assets.xcassets/AppIcon.appiconset", exist_ok=True)
 square_png(1024).convert("RGB").resize((1024, 1024), Image.LANCZOS).save("iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
+# The same square on the lock screen while a post is read aloud
+os.makedirs("iosApp/iosApp/Assets.xcassets/ListenArtwork.imageset", exist_ok=True)
+square_png(512).convert("RGB").resize((512, 512), Image.LANCZOS).save("iosApp/iosApp/Assets.xcassets/ListenArtwork.imageset/ListenArtwork.png", optimize=True)
 print("icons written")

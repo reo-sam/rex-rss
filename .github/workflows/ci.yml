@@ -300,10 +300,10 @@ jobs:
           bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           /usr/libexec/PlistBuddy -c 'Print :RexVersionName' "$app/Info.plist"
           ls "$app/fonts"
-          mode=$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist")
+          modes=$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$app/Info.plist" | grep -oE 'fetch|audio' | sort | tr '\n' ' ')
           task=$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$app/Info.plist")
-          echo "Background mode $mode, refresh task $task"
-          [ "$mode" = fetch ] || { echo "Info.plist lacks the fetch background mode"; exit 1; }
+          echo "Background modes $modes, refresh task $task"
+          [ "$modes" = "audio fetch " ] || { echo "Info.plist must list the fetch and audio background modes"; exit 1; }
           grep -q "REFRESH_TASK_ID = \"$task\"" shared/src/iosMain/kotlin/io/github/reosam/rex/ios/BackgroundRefresh.kt \
             || { echo "Info.plist permits $task, which isn't the refresh task the code registers"; exit 1; }
           xcrun simctl boot "$REX_IOS_SIMULATOR" 2>/dev/null || true
@@ -367,7 +367,29 @@ jobs:
           position=$(sed -n 's/.*RexReaderCheck position \([0-9.]*\) .*/\1/p' reader-check.log | tail -1)
           awk -v p="$position" 'BEGIN { exit !(p >= 0.45 && p <= 0.55) }' || { echo "The post opened at $position, not about 0.5"; exit 1; }
           echo "The reader showed the sample post at its middle ($position) with page scripts off"
-          for f in rex-ios-highlight rex-ios-highlight-off; do sips -Z 700 -s format jpeg -s formatOptions 45 $f.png --out $f.jpg >/dev/null; echo "PICTURE $f"; base64 -i $f.jpg | fold -w 4000; echo "END $f"; done
+
+      # Listening on the simulator (M7 Part 4): the debug app started with REX_LISTEN_CHECK=1 presses "Play a
+      # sample" for itself (ListenCheck.kt; made-up text, iOS's own voices). Every sentence must play, from
+      # files, to the end; then a longer post must go on playing with another app in front.
+      - name: Listen to a sample on the simulator
+        run: |
+          app=build/ios-simulator/Build/Products/Debug-iphonesimulator/Rex.app
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          SIMCTL_CHILD_REX_LISTEN_CHECK=1 xcrun simctl launch --stdout="$PWD/listen-check.log" "$REX_IOS_SIMULATOR" "$bundle"
+          for i in $(seq 1 60); do grep -q "of A longer post" listen-check.log 2>/dev/null && break; sleep 2; done
+          fail() { cat listen-check.log; echo "$1"; exit 1; }
+          grep -q "sample finished, problem null" listen-check.log || fail "The sample didn't play to its end"
+          grep -q "lock screen title Listening in Rex, picture true" listen-check.log || fail "The lock screen wasn't told what plays"
+          if grep -q "live true" listen-check.log; then fail "The voices couldn't write audio files here"; fi
+          xcrun simctl launch "$REX_IOS_SIMULATOR" com.apple.Preferences
+          sleep 3
+          before=$(grep -c "of A longer post" listen-check.log)
+          sleep 20
+          after=$(grep -c "of A longer post" listen-check.log)
+          xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
+          cat listen-check.log
+          [ "$after" -gt "$((before + 2))" ] || { echo "Listening stopped with another app in front ($before then $after)"; exit 1; }
+          echo "The sample played to its end, and a longer post went on with another app in front ($before then $after sentences)"
 
       - name: Upload the simulator's screens
         if: always()
@@ -395,7 +417,7 @@ jobs:
           (cd build/ipa && zip -qry ../../rex-ios.ipa Payload)
           plist=build/ipa/Payload/Rex.app/Info.plist
           for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion RexVersionName MinimumOSVersion \
-            UIBackgroundModes:0 BGTaskSchedulerPermittedIdentifiers:0; do
+            UIBackgroundModes:0 UIBackgroundModes:1 BGTaskSchedulerPermittedIdentifiers:0; do
             echo "$key: $(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
           done
           lipo -info build/ipa/Payload/Rex.app/Rex

@@ -154,8 +154,11 @@ fun ListeningSection(rex: RexApp, listen: ListenControls) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = listen::playSample, modifier = Modifier.testTag("playSample")) { Text("Play a sample") }
-            OutlinedButton(onClick = listen::openVoiceSettings, modifier = Modifier.testTag("voiceSettings")) { Text("Voice settings") }
+            if (listen.voicesWhere == null) {
+                OutlinedButton(onClick = listen::openVoiceSettings, modifier = Modifier.testTag("voiceSettings")) { Text("Voice settings") }
+            }
         }
+        listen.voicesWhere?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voicesWhere")) }
         problem?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.testTag("listenProblem"))
@@ -193,10 +196,12 @@ fun ListenNote(rex: RexApp, entryId: Long, listen: ListenControls?, modifier: Mo
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull(text, listen.voicesWhere).joinToString(" "), style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = { listen.openVoiceSettings() }, modifier = Modifier.testTag("listenNoteSettings")) {
-                    Text("Voice settings", color = MaterialTheme.colorScheme.inversePrimary)
+                if (listen.voicesWhere == null) {
+                    TextButton(onClick = { listen.openVoiceSettings() }, modifier = Modifier.testTag("listenNoteSettings")) {
+                        Text("Voice settings", color = MaterialTheme.colorScheme.inversePrimary)
+                    }
                 }
                 TextButton(onClick = { note = null }, modifier = Modifier.testTag("listenNoteOk")) {
                     Text("OK", color = MaterialTheme.colorScheme.inversePrimary)

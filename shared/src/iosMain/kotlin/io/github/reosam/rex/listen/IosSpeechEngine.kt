@@ -99,12 +99,12 @@ internal class IosSpeechEngine : SpeechEngine {
     }
 
     override fun speak(item: SpeechItem, rate: Float, done: () -> Unit, failed: () -> Unit) {
+        // Voices never fail aloud on iOS; with none at all there is nothing to wait for
+        if (AVSpeechSynthesisVoice.speechVoices().isEmpty()) return failed()
         val synthesizer = speaker ?: AVSpeechSynthesizer().also { speaker = it }
         stopSpeaking()
         speakerDelegate = SpeechDelegate(done).also { synthesizer.delegate = it }
         synthesizer.speakUtterance(utterance(item).apply { this.rate = liveRate(rate) })
-        // Voices never fail aloud on iOS; with none at all there is nothing to wait for
-        if (AVSpeechSynthesisVoice.speechVoices().isEmpty()) failed()
     }
 
     @OptIn(ExperimentalForeignApi::class)
