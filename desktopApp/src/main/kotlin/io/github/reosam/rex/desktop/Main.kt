@@ -27,14 +27,16 @@ import java.io.File
 import java.net.URI
 
 fun main() {
+    // The installed app's launcher says its version; run from the build, it's a test copy
+    val version = System.getProperty("jpackage.app-version") ?: "dev"
     val crashes = FileCrashLog(File(desktopConfigDir(), "crashes"))
     installCrashHandler(crashes, CrashInfo(
-        appVersion = "desktop",
+        appVersion = version,
         androidVersion = "none (${System.getProperty("os.name")} ${System.getProperty("os.version")})",
         deviceModel = System.getProperty("os.arch").orEmpty(),
     ))
     val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes,
-        appVersion = "desktop")
+        appVersion = version)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open. In
     // phone-only mode a sync is the fetch: each blog that's due is fetched from its own site
