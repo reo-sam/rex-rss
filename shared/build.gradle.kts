@@ -167,6 +167,14 @@ kotlin {
     }
 }
 
+// The desktop's fonts travel with their licences, from the one copy the Android app keeps
+tasks.named<ProcessResources>("jvmProcessResources") {
+    from(rootProject.file("androidApp/src/main/assets/fonts")) {
+        include("*-OFL.txt")
+        into("fonts")
+    }
+}
+
 sqldelight {
     databases {
         create("RexDatabase") {

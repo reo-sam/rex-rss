@@ -63,9 +63,9 @@ class RealPostsTest {
             if (mathOut != mathIn) problems += "post ${p.id}: $mathIn MathML formulas came in, $mathOut are shown"
             checkBlocks(p, after, out, problems, ::count)
         }
+        println("RealPostsTest: ${posts.size} posts")
         val slowest = parseMicros.sorted()
         println("RealPostsTest: blocks parsed in ${slowest[slowest.size * 95 / 100] / 1000} ms for the 95th-percentile post, ${slowest.last() / 1000} ms for the slowest")
-        println("RealPostsTest: ${posts.size} posts")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
         if (problems.isNotEmpty()) {
             problems.take(80).forEach { println("RealPostsTest: $it") }

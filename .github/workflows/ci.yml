@@ -53,6 +53,10 @@ jobs:
       - name: Version name
         run: tools/version.sh "${{ github.run_number }}" >> "$GITHUB_ENV"
 
+      # The desktop's reader draws Hindi and Urdu in the computer's own fonts; its tests need some to draw with (M9)
+      - name: Fonts for Hindi and Urdu
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-core
+
       # :androidApp:testDebugUnitTest is the listening service's smoke test on Robolectric (M7)
       - name: Unit tests, Android debug APK, desktop app
         env:

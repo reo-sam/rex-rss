@@ -1,26 +1,191 @@
 package io.github.reosam.rex.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import io.github.reosam.rex.article.IMAGE_SCHEME
+import io.github.reosam.rex.article.decodeRexPart
+import io.github.reosam.rex.article.readerBlocks
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Desktop in M1: title and byline, and the post opens in the browser. */
+/**
+ * The desktop's reader (M9): the post drawn by Rex itself from its blocks, with no web view. The title and
+ * byline, then a list that lays out only the blocks near the window, in the `Aa` panel's font, size and
+ * spacing and the theme's colours. [html], the phones' page, isn't used.
+ */
 @Composable
 actual fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier) {
-    Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(state.post.title, style = MaterialTheme.typography.headlineSmall)
-        Text(bylineFor(state.post), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("The desktop app opens posts in your browser for now.", style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = { state.openLink(state.post.url) }, enabled = state.post.url.isNotBlank(),
-            modifier = Modifier.testTag("openInBrowser")) { Text("Open in browser") }
+    val colors = LocalRexPalette.current.reader
+    val text = LocalReaderText.current
+    val look = remember(colors, text) { ReaderLook(colors, text) }
+    // The space under the byline is the first block's (readerCss: header)
+    val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
+    val list = rememberLazyListState()
+    val jumps = remember(state) { Jumps(lines, list) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    /** What a click on a link does. Pictures open in the browser until the desktop has its own viewer (Part 2). */
+    val open: (String) -> Unit = remember(state, look, density) {
+        { url ->
+            if (url.startsWith(IMAGE_SCHEME)) state.openLink(decodeRexPart(url.removePrefix(IMAGE_SCHEME)))
+            else routeReaderLink(url, state) { id -> scope.launch { jumps.to(id, with(density) { look.ems(1f).roundToPx() }) } }
+        }
+    }
+
+    LaunchedEffect(state) {
+        withFrameNanos { }
+        state.shown()
+    }
+    // The bar hides on the way down and comes back on the way up and at the end, as on the phone
+    LaunchedEffect(state) {
+        var before = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+        snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, !list.canScrollForward) }
+            .collect { (item, offset, atEnd) ->
+                val dy = if (item == before.first) offset - before.second else (item - before.first) * FAR
+                before = item to offset
+                state.onScroll(dy, atEnd)
+            }
+    }
+    // A link in a note's sheet that goes to a place in the post
+    LaunchedEffect(state.pendingJump) {
+        val id = state.pendingJump ?: return@LaunchedEffect
+        state.pendingJump = null
+        jumps.to(id, with(density) { look.ems(1f).roundToPx() })
+    }
+    // The Back chip stays a few seconds after each jump
+    LaunchedEffect(jumps.count) {
+        if (jumps.count == 0) return@LaunchedEffect
+        delay(BACK_CHIP_MS)
+        jumps.backTo = null
+    }
+
+    BoxWithConstraints(modifier.background(background)) {
+        val side = READER_SIDE_PADDING_PX.dp
+        val width = minOf(maxWidth - side * 2, look.columnWidth())
+        SelectionContainer {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("postBody"),
+                state = list,
+                contentPadding = PaddingValues(start = side, end = side, top = READER_TOP_PADDING_PX.dp, bottom = READER_BOTTOM_PADDING_PX.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                item { PostHeader(state, look, Modifier.width(width), open) }
+                itemsIndexed(lines) { i, line ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        ReaderLineView(line, lines.getOrNull(i - 1), look, width, open)
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = jumps.backTo != null,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+        ) {
+            Surface(
+                onClick = { scope.launch { jumps.back() } },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 4.dp,
+                modifier = Modifier.testTag("jumpBack"),
+            ) {
+                Text("Back", modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+            }
+        }
+    }
+}
+
+private const val BACK_CHIP_MS = 6_000L
+
+/** What moving on by one block counts as, in pixels, when telling the bar which way the post scrolls. */
+private const val FAR = 1_000
+
+/** The title, which opens the original in the browser, and the byline. */
+@Composable
+private fun PostHeader(state: PostBodyState, look: ReaderLook, modifier: Modifier, open: (String) -> Unit) {
+    val post = state.post
+    val title = remember(post, open) {
+        buildAnnotatedString {
+            val words = post.title.ifBlank { "(untitled)" }
+            val url = post.url.trim()
+            if (isOpenableLink(url)) withLink(LinkAnnotation.Clickable("title", TextLinkStyles()) { open(url) }) { append(words) }
+            else append(words)
+        }
+    }
+    Column(modifier) {
+        Text(title, style = look.plain(1.45f, 1.25f).copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.fillMaxWidth().testTag("postTitle").semantics { heading() })
+        Text(bylineFor(post), style = look.plain(0.8f, 1.4f, look.muted), modifier = Modifier.padding(top = look.ems(0.5f)))
+    }
+}
+
+/** Jumps to a place in the post, and the place to go Back to. */
+private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState) {
+    /** Where the reader was before the first of a run of jumps. */
+    var backTo by mutableStateOf<Pair<Int, Int>?>(null)
+    var count by mutableStateOf(0)
+        private set
+
+    private val places: Map<String, Int> by lazy {
+        buildMap { lines.forEachIndexed { i, line -> line.places().forEach { if (it !in this) put(it, i + 1) } } }
+    }
+
+    /** Shows [id]'s line at the top of the window, [space] pixels of its gap at most above it. */
+    suspend fun to(id: String, space: Int) {
+        val item = places[id] ?: return
+        if (backTo == null) backTo = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+        count++
+        // Every line begins with the space above it
+        list.scrollToItem(item)
+        val gap = lines[item - 1].gap
+        if (gap > 1f) list.scrollToItem(item, ((gap - 1f) * space).toInt())
+    }
+
+    suspend fun back() {
+        backTo?.let { (item, offset) -> list.scrollToItem(item, offset) }
+        backTo = null
     }
 }

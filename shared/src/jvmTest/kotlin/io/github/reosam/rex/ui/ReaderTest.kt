@@ -3,6 +3,7 @@ package io.github.reosam.rex.ui
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.reosam.rex.App
 import io.github.reosam.rex.GOOD_KEY
@@ -153,7 +154,8 @@ class ReaderTest {
         assertEquals(1L, rex.db.rexQueries.entryById(5).executeAsOne().read)
         assertEquals(1, rex.repo.pendingOutboxCount())
         assertTrue(platform.pushes >= 1)
-        onNodeWithTag("openInBrowser").performClick()
+        // The title opens the post on its own site
+        onNodeWithTag("postTitle").performFirstLinkClick()
         assertEquals(listOf("https://blog1.example/5"), platform.opened)
         onNodeWithTag("readToggle").performClick()
         assertEquals(0L, rex.db.rexQueries.entryById(5).executeAsOne().read)

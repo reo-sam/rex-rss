@@ -1,5 +1,10 @@
 package io.github.reosam.rex.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
+
+/** The reader's text options, for the parts of it that draw the post themselves (the desktop's). */
+val LocalReaderText = staticCompositionLocalOf { TextOptions() }
+
 /** The reader's body fonts: three bundled with the app, so they look the same on every phone, and the phone's own two. */
 enum class ReaderFont(val key: String, val label: String, val css: String, val serif: Boolean, val description: String = label) {
     Literata("literata", "Literata", "Literata, Georgia, \"Noto Serif\", serif", true),
