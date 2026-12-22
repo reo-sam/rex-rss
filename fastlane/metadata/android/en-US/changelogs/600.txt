@@ -1,0 +1,3 @@
+Rex can read posts aloud with your phone's own voices, offline. Switch on Settings → Listening → Listen button. It plays with the screen off, highlights the sentence being read, and queues posts with Listen next.
+
+About now shows Rex's version.

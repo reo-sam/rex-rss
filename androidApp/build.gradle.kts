@@ -50,8 +50,8 @@ android {
         // main always holds the next release's version: raise both before releasing (0.4.2 is 402,
         // 0.5.0 is 500), and the release job checks that the tag matches. Test builds of main carry the
         // same code, so they install over the last release, and the release installs over them.
-        versionCode = 500
-        versionName = "0.5.0"
+        versionCode = 600
+        versionName = "0.6.0"
     }
     // F-Droid rejects Google's encrypted dependency list in an APK, and needs nothing but the code in it
     dependenciesInfo {

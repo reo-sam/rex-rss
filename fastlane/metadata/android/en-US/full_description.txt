@@ -6,6 +6,8 @@ Rex is a feed reader for blogs and newsletters that doesn't count what you haven
 
 <b>Filters with reasons.</b> Hide posts by a phrase in the title, by length or by tag, on one blog or all of them. Nothing is deleted: every hidden post waits at the foot of its blog's page with the rule that hid it. A thumbs-down at the end of a post lets Rex suggest a rule once three posts have something in common.
 
+<b>Listening.</b> If you switch it on, Rex reads posts aloud with your phone's own voices, offline. It plays with the screen off, highlights the sentence being read, follows Hindi and Urdu lines with Hindi and Urdu voices, and plays queued posts one after another, in Android Auto too.
+
 <b>Search.</b> Find a blog as you type, or any post by a word in its title or text, accents ignored.
 
 <b>On its own or with Miniflux.</b> Rex can fetch each blog itself, with no account and no server: import an OPML file from your old reader, or add blogs by their address. Or sign in to your own Miniflux server, which fetches for you and keeps several devices in step; Rex then also searches the server for posts the phone no longer keeps.
