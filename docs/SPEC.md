@@ -173,22 +173,6 @@ SQLDelight database on the device:  [App state: levels, rules, dislikes, positio
 Screens (Compose; Reader in a WebView):  Home · Blog page · Reader · Levels · Digest
 ```
 
-Room database on the phone\
-Screens: Compose, with the Reader in a WebView\
-fetch\
-sync\
-Miniflux server · your existing instance\
-FeedSource · Miniflux REST API client\
-Sync worker · background; pushes read status\
-App state · levels, rules, dislikes, reading positions · owned by the app; never sent to Miniflux\
-Entry cache · feeds, entries, read status · mirrors Miniflux; refreshed by sync\
-Curation engine · applies levels and rules to every post · proposes rules from dislikes\
-Home\
-Blog page\
-Reader\
-Levels\
-Digest
-
 Every screen reads from the device’s database, so nothing waits on the network. The drawing shows the Miniflux path. On its own, Rex’s fetcher takes the server’s place: it asks each blog whether anything changed, stores new posts, and read and starred stay on the device. The curation engine is the only new logic; everything above it is a conventional feed client.
 
 | Table | Key fields | Owned by |
