@@ -90,6 +90,8 @@ class PostBodyState(
     val article: RewrittenPost = RewrittenPost(""),
     /** Closes the text options if they're open, or else leaves the post: the desktop's Esc key. */
     val back: () -> Unit = {},
+    /** Makes the text a step larger (1) or smaller (-1), as the `Aa` panel does: the desktop's Ctrl+plus and Ctrl+minus. */
+    val resizeText: (Int) -> Unit = {},
 ) {
     /** A footnote or a picture is showing over the post, which then leaves the keyboard to it. */
     var covered by mutableStateOf(false)
@@ -230,6 +232,11 @@ fun ReaderScreen(
     }
     val palette = LocalRexPalette.current
     var text by remember { mutableStateOf(rex.repo.textOptions) }
+    fun setText(options: TextOptions) {
+        if (options == text) return
+        text = options
+        rex.repo.textOptions = options
+    }
     val scope = rememberCoroutineScope()
 
     // Full article: the version the post was last read in, or the blog's "Always load full article"
@@ -333,6 +340,7 @@ fun ReaderScreen(
             startedAt = openedAt,
             article = rewritten,
             back = { escape() },
+            resizeText = { by -> setText(text.copy(size = (text.size + by).coerceIn(TextOptions.SIZES_PX.indices))) },
         ).also { it.openAt = listenOpenAt }
     }
     LaunchedEffect(state, openNote != null, viewImage != null) { state.covered = openNote != null || viewImage != null }
@@ -488,7 +496,7 @@ fun ReaderScreen(
             val theme by rex.theme.collectAsState()
             TextOptionsPanel(
                 options = text,
-                onChange = { text = it; rex.repo.textOptions = it },
+                onChange = ::setText,
                 theme = theme,
                 onTheme = rex::setTheme,
                 onClose = onDismissTextOptions,

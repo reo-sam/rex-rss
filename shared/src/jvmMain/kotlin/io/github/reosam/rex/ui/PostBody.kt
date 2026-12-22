@@ -111,7 +111,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     val keyboard = remember { FocusRequester() }
     val line by rememberUpdatedState(with(density) { look.lineHeight.toPx() })
     val keys = remember(state) {
-        ReaderKeys(list, scope, line = { line }, back = state.back, moving = keeper::letGo)
+        ReaderKeys(list, scope, line = { line }, back = state.back, resizeText = state.resizeText, moving = keeper::letGo)
     }
     // The post isn't seen anywhere but at its place
     var placed by remember(state) { mutableStateOf(keeper.aim == null) }
@@ -146,12 +146,15 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     // saved every 2 seconds; neither while Rex itself is finding the place
     LaunchedEffect(state) {
         var before = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+        // How far it has gone the way it is going: an arrow key's line is several small steps
+        var run = 0
         snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, !list.canScrollForward) }
             .collect { (item, offset, atEnd) ->
                 val dy = if (item == before.first) offset - before.second else (item - before.first) * FAR
                 before = item to offset
                 if (keeper.aim != null) return@collect
-                state.onScroll(dy, atEnd)
+                run = if (run > 0 == dy > 0) run + dy else dy
+                state.onScroll(run, atEnd)
                 places.fraction(list)?.let(saver::onScroll)
             }
     }
@@ -159,7 +162,8 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     LaunchedEffect(state) {
         snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.drop(1).collectLatest {
             delay(ReadingPosition.SAVE_EVERY_MS)
-            if (keeper.aim == null) saver.flush()
+            keeper.here()?.let(saver::onScroll)
+            saver.flush()
         }
     }
     DisposableEffect(state) {

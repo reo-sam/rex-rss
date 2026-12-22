@@ -217,6 +217,7 @@ jobs:
           --tests io.github.reosam.rex.ui.DesktopPicturesTest
           --tests io.github.reosam.rex.ui.DesktopTableTest
           --tests io.github.reosam.rex.ui.PictureStoreTest
+          --tests io.github.reosam.rex.ui.WindowShapeTest
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v6

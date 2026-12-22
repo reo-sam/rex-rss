@@ -39,7 +39,7 @@ object DesktopKeys {
 
 /**
  * The reader's keys: Space and Page Down a screen down, Shift+Space and Page Up a screen up, the arrows a line,
- * Home and End to the post's ends, Esc back. Keys pressed quickly add up rather than cut each other short.
+ * Home and End to the post's ends, Esc back, Ctrl+plus and Ctrl+minus the text's size. Keys pressed quickly add up rather than cut each other short.
  */
 internal class ReaderKeys(
     private val list: LazyListState,
@@ -47,11 +47,23 @@ internal class ReaderKeys(
     /** One line of the body text, in pixels. */
     private val line: () -> Float,
     private val back: () -> Unit,
+    /** The text a step larger, or smaller. */
+    private val resizeText: (Int) -> Unit = {},
     /** The reader has pressed a key that moves the post. */
     private val moving: () -> Unit = {},
 ) {
     fun handle(e: KeyEvent): Boolean {
-        if (e.isCtrlPressed || e.isAltPressed || e.isMetaPressed) return false
+        if (e.isAltPressed || e.isMetaPressed) return false
+        if (e.isCtrlPressed) {
+            val by = when (e.key) {
+                // The plus is on the equals sign's key on many keyboards, and is meant with or without Shift
+                Key.Plus, Key.Equals, Key.NumPadAdd -> 1
+                Key.Minus, Key.NumPadSubtract -> -1
+                else -> return false
+            }
+            if (e.type == KeyEventType.KeyDown) resizeText(by)
+            return true
+        }
         val move: () -> Unit = when (e.key) {
             Key.Spacebar -> { { by(if (e.isShiftPressed) -screen() else screen()) } }
             Key.PageDown -> { { by(screen()) } }
