@@ -33,7 +33,7 @@ fun NoteSheet(
         containerColor = background,
         modifier = Modifier.testTag("noteSheet"),
     ) {
-        NoteBody(html, baseUrl, background, onLink,
+        NoteBody(note, html, baseUrl, background, onLink,
             Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 520.dp).navigationBarsPadding())
     }
 }
@@ -52,6 +52,6 @@ fun noteHtml(note: PostNote, colors: ReaderColors, text: TextOptions): String = 
     <div class="rex-byline rex-note-label">Note ${escapeHtml(note.label)}</div>
 """.trimIndent() + "\n" + note.html + "\n</main></body></html>"
 
-/** The note's text: a small WebView with JavaScript off on Android, plain text elsewhere. */
+/** The note's text: [html] in a small web view with JavaScript off on the phones, [note] drawn from its blocks on the desktop. */
 @Composable
-expect fun NoteBody(html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier = Modifier)
+expect fun NoteBody(note: PostNote, html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier = Modifier)

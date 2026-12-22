@@ -125,7 +125,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         // Listening (M7 Part 3): the Listen next queue's sheet, and Listen next in the post menus when the switch is on
         var queueOpen by remember { mutableStateOf(false) }
         val listenButton by rex.listenButton.collectAsState()
-        val listenNext: ((Long) -> Unit)? = platform.listen?.takeIf { listenButton && platform.showsPostsInApp }?.let { listen ->
+        val listenNext: ((Long) -> Unit)? = platform.listen?.takeIf { listenButton && platform.hasFullReader }?.let { listen ->
             { id ->
                 // Nothing playing: the post starts now; otherwise it plays after the one playing and those queued
                 if (rex.listening.now.value == null) listen.listen(id)
@@ -386,6 +386,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     modifier = inner,
                     onOpenBlog = { go(Screen.Blog(it)) },
                     onListenQueue = { queueOpen = true },
+                    onBack = { back() },
                 )
                 is Screen.Blog -> BlogScreen(
                     rex = rex,

@@ -44,8 +44,11 @@ interface RexPlatform {
     /** How a post's menu opens: a long press on a phone, a right click on the desktop. */
     val postMenuHint: String get() = "long-press"
 
-    /** False where the reader can't show posts yet (the desktop), which hides the Full article button. */
-    val showsPostsInApp: Boolean get() = true
+    /**
+     * False where the reader isn't finished yet (the desktop, until M9 Part 3): it shows the post, but not Full
+     * article or the links at the post's end, and the bar opens the post in the browser instead of sharing it.
+     */
+    val hasFullReader: Boolean get() = true
 
     /** Whether other apps can share a page to Rex (Android's share sheet), which Add a blog then mentions. */
     val takesSharedPages: Boolean get() = false

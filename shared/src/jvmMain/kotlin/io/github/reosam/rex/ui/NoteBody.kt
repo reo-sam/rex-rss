@@ -1,6 +1,11 @@
 package io.github.reosam.rex.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -8,11 +13,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import org.jsoup.Jsoup
+import io.github.reosam.rex.article.PostNote
+import io.github.reosam.rex.article.readerBlocks
 
-/** Desktop, which has no reader yet: the note as plain text. */
+/** A footnote on the desktop: drawn from its blocks, as the post is. */
 @Composable
-actual fun NoteBody(html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
-    val text = remember(html) { Jsoup.parse(html).body().text() }
-    Text(text, modifier.padding(horizontal = 20.dp, vertical = 8.dp).testTag("noteText"))
+actual fun NoteBody(note: PostNote, html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
+    val colors = LocalRexPalette.current.reader
+    val text = LocalReaderText.current
+    val look = remember(colors, text) { ReaderLook(colors, text) }
+    val blocks = remember(note) { readerBlocks(note.html, baseUrl) }
+    BoxWithConstraints(modifier) {
+        val width = maxWidth - 40.dp
+        SelectionContainer {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp).testTag("noteText")) {
+                Text("Note ${note.label}", style = look.plain(0.8f, 1.4f, look.muted), modifier = Modifier.padding(bottom = look.ems(0.5f)))
+                BlockColumn(blocks, look, width, onLink)
+            }
+        }
+    }
 }

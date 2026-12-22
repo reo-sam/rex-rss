@@ -15,7 +15,7 @@ Rex works on its own, fetching each blog itself, or with your [Miniflux](https:/
 
 Rex doesn't update itself. To be told of new versions and install them in a tap, add it to [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss), which follows this repository's releases.
 
-On Windows and Linux, Rex shows Home, levels and the Digest like the phone app, with or without Miniflux, but posts open in your browser for now. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
+On Windows and Linux, Rex shows Home, levels, the Digest and posts like the phone app, with or without Miniflux. The desktop's reader is still being finished: pictures open in your browser, and Full article and the saved reading position aren't there yet. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
 CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, and the iPhone `.ipa` (`rex-ios-ipa`) when shared or iOS code changed. Test builds carry the next release's version with `-dev.<run>`, and install over the last release.
 

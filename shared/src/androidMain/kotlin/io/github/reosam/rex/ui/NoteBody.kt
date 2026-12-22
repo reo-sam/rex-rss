@@ -18,10 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.reosam.rex.article.PostNote
 
 /** A footnote in the sheet: a small WebView like the reader's, JavaScript off, as tall as the note. */
 @Composable
-actual fun NoteBody(html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
+actual fun NoteBody(note: PostNote, html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val fonts = remember(context) { fontLoader(context) }
     val currentOnLink by rememberUpdatedState(onLink)

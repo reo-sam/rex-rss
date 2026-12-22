@@ -160,10 +160,12 @@ class ModeTest {
         onNodeWithTag("mode").assertTextContains("On this computer")
         onNodeWithTag("fetchOnMobileData").assertDoesNotExist()
 
-        // Posts still open in the browser there
+        // The bar offers the post on its own site there
         onNodeWithTag("back").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("One post")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("One post").performClick()
+        // "Added 2 blogs" is still showing over the bar
+        waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Added", substring = true)).fetchSemanticsNodes().isEmpty() }
         onNodeWithTag("openInBrowser").performClick()
         assertEquals("https://One.example/1", platform.opened.single())
     }

@@ -15,8 +15,10 @@ import io.github.reosam.rex.data.FileSecretStore
 import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
 import io.github.reosam.rex.data.jvmDatabase
+import io.github.reosam.rex.ui.DesktopKeys
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.desktopLicenceText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +58,10 @@ fun main() {
             background.launch { runCatching { rex.pushOutbox() } }
         }
 
-        override val showsPostsInApp: Boolean get() = false
+        // Posts open in Rex, drawn from their blocks; Full article and the rest come with M9 Part 3
+        override val hasFullReader: Boolean get() = false
+
+        override fun licenceText(path: String): String? = desktopLicenceText(path)
 
         // Phone-only mode works here too: the same first screen, worded for a computer, fetching each blog
         // while the window is open (the loop above); there's no mobile data to save
@@ -84,7 +89,8 @@ fun main() {
         }
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon()) {
+        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon(),
+            onPreviewKeyEvent = DesktopKeys::preview, onKeyEvent = DesktopKeys::handle) {
             App(rex, platform)
         }
     }

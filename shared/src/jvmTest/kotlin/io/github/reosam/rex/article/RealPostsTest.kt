@@ -61,8 +61,11 @@ class RealPostsTest {
             val mathOut = after.select("math").size
             count("MathML formulas", mathOut)
             if (mathOut != mathIn) problems += "post ${p.id}: $mathIn MathML formulas came in, $mathOut are shown"
+            checkBlocks(p, after, out, problems, ::count)
         }
         println("RealPostsTest: ${posts.size} posts")
+        val slowest = parseMicros.sorted()
+        println("RealPostsTest: blocks parsed in ${slowest[slowest.size * 95 / 100] / 1000} ms for the 95th-percentile post, ${slowest.last() / 1000} ms for the slowest")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
         if (problems.isNotEmpty()) {
             problems.take(80).forEach { println("RealPostsTest: $it") }
@@ -83,6 +86,77 @@ class RealPostsTest {
         for ((attr, n) in audit.removedAttributes) count("allow-list removed attribute $attr", n)
         count("allow-list made links to other schemes plain text", audit.otherLinksDropped)
     }
+
+    private val parseMicros = mutableListOf<Long>()
+
+    /**
+     * The desktop's reader (M9): the blocks hold every word of the rewritten post and its notes, in order,
+     * spaces aside, and as many pictures, tables, cards and boxes. The words inside `<audio>` and `<video>`
+     * are left out of both: a browser shows them only where it can't play the file at all.
+     */
+    private fun checkBlocks(p: Post, after: Document, out: RewrittenPost, problems: MutableList<String>, count: (String, Int) -> Unit) {
+        val start = System.nanoTime()
+        val blocks = try {
+            parseReaderBlocks(out.body, p.url)
+        } catch (e: Throwable) {
+            problems += "post ${p.id}: reading the blocks threw ${e::class.simpleName}"
+            return
+        }
+        parseMicros += (System.nanoTime() - start) / 1000
+        sameWords(p, "the post", after, blocks, problems)
+        for (note in out.notes.values) {
+            sameWords(p, "a note", Jsoup.parseBodyFragment(note.html, p.url), parseReaderBlocks(note.html, p.url), problems)
+        }
+        val found = sortedMapOf<String, Int>()
+        fun see(what: String) { found[what] = (found[what] ?: 0) + 1 }
+        fun look(text: RichText) { for (part in text.parts) if (part is Inline.Picture) see("Image within a line") }
+        fun walk(list: List<ReaderBlock>) {
+            for (b in list) {
+                see(b::class.simpleName!!)
+                when (b) {
+                    is ReaderBlock.Paragraph -> look(b.text)
+                    is ReaderBlock.Heading -> look(b.text)
+                    is ReaderBlock.Code -> look(b.text)
+                    is ReaderBlock.ListBlock -> b.items.forEach { walk(it.blocks) }
+                    is ReaderBlock.Quote -> walk(b.blocks)
+                    is ReaderBlock.Table -> { b.caption?.let(::look); b.rows.forEach { r -> r.cells.forEach { walk(it.blocks) } } }
+                    is ReaderBlock.Details -> { look(b.summary); walk(b.blocks) }
+                    is ReaderBlock.Image -> b.caption?.let(::look)
+                    else -> {}
+                }
+            }
+        }
+        walk(blocks)
+        for ((what, n) in found) count("blocks: $what", n)
+        // Pictures the page shows: not a card's thumbnail, a counting pixel, or one with neither address nor alt text
+        val pictures = after.select("img").count { img ->
+            img.parents().none { it.hasClass("rex-embed") } &&
+                !((img.attr("width").toIntOrNull() ?: 99) <= 2 && (img.attr("height").toIntOrNull() ?: 99) <= 2) &&
+                (img.attr("src").isNotBlank() || img.attr("srcset").isNotBlank() || img.attr("alt").isNotBlank())
+        }
+        val drawn = (found["Image"] ?: 0) + (found["Image within a line"] ?: 0)
+        if (drawn != pictures) problems += "post ${p.id}: $pictures pictures on the page, $drawn in the blocks"
+        val cards = after.select("a.rex-embed, audio[src], video[src], audio:not([src]):has(source), video:not([src]):has(source)").size
+        if ((found["EmbedCard"] ?: 0) != cards) problems += "post ${p.id}: $cards cards and players on the page, ${found["EmbedCard"] ?: 0} in the blocks"
+        val tables = after.select("table").size
+        val frames = tables - (found["Table"] ?: 0)
+        if (frames < 0) problems += "post ${p.id}: more tables in the blocks than on the page"
+        count("blocks: tables of one cell, drawn as what they hold", frames)
+    }
+
+    private fun sameWords(p: Post, what: String, page: Document, blocks: List<ReaderBlock>, problems: MutableList<String>) {
+        val copy = page.clone()
+        copy.select("audio, video").empty()
+        val shown = squeezed(copy.body().text())
+        val held = squeezed(blocks.plainText())
+        if (shown == held) return
+        // Where they part, in characters; never which characters
+        val at = shown.commonPrefixWith(held).length
+        problems += "post ${p.id}: the blocks of $what hold ${held.length} characters for the page's ${shown.length}, the same up to $at"
+    }
+
+    /** Without spaces, and without the zero-width space and soft hyphen, which jsoup's text() leaves out too. */
+    private fun squeezed(s: String) = s.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u00AD' }
 
     /** Step 1: no reference left pointing at a note in the post, and every note has text or a picture. */
     private fun checkFootnotes(

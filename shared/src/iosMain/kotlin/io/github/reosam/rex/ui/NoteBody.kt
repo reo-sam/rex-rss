@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
+import io.github.reosam.rex.article.PostNote
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,7 +30,7 @@ import platform.Foundation.NSURL
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-actual fun NoteBody(html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
+actual fun NoteBody(note: PostNote, html: String, baseUrl: String, background: Color, onLink: (String) -> Unit, modifier: Modifier) {
     val currentOnLink by rememberUpdatedState(onLink)
     val scope = rememberCoroutineScope()
     var heightPt by remember { mutableStateOf(48.0) }

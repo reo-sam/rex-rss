@@ -36,6 +36,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +58,7 @@ import io.github.reosam.rex.article.IMAGE_SCHEME
 import io.github.reosam.rex.article.JUMP_SCHEME
 import io.github.reosam.rex.article.NOTE_SCHEME
 import io.github.reosam.rex.article.PostNote
+import io.github.reosam.rex.article.RewrittenPost
 import io.github.reosam.rex.article.decodeRexPart
 import io.github.reosam.rex.article.rewritePost
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,7 +86,14 @@ class PostBodyState(
     val action: (String) -> Unit = {},
     /** When the reader started on this post, before the rewriting; the render time counts from here. */
     val startedAt: TimeMark = TimeSource.Monotonic.markNow(),
+    /** The post rewritten for the reader, for the desktop, which draws it itself; the phones' page holds the same. */
+    val article: RewrittenPost = RewrittenPost(""),
+    /** Closes the text options if they're open, or else leaves the post: the desktop's Esc key. */
+    val back: () -> Unit = {},
 ) {
+    /** A footnote or a picture is showing over the post, which then leaves the keyboard to it. */
+    var covered by mutableStateOf(false)
+
     /** How long the post took to show at its saved place, in milliseconds; null until it has. */
     var renderMs by mutableStateOf<Long?>(null)
         private set
@@ -149,8 +158,8 @@ fun isOpenableLink(url: String): Boolean {
 }
 
 /**
- * The post itself: a WebView on Android, an "Open in browser" offer on desktop. A new [html] (other text
- * options, light or dark) is loaded into the same view, keeping the reader's place.
+ * The post itself: [html] in a web view on the phones, [PostBodyState.article] drawn by Rex on the desktop.
+ * When the text options or the theme change it is shown anew in the same view, keeping the reader's place.
  */
 @Composable
 expect fun PostBody(state: PostBodyState, html: String, background: Color, modifier: Modifier = Modifier)
@@ -194,6 +203,8 @@ fun ReaderScreen(
     onOpenBlog: (Long) -> Unit = {},
     /** A long press on the Listen button: the Listen next queue. */
     onListenQueue: (() -> Unit)? = null,
+    /** Leaves the post (the desktop's Esc key). */
+    onBack: () -> Unit = {},
 ) {
     val post = remember(entryId) { rex.repo.post(entryId) }
     if (post == null) {
@@ -263,7 +274,7 @@ fun ReaderScreen(
     var disliked by remember(entryId) { mutableStateOf(rex.repo.isDisliked(entryId)) }
     var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
     var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
-    val end = if (platform.showsPostsInApp) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
+    val end = if (platform.hasFullReader) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
     val html = remember(entryId, palette, text, rewritten, end) {
         readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text, end)
     }
@@ -289,6 +300,7 @@ fun ReaderScreen(
             }
         }
     }
+    val escape by rememberUpdatedState(if (showTextOptions) onDismissTextOptions else onBack)
     // Listening stopped in this version more recently than the reader last scrolled it: open there
     val listenOpenAt = remember(entryId, showingFull) {
         if (switched || platform.listen == null) null else listenPlaceToOpen(rex, entryId, showingFull)
@@ -315,8 +327,11 @@ fun ReaderScreen(
             openImage = { url -> viewImage = url },
             action = { endAction(it) },
             startedAt = openedAt,
+            article = rewritten,
+            back = { escape() },
         ).also { it.openAt = listenOpenAt }
     }
+    LaunchedEffect(state, openNote != null, viewImage != null) { state.covered = openNote != null || viewImage != null }
     // While this post is read aloud, its sentence is highlighted; cleared when listening stops or moves on
     val listen = platform.listen
     val listenOn by rex.listenButton.collectAsState()
@@ -329,7 +344,11 @@ fun ReaderScreen(
         // A new post (Next) or the other version (full article) gets a new reader view. Without the key,
         // AndroidView keeps showing the first WebView after PostBody has created and loaded a new one,
         // and that first WebView has been destroyed, so it stops scrolling.
-        key(state) { PostBody(state, html, palette.background, Modifier.fillMaxSize()) }
+        key(state) {
+            CompositionLocalProvider(LocalReaderText provides text) {
+                PostBody(state, html, palette.background, Modifier.fillMaxSize())
+            }
+        }
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("fullArticleLoading"))
         }
@@ -381,7 +400,7 @@ fun ReaderScreen(
                     fullArticle = showingFull,
                     fullArticleEnabled = !loading && (fullContent != null || post.url.isNotBlank()),
                     canShare = post.url.isNotBlank(),
-                    showFullArticle = platform.showsPostsInApp,
+                    showFullArticle = platform.hasFullReader,
                     onToggleRead = {
                         read = !read
                         rex.repo.setRead(entryId, read)
@@ -401,7 +420,10 @@ fun ReaderScreen(
                         }
                     },
                     onShare = { platform.share(post.title, post.url) },
-                    listen = if (listen != null && listenOn && platform.showsPostsInApp) ListenButton(
+                    onOpenInBrowser = if (platform.hasFullReader) null else {
+                        { platform.openUrl(post.url) }
+                    },
+                    listen = if (listen != null && listenOn && platform.hasFullReader) ListenButton(
                         here = here != null,
                         playing = here?.playing == true,
                         onClick = {
@@ -430,17 +452,19 @@ fun ReaderScreen(
         }
         openNote?.let { (_, note) ->
             val noteHtml = remember(note, palette, text) { noteHtml(note, palette.reader, text) }
-            NoteSheet(
-                note = note,
-                html = noteHtml,
-                baseUrl = post.url.ifBlank { "about:blank" },
-                background = palette.background,
-                onLink = { url ->
-                    // Another note replaces this one; a place in the post closes the sheet and goes there
-                    routeReaderLink(url, state) { id -> openNote = null; state.pendingJump = id }
-                },
-                onDismiss = { openNote = null },
-            )
+            CompositionLocalProvider(LocalReaderText provides text) {
+                NoteSheet(
+                    note = note,
+                    html = noteHtml,
+                    baseUrl = post.url.ifBlank { "about:blank" },
+                    background = palette.background,
+                    onLink = { url ->
+                        // Another note replaces this one; a place in the post closes the sheet and goes there
+                        routeReaderLink(url, state) { id -> openNote = null; state.pendingJump = id }
+                    },
+                    onDismiss = { openNote = null },
+                )
+            }
         }
         viewImage?.let { url ->
             ImageViewer(
@@ -522,6 +546,8 @@ fun ReaderBar(
     showFullArticle: Boolean = true,
     /** The Listen button (M7), between Full article and Share; null when Settings has it off or the platform can't read aloud. */
     listen: ListenButton? = null,
+    /** Opens the post on its site, in place of Share; null where the bar shares it instead. */
+    onOpenInBrowser: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.testTag("readerBar"),
@@ -541,7 +567,8 @@ fun ReaderBar(
                 if (fullArticle) "Show feed version" else "Load full article", "fullArticle",
                 enabled = fullArticleEnabled, onClick = onFullArticle)
             listen?.let { ListenBarIcon(it) }
-            BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)
+            if (onOpenInBrowser == null) BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)
+            else BarIcon(RexIcons.OpenInBrowser, "Open in browser", "openInBrowser", enabled = canShare, onClick = onOpenInBrowser)
         }
     }
 }
