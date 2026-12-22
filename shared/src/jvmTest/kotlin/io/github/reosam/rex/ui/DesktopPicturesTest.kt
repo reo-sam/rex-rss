@@ -193,6 +193,20 @@ class DesktopPicturesTest {
     }
 
     @Test
+    fun aVideosCardShowsItsPictureAndOpensWhereItPlays() = runComposeUiTest {
+        open("<iframe src=\"https://www.youtube.com/embed/abcdefghijk\"></iframe><iframe src=\"https://www.youtube.com/embed/zzzzzzzzzzz\"></iframe>",
+            store("/abcdefghijk/hqdefault.jpg" to testPicture(480, 360)))
+        waitUntil { count("pictureDrawn") == 1 }
+        val frame = bounds("embedThumbnail")
+        assertEquals(680f, frame.width, 0.5f)
+        assertEquals(680f * 9 / 16, frame.height, 1f)
+        // The second one's picture can't be had: its frame, mark and link are there all the same
+        assertEquals(2, count("embedThumbnail"))
+        onAllNodesWithTag("embedCard").onFirst().performClick()
+        assertEquals(listOf("https://www.youtube.com/watch?v=abcdefghijk"), platform.opened)
+    }
+
+    @Test
     fun picturesFarDownALongPostAreNotFetchedUntilTheyAreNear() = runComposeUiTest {
         val many = (1..60).joinToString("") { "<p>Words $it.</p><img src=\"https://i.example/$it.png\" width=\"600\" height=\"400\">" }
         open(many, store(".png" to testPicture(600, 400)))

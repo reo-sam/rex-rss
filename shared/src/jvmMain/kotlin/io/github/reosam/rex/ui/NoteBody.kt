@@ -26,7 +26,7 @@ actual fun NoteBody(note: PostNote, html: String, baseUrl: String, background: C
     val blocks = remember(note) { readerBlocks(note.html, baseUrl) }
     BoxWithConstraints(modifier) {
         val width = maxWidth - 40.dp
-        CompositionLocalProvider(LocalPostPictures provides rememberPostPictures(baseUrl, look, note)) { SelectionContainer {
+        CompositionLocalProvider(LocalPostPictures provides rememberPostPictures(baseUrl, look, note), LocalBoxes provides remember(note) { Boxes() }) { SelectionContainer {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp).testTag("noteText")) {
                 Text("Note ${note.label}", style = look.plain(0.8f, 1.4f, look.muted), modifier = Modifier.padding(bottom = look.ems(0.5f)))
                 BlockColumn(blocks, look, width, onLink)

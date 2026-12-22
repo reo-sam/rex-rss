@@ -112,7 +112,7 @@ class DesktopReaderTest {
     fun everyKindOfBlockIsDrawn() = runComposeUiTest {
         open(app("<h3>Head</h3><ul><li>Bullet</li></ul><ol><li>Counted</li></ol><blockquote>Quoted</blockquote><pre>coded</pre><hr>" +
             "<table><tr><th>Top</th><th>Two</th></tr><tr><td>Cell</td><td><ul><li>In a cell</li></ul></td></tr></table>" +
-            "<details><summary>Summed</summary><p>Boxed</p></details><iframe src=\"https://player.vimeo.com/video/1234\"></iframe>" +
+            "<details open><summary>Summed</summary><p>Boxed</p></details><iframe src=\"https://player.vimeo.com/video/1234\"></iframe>" +
             "<math display=\"block\"><msup><mi>x</mi><mn>2</mn></msup></math><dl><dt>Term</dt><dd>Meaning</dd></dl>"))
         for (text in listOf("Head", "Bullet", "•", "Counted", "1.", "Quoted", "coded", "Top", "Cell", "In a cell", "Summed", "Boxed", "x2", "Term", "Meaning")) {
             // Each is near enough to the window to be laid out, or a scroll away
@@ -121,6 +121,36 @@ class DesktopReaderTest {
         }
         onNodeWithTag("embedCard").performClick()
         assertEquals(listOf("https://vimeo.com/1234"), platform.opened)
+    }
+
+    @Test
+    fun aBoxOpensAndClosesAndStaysAsItWasLeft() = runComposeUiTest {
+        open(app("<details><summary>More</summary><p>Inside</p></details><details><summary>More</summary><p>Inside too</p></details>" +
+            "<details open><summary>Open already</summary><p>In view</p></details>" + filler))
+        onNodeWithText("In view").assertIsDisplayed()
+        assertEquals(0, onAllNodesWithText("Inside").fetchSemanticsNodes().size)
+        onAllNodesWithTag("detailsSummary").onFirst().performClick()
+        waitForIdle()
+        onNodeWithText("Inside").assertIsDisplayed()
+        // The other box, though it reads the same, is another
+        assertEquals(0, onAllNodesWithText("Inside too").fetchSemanticsNodes().size)
+        onNodeWithTag("postBody").performScrollToIndex(50)
+        onNodeWithTag("postBody").performScrollToIndex(0)
+        onNodeWithText("Inside").assertIsDisplayed()
+        onAllNodesWithTag("detailsSummary").onFirst().performClick()
+        waitForIdle()
+        assertEquals(0, onAllNodesWithText("Inside").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aLinkIntoAClosedBoxOpensIt() = runComposeUiTest {
+        open(app("<p>See <a href=\"#deep\">inside</a>.</p>" + filler +
+            "<details><summary>Outer</summary>$filler<details><summary>Inner</summary><p id=\"deep\">Deep inside</p></details></details>" + filler))
+        clickLink("See", "rex-jump:deep")
+        waitUntil { onAllNodesWithText("Deep inside").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        val top = onNodeWithText("Deep inside").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top - onNodeWithTag("postBody").fetchSemanticsNode().boundsInRoot.top < 80f, "$top")
     }
 
     @Test

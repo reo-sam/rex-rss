@@ -146,7 +146,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     ) {
         val side = READER_SIDE_PADDING_PX.dp
         val width = minOf(maxWidth - side * 2, look.columnWidth())
-        CompositionLocalProvider(LocalPostPictures provides pictures, LocalSpots provides jumps.spots) { SelectionContainer {
+        CompositionLocalProvider(LocalPostPictures provides pictures, LocalSpots provides jumps.spots, LocalBoxes provides jumps.boxes) { SelectionContainer {
             LazyColumn(
                 Modifier.fillMaxSize().onPlaced { jumps.spots.window = it }.testTag("postBody"),
                 state = list,
@@ -219,9 +219,13 @@ private fun PostHeader(state: PostBodyState, look: ReaderLook, modifier: Modifie
     }
 }
 
+/** A box just opened has what it holds laid out by then. */
+private const val FRAMES_TO_OPEN = 3
+
 /** Jumps to a place in the post, and the place to go Back to. */
 private class Jumps(private val lines: List<ReaderLine>, private val list: LazyListState, private val top: Float) {
     val spots = Spots()
+    val boxes = Boxes()
 
     /** Where the reader was before the first of a run of jumps. */
     var backTo by mutableStateOf<Pair<Int, Int>?>(null)
@@ -237,14 +241,19 @@ private class Jumps(private val lines: List<ReaderLine>, private val list: LazyL
         val item = places[id] ?: return
         if (backTo == null) backTo = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
         count++
+        boxes.openTo(id, lines[item - 1].block)
         // Every line begins with the space above it
         list.scrollToItem(item)
         val gap = lines[item - 1].gap
         if (gap > 1f) list.scrollToItem(item, ((gap - 1f) * space).toInt())
         // A place inside a table or a box: down to it, now that it's laid out
         if (id in lines[item - 1].anchors) return
-        withFrameNanos { }
-        spots.below(id)?.let { list.scrollBy(it - top) }
+        repeat(FRAMES_TO_OPEN) {
+            withFrameNanos { }
+            val down = spots.below(id) ?: return@repeat
+            list.scrollBy(down - top)
+            return
+        }
     }
 
     suspend fun back() {

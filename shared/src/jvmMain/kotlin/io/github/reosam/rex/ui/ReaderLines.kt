@@ -123,7 +123,7 @@ private class LineBuilder(private var margin: Float) {
 /** Every id whose place is in this line: before it, or inside its table or box. */
 internal fun ReaderLine.places(): List<String> = anchors + placesIn(block)
 
-private fun placesIn(b: ReaderBlock): List<String> = when (b) {
+internal fun placesIn(b: ReaderBlock): List<String> = when (b) {
     is ReaderBlock.Anchor -> listOf(b.id)
     is ReaderBlock.Details -> b.blocks.flatMap(::placesIn)
     is ReaderBlock.Table -> b.rows.flatMap { r -> r.cells.flatMap { c -> c.blocks.flatMap(::placesIn) } }

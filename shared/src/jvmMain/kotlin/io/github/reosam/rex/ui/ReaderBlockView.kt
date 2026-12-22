@@ -1,15 +1,20 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -19,21 +24,28 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -199,7 +211,7 @@ private fun BlockView(block: ReaderBlock, part: TablePart?, look: ReaderLook, wi
             TableView(block, p.frame, p.first, p.last, look, width, open)
         }
         is ReaderBlock.Details -> DetailsView(block, look, width, open)
-        is ReaderBlock.EmbedCard -> EmbedView(block, look, open)
+        is ReaderBlock.EmbedCard -> EmbedView(block, look, width, open)
         // Never lines of their own (readerLines); drawn whole if they ever were
         is ReaderBlock.ListBlock, is ReaderBlock.Quote -> BlockColumn(listOf(block), look, width, open)
         is ReaderBlock.Anchor -> {}
@@ -306,28 +318,95 @@ private fun codeLines(text: RichText): RichText {
     return RichText(parts)
 }
 
-internal fun Modifier.box(look: ReaderLook) = border(BorderStroke(1.dp, look.rule), RoundedCornerShape(8.dp))
+private val BOX_ROUND = 8.dp
+
+internal fun Modifier.box(look: ReaderLook, round: Dp = BOX_ROUND) = border(BorderStroke(1.dp, look.rule), RoundedCornerShape(round))
 
 internal fun Modifier.opens(link: String, open: (String) -> Unit) =
     clickable { open(link) }.pointerHoverIcon(PointerIcon.Hand)
 
-/** A player's card: the box that opens the video or the sound where it plays. */
+/** A player's card, as on the phone: the video's picture with a play mark where there is one, and what a click opens. */
 @Composable
-private fun EmbedView(card: ReaderBlock.EmbedCard, look: ReaderLook, open: (String) -> Unit) {
-    Text(
-        "\u2197\u00A0${card.label}",
-        style = look.plain(0.85f, 1.3f).copy(fontWeight = FontWeight.Medium),
-        modifier = Modifier.fillMaxWidth().box(look).opens(card.link, open)
-            .padding(horizontal = look.ems(0.9f), vertical = look.ems(0.7f)).testTag("embedCard"),
-    )
-}
-
-/** An expandable box, always open until Part 2 lets it close. */
-@Composable
-private fun DetailsView(d: ReaderBlock.Details, look: ReaderLook, width: Dp, open: (String) -> Unit) {
-    val side = look.ems(0.9f)
-    Column(Modifier.fillMaxWidth().box(look).padding(horizontal = side, vertical = look.ems(0.55f)).testTag("details")) {
-        Rich(d.summary, look, look.body.copy(fontWeight = FontWeight.SemiBold), open)
-        if (d.blocks.isNotEmpty()) BlockColumn(d.blocks, look, width - side * 2, open, Modifier.padding(top = look.ems(0.5f)))
+private fun EmbedView(card: ReaderBlock.EmbedCard, look: ReaderLook, width: Dp, open: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().box(look, CARD_ROUND).clip(RoundedCornerShape(CARD_ROUND)).opens(card.link, open).testTag("embedCard")) {
+        card.thumbnail?.let { Thumbnail(it, look, width) }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = look.muted)) { append("\u2197\u00A0") }
+                append(card.label)
+            },
+            style = look.plain(0.85f, 1.3f).copy(fontWeight = FontWeight.Medium),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = look.ems(0.77f), vertical = look.ems(0.6f)),
+        )
     }
 }
+
+private val CARD_ROUND = 10.dp
+
+/** A video's picture, filling a wide frame, under a play mark. */
+@Composable
+private fun Thumbnail(url: String, look: ReaderLook, width: Dp) {
+    val pictures = LocalPostPictures.current
+    LaunchedEffect(pictures, url) { pictures.find(url) }
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).background(look.rule).testTag("embedThumbnail"), contentAlignment = Alignment.Center) {
+        // One that can't be had leaves the frame plain
+        if (pictures.state(url) is PictureState.Here) Bitmap(url, width, look, Modifier.fillMaxSize(), alt = "", scale = ContentScale.Crop)
+        Canvas(Modifier.size(64.dp)) {
+            drawCircle(Color.Black.copy(alpha = 0.65f))
+            drawPath(Path().apply { moveTo(26.dp.toPx(), 20.dp.toPx()); relativeLineTo(20.dp.toPx(), 12.dp.toPx()); relativeLineTo(-20.dp.toPx(), 12.dp.toPx()); close() },
+                Color.White)
+        }
+    }
+}
+
+/** An expandable box: its summary, which opens and closes it, and what it holds. */
+@Composable
+private fun DetailsView(d: ReaderBlock.Details, look: ReaderLook, width: Dp, open: (String) -> Unit) {
+    val boxes = LocalBoxes.current
+    val opened = boxes.isOpen(d)
+    val side = look.ems(0.9f)
+    Column(Modifier.fillMaxWidth().box(look).testTag("details")) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(BOX_ROUND))
+                .clickable(onClickLabel = if (opened) "Close" else "Open") { boxes.set(d, !opened) }
+                .pointerHoverIcon(PointerIcon.Hand).semantics { stateDescription = if (opened) "Open" else "Closed" }
+                .padding(horizontal = side, vertical = look.ems(0.55f)).testTag("detailsSummary"),
+        ) {
+            val bold = look.body.copy(fontWeight = FontWeight.SemiBold)
+            DisableSelection { Text(if (opened) "\u25BE\u00A0" else "\u25B8\u00A0", style = bold.copy(color = look.muted)) }
+            Rich(d.summary, look, bold, open, width = width - side * 2 - look.ems(1f))
+        }
+        if (opened && d.blocks.isNotEmpty()) {
+            BlockColumn(d.blocks, look, width - side * 2, open, Modifier.padding(start = side, end = side, bottom = look.ems(0.55f)))
+        }
+    }
+}
+
+/** Which of a post's expandable boxes are open: as the post has them, until the reader opens or closes one. */
+internal class Boxes {
+    /** The box itself, not one like it: a post may have two that read the same. */
+    private class Key(val d: ReaderBlock.Details) {
+        override fun equals(other: Any?) = other is Key && other.d === d
+        override fun hashCode() = System.identityHashCode(d)
+    }
+
+    private val changed = mutableStateMapOf<Key, Boolean>()
+
+    fun isOpen(d: ReaderBlock.Details): Boolean = changed[Key(d)] ?: d.open
+    fun set(d: ReaderBlock.Details, open: Boolean) { changed[Key(d)] = open }
+
+    /** Opens the boxes in [block] that hold the place [id], as a browser does for a link into one. */
+    fun openTo(id: String, block: ReaderBlock) {
+        for (d in block.boxes()) if (d.blocks.any { id in placesIn(it) }) set(d, true)
+    }
+}
+
+private fun ReaderBlock.boxes(): List<ReaderBlock.Details> = when (this) {
+    is ReaderBlock.Details -> listOf(this) + blocks.flatMap { it.boxes() }
+    is ReaderBlock.Table -> rows.flatMap { r -> r.cells.flatMap { c -> c.blocks.flatMap { it.boxes() } } }
+    is ReaderBlock.Quote -> blocks.flatMap { it.boxes() }
+    is ReaderBlock.ListBlock -> items.flatMap { i -> i.blocks.flatMap { it.boxes() } }
+    else -> emptyList()
+}
+
+internal val LocalBoxes = compositionLocalOf { Boxes() }
