@@ -1,6 +1,6 @@
 # Rex RSS
 
-A calm feed reader for Android, Windows, Linux and (sideloaded) iPhone, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts. Filters hide what you never want to see, each hidden post still a tap away with its reason, and search finds any post by a word in its text.
+A calm feed reader for Android, Windows, Linux and (sideloaded) iPhone, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts. Filters hide what you never want to see, each hidden post still a tap away with its reason, and search finds any post by a word in its text. If you switch it on, Rex also reads posts aloud with your phone's own voices, offline, on Android and iPhone.
 
 Rex works on its own, fetching each blog itself, or with your [Miniflux](https://miniflux.app) server, which keeps several devices in step.
 
