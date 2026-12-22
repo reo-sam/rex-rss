@@ -357,8 +357,12 @@ jobs:
           # Then a sentence highlighted as while listening, and the highlight taken off
           for i in $(seq 1 20); do grep -q "highlight .* at" reader-check.log && break; sleep 1; done
           xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight.png
+          for i in $(seq 1 20); do grep -q "next .* at" reader-check.log && break; sleep 1; done
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight-next.png
           for i in $(seq 1 20); do grep -q "highlight cleared" reader-check.log && break; sleep 1; done
           xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight-off.png
+          for i in $(seq 1 20); do grep -q "selection shows" reader-check.log && break; sleep 1; done
+          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-selection.png
           xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
           cat reader-check.log
           grep -q "RexReaderCheck notes 1" reader-check.log || { echo "The sample's footnote wasn't found"; exit 1; }
@@ -367,6 +371,36 @@ jobs:
           position=$(sed -n 's/.*RexReaderCheck position \([0-9.]*\) .*/\1/p' reader-check.log | tail -1)
           awk -v p="$position" 'BEGIN { exit !(p >= 0.45 && p <= 0.55) }' || { echo "The post opened at $position, not about 0.5"; exit 1; }
           echo "The reader showed the sample post at its middle ($position) with page scripts off"
+          # The sentence is tinted, the next one too, and nothing is left when the highlight is taken off. iOS's
+          # own blue text selection, which finds the sentence, must show in none of them, but must for text
+          # selected by hand afterwards
+          colours() {
+            sips -s format bmp "$1.png" --out "$1.bmp" >/dev/null
+            python3 - "$1.bmp" <<'PY'
+          import struct, sys
+          b = open(sys.argv[1], "rb").read()
+          start, w, h, bits = struct.unpack_from("<I", b, 10)[0], *struct.unpack_from("<ii", b, 18), struct.unpack_from("<H", b, 28)[0]
+          step, row = bits // 8, (w * bits + 31) // 32 * 4
+          tint = blue = 0
+          for y in range(abs(h)):
+              line = b[start + y * row:start + y * row + w * step]
+              for blu, g, r in zip(line[0::step], line[1::step], line[2::step]):
+                  if r > 235 and 215 < g < 245 and 130 < blu < 200: tint += 1
+                  elif r < 90 and 80 < g < 150 and blu > 180: blue += 1
+          print(tint, blue)
+          PY
+          }
+          for f in rex-ios-highlight rex-ios-highlight-next rex-ios-highlight-off; do
+            read -r tint blue < <(colours "$f")
+            echo "$f: $tint tinted points, $blue of the selection's blue"
+            [ "$blue" -lt 200 ] || { echo "The text selection shows"; exit 1; }
+            if [ "$f" = rex-ios-highlight-off ]; then [ "$tint" -lt 200 ] || { echo "The highlight stayed"; exit 1; }
+            else [ "$tint" -gt 5000 ] || { echo "The sentence isn't highlighted"; exit 1; }; fi
+          done
+          read -r tint blue < <(colours rex-ios-selection)
+          echo "Text selected by hand: $blue of the selection's blue"
+          [ "$blue" -gt 500 ] || { echo "Text selected by hand doesn't show"; exit 1; }
+          grep -qE "highlight found at 0.[89]" reader-check.log || { echo "The reader didn't follow the sentence being read"; exit 1; }
 
       # Listening on the simulator (M7 Part 4): the debug app started with REX_LISTEN_CHECK=1 presses "Play a
       # sample" for itself (ListenCheck.kt; made-up text, iOS's own voices). Every sentence must play, from
@@ -400,7 +434,9 @@ jobs:
             rex-ios-first-screen.png
             rex-ios-reader.png
             rex-ios-highlight.png
+            rex-ios-highlight-next.png
             rex-ios-highlight-off.png
+            rex-ios-selection.png
           if-no-files-found: warn
 
       # The .ipa for sideloading: the app built for iPhone without signing (SideStore or AltStore signs it

@@ -11,16 +11,19 @@ import io.github.reosam.rex.ui.LightPalette
 import io.github.reosam.rex.ui.PostBody
 import io.github.reosam.rex.ui.PostBodyState
 import io.github.reosam.rex.ui.RexTheme
+import io.github.reosam.rex.ui.SentenceHighlight
 import io.github.reosam.rex.ui.TextOptions
 import io.github.reosam.rex.ui.bylineFor
 import io.github.reosam.rex.ui.contentHeight
 import io.github.reosam.rex.ui.fraction
 import io.github.reosam.rex.ui.readerEndHtml
 import io.github.reosam.rex.ui.readerHtml
+import io.github.reosam.rex.ui.readerHighlightMade
 import io.github.reosam.rex.ui.readerPageLoaded
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.delay
+import platform.WebKit.WKFindConfiguration
 import platform.WebKit.WKWebView
 import platform.posix.fflush
 import platform.posix.getenv
@@ -32,8 +35,8 @@ import kotlin.experimental.ExperimentalNativeApi
  * made up here, in the real reader, opened at its middle, with lines on standard output that CI reads. The
  * post links nowhere real and its one picture is in the page, so nothing is fetched. Its body ends with a
  * script that would retitle the page; the title staying empty shows that page scripts don't run. Then it
- * highlights a sentence near the end, as while listening, and takes the highlight off again (M7 Part 4); CI
- * takes a picture of each, and they must differ.
+ * highlights a sentence near the end, as while listening, and the next one, takes the highlight off, and
+ * selects text as a finger would (M7 Part 4); CI takes a picture of each and checks its colours.
  */
 
 /** True in a debug build started for the reader check. */
@@ -67,7 +70,7 @@ internal fun ReaderCheck() {
             readerHtml(SAMPLE.copy(content = rewritten.body + "<script>document.title = 'scripts ran'</script>"),
                 LightPalette.reader, bylineFor(SAMPLE), TextOptions(), readerEndHtml(SAMPLE.feedTitle, false, null))
         }
-        remember { readerPageLoaded = { loaded.view = it; say("page loaded") }; 0 }
+        remember { readerPageLoaded = { loaded.view = it; say("page loaded") }; readerHighlightMade = { loaded.highlight = it }; 0 }
         PostBody(state, html, LightPalette.background, Modifier.fillMaxSize())
         LaunchedEffect(state.renderMs) {
             val ms = state.renderMs ?: return@LaunchedEffect
@@ -83,9 +86,20 @@ internal fun ReaderCheck() {
             say("highlight ${state.findResult} at ${hundredths(v.scrollView.fraction())}, " +
                 "screen top ${state.viewTopPx?.toInt()} of ${v.scrollView.contentHeight.toInt()}")
             delay(PICTURE_MS)
+            // The next one, on the same screen: the highlight moves, the page doesn't
+            state.highlight = READ_NEXT
+            delay(2000)
+            say("next ${state.findResult} at ${hundredths(v.scrollView.fraction())}")
+            delay(PICTURE_MS)
             state.highlight = null
             delay(1500)
             say("highlight cleared at ${hundredths(v.scrollView.fraction())}")
+            delay(PICTURE_MS)
+            // Text selected by hand, to copy it, must show in iOS's own way: a finger rests, then the selection changes
+            loaded.highlight?.pressed()
+            v.findString(READ_ALOUD, WKFindConfiguration()) { }
+            delay(1500)
+            say("selection shows")
         }
     }
 }
@@ -94,8 +108,12 @@ internal fun ReaderCheck() {
 private const val PICTURE_MS = 8_000L
 
 private const val READ_ALOUD = "This one sentence stands for the one being read aloud."
+private const val READ_NEXT = "Another follows it."
 
-private class WebViewHolder { var view: WKWebView? = null }
+private class WebViewHolder {
+    var view: WKWebView? = null
+    var highlight: SentenceHighlight? = null
+}
 
 private fun hundredths(x: Double): String = ((x * 100).toInt() / 100.0).toString()
 
