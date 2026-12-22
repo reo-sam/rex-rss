@@ -31,6 +31,7 @@ import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.local.FoundFeed
 import io.github.reosam.rex.local.LocalStore
 import io.github.reosam.rex.local.OpmlBlog
+import io.github.reosam.rex.local.addressKey
 import io.github.reosam.rex.local.parseOpml
 import io.github.reosam.rex.local.writeOpml
 import io.github.reosam.rex.local.LocalFetch
@@ -221,7 +222,48 @@ class RexApp(
 
     // Subscriptions
 
-    /** "Add a blog": the feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
+    /** What "Add a blog" found at an address. */
+    sealed interface BlogLookup {
+        /** The address is a blog you follow already. */
+        data class Followed(val blog: FollowedBlog) : BlogLookup
+
+        /** The feeds there, to pick from. */
+        data class Found(val feeds: List<FoundFeed>) : BlogLookup
+    }
+
+    data class FollowedBlog(val id: Long, val title: String)
+
+    /**
+     * "Add a blog": the blog you follow at a feed or site address or, when there is none (or [otherFeeds]
+     * asks for the site's other feeds), the feeds found there. Throws [io.github.reosam.rex.local.DiscoveryException].
+     */
+    suspend fun lookUp(address: String, otherFeeds: Boolean = false): BlogLookup {
+        if (!otherFeeds) followedBlog(address)?.let { return BlogLookup.Followed(it) }
+        return BlogLookup.Found(findFeeds(address))
+    }
+
+    /** The blog you follow whose feed, or else whose site, is at [address]; http or https, with or without www. */
+    fun followedBlog(address: String): FollowedBlog? {
+        val key = addressKey(address) ?: return null
+        val followed = followed()
+        return (followed.firstOrNull { addressKey(it.feedUrl) == key } ?: followed.firstOrNull { addressKey(it.siteUrl) == key })
+            ?.let { FollowedBlog(it.id, it.title) }
+    }
+
+    /** The blog you follow with this feed. Unlike [followedBlog], another feed of the same site doesn't count. */
+    fun followedFeed(feedUrl: String): FollowedBlog? {
+        val key = addressKey(feedUrl) ?: return null
+        return followed().firstOrNull { addressKey(it.feedUrl) == key }?.let { FollowedBlog(it.id, it.title) }
+    }
+
+    private class Subscription(val id: Long, val title: String, val feedUrl: String, val siteUrl: String)
+
+    /** Every blog subscribed to; phone-only includes those not fetched yet. */
+    private fun followed(): List<Subscription> =
+        if (isPhoneOnly) db.rexQueries.localFeeds().executeAsList().map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
+        else db.rexQueries.allFeeds().executeAsList().filter { it.removed == 0L }.map { Subscription(it.id, it.title, it.feedUrl, it.siteUrl) }
+
+    /** The feeds at a feed or site address. Throws [io.github.reosam.rex.local.DiscoveryException]. */
     suspend fun findFeeds(address: String): List<FoundFeed> = discovery.discover(address)
 
     /** The blog already subscribed at [feedUrl] in phone-only mode, if any. */

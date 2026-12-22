@@ -405,6 +405,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                 Screen.AddBlog -> AddBlogScreen(
                     rex = rex,
                     onAdded = { replaceTop(Screen.Blog(it)) },
+                    onOpenBlog = { replaceTop(Screen.Blog(it)) },
                     modifier = inner,
                 )
             }

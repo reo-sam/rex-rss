@@ -77,12 +77,53 @@ class SubscriptionsUiTest {
         assertEquals(setOf("https://cats.example/rss", "https://dogs.example/feed"),
             parseOpml(text.encodeToByteArray()).map { it.feedUrl }.toSet())
 
-        // Looking it up again says it is already subscribed
+        // Looking it up again says you follow it, with the way to its page; nothing is subscribed
         onNodeWithTag("addBlog").performScrollTo().performClick()
         onNodeWithTag("addBlogAddress").performTextInput("cats.example")
         onNodeWithTag("addBlogFind").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTagExists("foundFeed-0") }
-        onNodeWithText("Already subscribed.").assertExists()
+        onNodeWithText("You follow this blog").assertExists()
+        onNodeWithTag("subscribe-0").assertDoesNotExist()
+        onNodeWithTag("openFollowed-0").performClick()
+        onNodeWithTag("blogLevel").assertExists()
+        // Back goes to Settings, where Add a blog was opened
+        onNodeWithTag("back").performClick()
+        onNodeWithTag("mode").assertExists()
+    }
+
+    @Test
+    fun aFollowedBlogsSiteSaysSoWithoutFetchingAndItsOtherFeedsCanStillBeFound() = runComposeUiTest {
+        val asked = mutableListOf<String>()
+        val feeds = FeedFetcher { url, _, _ ->
+            asked += url
+            val body = when (url) {
+                "https://two-feeds.example/" -> """<html><head><link rel="alternate" type="application/rss+xml" href="/essays">
+                    <link rel="alternate" type="application/rss+xml" href="/links"></head></html>"""
+                "https://two-feeds.example/essays" -> rss("Essays", "A long one").replace("https://example/", "https://www.two-feeds.example/")
+                "https://two-feeds.example/links" -> rss("Links", "A short one").replace("https://example/", "https://www.two-feeds.example/")
+                else -> throw FeedFetchException("the site answered 404")
+            }
+            FeedResponse.Fetched(url, null, null, null, body.encodeToByteArray())
+        }
+        val rex = RexApp(jvmDatabase(null), MemorySecretStore(), { 1_800_000_000_000L }, feedFetcher = feeds)
+        rex.startOnThisPhone()
+        val essays = runBlocking { rex.addBlog(rex.findFeeds("https://two-feeds.example/essays").single()) }
+        asked.clear()
+        var opened: Long? = null
+        // As a page shared with Rex arrives: the address is filled in and looked up at once
+        setContent { AddBlogScreen(rex, onAdded = { }, onOpenBlog = { opened = it }, initialAddress = "https://two-feeds.example/") }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTagExists("followed") }
+        onNodeWithTag("addBlogAddress").assertTextContains("https://two-feeds.example/")
+        onNodeWithText("You follow this blog").assertExists()
+        assertEquals(emptyList(), asked, "nothing is fetched for a blog you follow")
+        onNodeWithTag("openFollowed").performClick()
+        assertEquals(essays, opened)
+
+        onNodeWithTag("otherFeeds").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTagExists("foundFeed-1") }
+        onNodeWithTag("openFollowed-0").assertExists()
+        onNodeWithTag("subscribe-0").assertDoesNotExist()
+        onNodeWithTag("subscribe-1").assertExists()
     }
 
     @Test

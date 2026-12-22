@@ -14,9 +14,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,23 +41,35 @@ import kotlinx.coroutines.launch
 
 /**
  * Phone-only mode's "Add a blog": one field for a feed or site address. The feeds found are shown with
- * their newest post, and the person picks one to subscribe to. [onAdded] gets the new blog's id.
+ * their newest post, and the person picks one to subscribe to; a blog they follow already is said to be
+ * followed, with the way to its page. [onAdded] gets the new blog's id, [onOpenBlog] a followed one's.
+ * With [initialAddress] (a page shared with Rex) the search is already running, as if it had been typed.
  */
 @Composable
-fun AddBlogScreen(rex: RexApp, onAdded: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun AddBlogScreen(
+    rex: RexApp,
+    onAdded: (Long) -> Unit,
+    onOpenBlog: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    initialAddress: String = "",
+) {
     val scope = rememberCoroutineScope()
-    var address by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf(initialAddress) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<List<FoundFeed>>(emptyList()) }
+    var followed by remember { mutableStateOf<RexApp.FollowedBlog?>(null) }
     val now = remember { rex.now() }
 
-    fun find() {
+    fun find(otherFeeds: Boolean = false) {
         if (busy || address.isBlank()) return
-        busy = true; error = null; found = emptyList()
+        busy = true; error = null; found = emptyList(); followed = null
         scope.launch {
             try {
-                found = rex.findFeeds(address)
+                when (val r = rex.lookUp(address, otherFeeds)) {
+                    is RexApp.BlogLookup.Followed -> followed = r.blog
+                    is RexApp.BlogLookup.Found -> found = r.feeds
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DiscoveryException) {
@@ -78,6 +93,8 @@ fun AddBlogScreen(rex: RexApp, onAdded: (Long) -> Unit, modifier: Modifier = Mod
             }
         }
     }
+
+    LaunchedEffect(Unit) { if (initialAddress.isNotBlank()) find() }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -103,12 +120,22 @@ fun AddBlogScreen(rex: RexApp, onAdded: (Long) -> Unit, modifier: Modifier = Mod
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("addBlogError"))
         }
+        followed?.let { blog ->
+            Column(Modifier.fillMaxWidth().testTag("followed"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(blog.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                YouFollowThis(onOpen = { onOpenBlog(blog.id) }, tag = "openFollowed")
+                // A site can have more than one feed, and this may be another of them
+                TextButton(onClick = { find(otherFeeds = true) }, modifier = Modifier.testTag("otherFeeds")) {
+                    Text("Look for other feeds here")
+                }
+            }
+        }
         if (found.size > 1) {
             Text("This site has ${found.size} feeds. Pick one.", style = MaterialTheme.typography.bodyMedium)
         }
         found.forEachIndexed { i, feed ->
             if (i > 0) HorizontalDivider()
-            val existing = remember(feed.url) { rex.subscribedAt(feed.url) }
+            val existing = remember(feed.url) { rex.followedFeed(feed.url) }
             Column(Modifier.fillMaxWidth().testTag("foundFeed-$i"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(feed.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(feed.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -123,7 +150,7 @@ fun AddBlogScreen(rex: RexApp, onAdded: (Long) -> Unit, modifier: Modifier = Mod
                     style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 if (existing != null) {
-                    Text("Already subscribed.", style = MaterialTheme.typography.bodySmall)
+                    YouFollowThis(onOpen = { onOpenBlog(existing.id) }, tag = "openFollowed-$i")
                 } else {
                     Button(onClick = { subscribe(feed) }, enabled = !busy, modifier = Modifier.testTag("subscribe-$i")) {
                         Text("Subscribe")
@@ -132,4 +159,10 @@ fun AddBlogScreen(rex: RexApp, onAdded: (Long) -> Unit, modifier: Modifier = Mod
             }
         }
     }
+}
+
+@Composable
+private fun YouFollowThis(onOpen: () -> Unit, tag: String) {
+    Text("You follow this blog", style = MaterialTheme.typography.bodyMedium)
+    OutlinedButton(onClick = onOpen, modifier = Modifier.testTag(tag)) { Text("Open its page") }
 }
