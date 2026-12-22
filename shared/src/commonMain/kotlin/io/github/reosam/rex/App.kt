@@ -146,7 +146,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
             queueOpen = false; hideFrom = null; homeMenuOpen = false; textOptionsOpen = false
             if (address == null) {
                 if (signedIn) { stack.clear(); stack.add(Screen.Home) }
-                scope.launch { snackbar.showSnackbar("What you shared has no web address in it.") }
+                // Long: Rex has only just come to the front
+                scope.launch { snackbar.showSnackbar("What you shared has no web address in it.", duration = SnackbarDuration.Long) }
             } else {
                 val add = Screen.AddBlog(address, shared.nth)
                 if (stack.last() is Screen.AddBlog) replaceTop(add) else go(add)

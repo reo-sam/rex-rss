@@ -317,7 +317,7 @@ def share(text):
     """Shares text to Rex as a browser does, from outside the app."""
     shell("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '%s' -n %s/.android.ShareActivity"
           % (text, PKG))
-    time.sleep(4)
+    time.sleep(1)
 
 
 def share_check():
@@ -346,7 +346,8 @@ def share_check():
             n.tap()
             check("subscribing opens the blog's page", find(by_text("Unsubscribe"), timeout=60) is not None)
     share("only words")
-    check("words without an address go to Home", find(by_text("no web address", exact=False), timeout=10) is not None and at_home())
+    check("words without an address say so", find(by_text("no web address", exact=False), timeout=10) is not None)
+    check("and go to Home", at_home())
     tasks = shell("dumpsys activity activities")
     check("one Rex, not two", len(set(re.findall(r"ActivityRecord\{\w+ u\d+ %s/\.android\.MainActivity" % re.escape(PKG), tasks))) == 1)
 
