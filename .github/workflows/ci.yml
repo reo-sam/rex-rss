@@ -202,6 +202,16 @@ jobs:
           if (-not (Test-Path (Join-Path $env:APPDATA "Rex\rex.db"))) { throw "Rex did not create its database" }
           Write-Host "Rex started, created its database and stayed up for 30 seconds"
 
+      # The desktop's reader draws posts with Windows' own text engine and fonts (M9), so its tests run here
+      # too: a post opened and read by mouse and keyboard, the bundled fonts, Hindi and Urdu
+      - name: The desktop's reader on Windows
+        shell: bash
+        run: >
+          ./gradlew --console=plain :shared:jvmTest
+          --tests io.github.reosam.rex.ui.DesktopReaderTest
+          --tests io.github.reosam.rex.ui.ReaderKeysTest
+          --tests io.github.reosam.rex.ui.ReaderLinesTest
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v6
         with:

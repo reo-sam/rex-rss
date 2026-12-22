@@ -375,7 +375,15 @@ What Rex does to keep posts from doing harm, and how to report a security proble
 
 ## On Windows and Linux
 
-Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. For now, posts open in your browser, so the reader's Full article button and Not for me aren't there; a reader on the desktop is planned. Listening isn't on the desktop. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+Rex for Windows (an .msi) and Linux (a .deb) shares the phone app's screens: Home, levels, Digest, search, filters and settings. Right-click a post for Hide posts like this…. Listening isn't on the desktop. Export and import work the same way, so a phone's settings can set up the desktop. The first screen is the same too: "Use my Miniflux", or "Start on this computer", which works as on a phone, with the computer fetching each blog itself while Rex is open (when you open it after 15 minutes away, then about once an hour, and when you choose Sync now in Settings). There's no mobile-data setting there. The Windows installer isn't signed, so Windows SmartScreen warns on first run: choose More info, then Run anyway.
+
+### Reading on the computer
+
+Posts open in Rex, in the theme, font, size and spacing the Aa panel sets. Footnotes open in a sheet, and links within a post jump there with a Back chip, as on the phone; the title and links to other pages open your browser. Select text with the mouse to copy it. Rex draws posts itself, without a browser inside it, so a post never runs a script here either. Letters its own fonts don't have, Hindi and Urdu for instance, are drawn in your computer's fonts. A formula is written on one line, with its fractions as a/b.
+
+The keys: Space or Page Down goes a screen down, Shift+Space or Page Up a screen up, the up and down arrows move a line, Home and End go to the post's ends, and Esc closes the Aa panel or an open footnote, or else goes back.
+
+The desktop reader isn't finished. A picture shows as a box with its description, which opens it in your browser; every column of a table is equally wide; an expandable box is always open; and a video or sound is a link to where it plays. A post opens at its top each time, not where you left it, and the Full article button and Not for me aren't there yet. In place of Share, the bar has a button that opens the post in your browser.
 
 ## On iPhone
 
