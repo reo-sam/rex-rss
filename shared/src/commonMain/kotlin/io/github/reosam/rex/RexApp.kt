@@ -21,6 +21,7 @@ import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_SHARED_ADDRESS
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
 import io.github.reosam.rex.db.RexDatabase
@@ -34,6 +35,7 @@ import io.github.reosam.rex.local.DiscoveryException
 import io.github.reosam.rex.local.FeedLink
 import io.github.reosam.rex.local.OpmlBlog
 import io.github.reosam.rex.local.isCommentsFeed
+import io.github.reosam.rex.local.addressInSharedText
 import io.github.reosam.rex.local.addressKey
 import io.github.reosam.rex.local.parseOpml
 import io.github.reosam.rex.local.writeOpml
@@ -124,6 +126,30 @@ class RexApp(
 
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    /** A page shared with Rex: its [address], null when the shared text had none. [nth] tells one share from the next. */
+    data class SharedPage(val address: String?, val nth: Int)
+
+    private var shares = 0
+    private val _sharedPage = MutableStateFlow(repo.value(KEY_SHARED_ADDRESS)?.let { SharedPage(it, ++shares) })
+
+    /** The page shared last, until the screens have opened it ([sharedPageOpened]). */
+    val sharedPage: StateFlow<SharedPage?> = _sharedPage.asStateFlow()
+
+    /**
+     * Another app shared [text] with Rex: "Add a blog" opens with the first address in it. Before Rex is set up
+     * the address is kept on the device, since setting up can mean leaving Rex to make an API key.
+     */
+    fun share(text: String) {
+        val address = addressInSharedText(text)
+        if (address != null && !_signedIn.value) repo.putValue(KEY_SHARED_ADDRESS, address)
+        _sharedPage.value = SharedPage(address, ++shares)
+    }
+
+    fun sharedPageOpened() {
+        db.rexQueries.deleteValue(KEY_SHARED_ADDRESS)
+        _sharedPage.value = null
+    }
 
     private fun isSignedInNow() = isPhoneOnly || (repo.value(KEY_SERVER_URL) != null && secrets.readApiKey() != null)
 

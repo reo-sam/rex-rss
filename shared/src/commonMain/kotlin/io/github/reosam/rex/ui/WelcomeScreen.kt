@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.data.Level
 import io.github.reosam.rex.local.OpmlException
@@ -53,7 +54,8 @@ fun levelMeaning(level: Level): String = when (level) {
 /**
  * The first screen when Rex has no mode yet: "Use my Miniflux" (the sign-in) or "Start on this phone",
  * which asks for the level new blogs start on, then offers Import OPML, Import Rex settings or Add a blog.
- * [checkSettings] says what is wrong with a chosen settings file, or null if Rex can use it.
+ * [checkSettings] says what is wrong with a chosen settings file, or null if Rex can use it. [sharedAddress] is
+ * a page shared with Rex already; Add a blog opens with it once Rex is set up.
  */
 @Composable
 fun WelcomeScreen(
@@ -63,6 +65,7 @@ fun WelcomeScreen(
     onStartOnPhone: (Level, PhoneStart) -> Unit,
     modifier: Modifier = Modifier,
     checkSettings: (String) -> String? = { null },
+    sharedAddress: String? = null,
 ) {
     var step by remember { mutableStateOf(0) } // 0 choose, 1 Miniflux, 2 level, 3 first blogs
     var level by remember { mutableStateOf(Level.Shelf) }
@@ -89,6 +92,11 @@ fun WelcomeScreen(
             Text("Rex", style = MaterialTheme.typography.headlineMedium)
             when (step) {
                 0 -> {
+                    if (sharedAddress != null) {
+                        Text("First, set Rex up. Then it looks for the blog at $sharedAddress.",
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("sharedWaiting"))
+                    }
                     Text("Where should Rex get your blogs from?", style = MaterialTheme.typography.bodyLarge)
                     Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth().testTag("useMiniflux")) {
                         Text("Use my Miniflux")
