@@ -23,6 +23,8 @@ import io.github.reosam.rex.ui.readerPageLoaded
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.delay
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
 import platform.WebKit.WKFindConfiguration
 import platform.WebKit.WKWebView
 import platform.posix.fflush
@@ -79,33 +81,45 @@ internal fun ReaderCheck() {
             val v = loaded.view ?: return@LaunchedEffect say("no web view")
             say("position ${hundredths(v.scrollView.fraction())} of a page ${v.scrollView.contentHeight.toInt()} points tall")
             say(if (v.title.isNullOrEmpty()) "scripts off" else "scripts RAN: ${v.title}")
-            delay(PICTURE_MS)
+            picture("reader")
             // The sentence being read, further down than the screen shows: found, scrolled to and highlighted
             state.highlight = READ_ALOUD
             delay(2000)
             say("highlight ${state.findResult} at ${hundredths(v.scrollView.fraction())}, " +
                 "screen top ${state.viewTopPx?.toInt()} of ${v.scrollView.contentHeight.toInt()}")
-            delay(PICTURE_MS)
+            picture("highlight")
             // The next one, on the same screen: the highlight moves, the page doesn't
             state.highlight = READ_NEXT
             delay(2000)
             say("next ${state.findResult} at ${hundredths(v.scrollView.fraction())}")
-            delay(PICTURE_MS)
+            picture("highlight-next")
             state.highlight = null
             delay(1500)
             say("highlight cleared at ${hundredths(v.scrollView.fraction())}")
-            delay(PICTURE_MS)
+            picture("highlight-off")
             // Text selected by hand, to copy it, must show in iOS's own way: a finger rests, then the selection changes
             loaded.highlight?.pressed()
             v.findString(READ_ALOUD, WKFindConfiguration()) { }
             delay(1500)
-            say("selection shows")
+            picture("selection")
         }
     }
 }
 
-/** How long each state stays on screen for CI's picture of it. */
-private const val PICTURE_MS = 8_000L
+/**
+ * Keeps what is on screen until CI has its picture, [name], and says so with a file of that name in the app's
+ * temporary folder: a picture can take many seconds on a busy machine.
+ */
+private suspend fun picture(name: String) {
+    say("picture $name")
+    repeat(PICTURE_WAITS) {
+        if (NSFileManager.defaultManager.fileExistsAtPath(NSTemporaryDirectory().trimEnd('/') + "/picture-$name")) return
+        delay(500)
+    }
+    say("no picture of $name was taken")
+}
+
+private const val PICTURE_WAITS = 120
 
 private const val READ_ALOUD = "This one sentence stands for the one being read aloud."
 private const val READ_NEXT = "Another follows it."

@@ -352,17 +352,14 @@ jobs:
           bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
           SIMCTL_CHILD_REX_READER_CHECK=1 xcrun simctl launch --stdout="$PWD/reader-check.log" "$REX_IOS_SIMULATOR" "$bundle"
-          for i in $(seq 1 30); do grep -q "scripts" reader-check.log 2>/dev/null && break; sleep 2; done
-          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-reader.png
-          # Then a sentence highlighted as while listening, and the highlight taken off
-          for i in $(seq 1 20); do grep -q "highlight .* at" reader-check.log && break; sleep 1; done
-          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight.png
-          for i in $(seq 1 20); do grep -q "next .* at" reader-check.log && break; sleep 1; done
-          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight-next.png
-          for i in $(seq 1 20); do grep -q "highlight cleared" reader-check.log && break; sleep 1; done
-          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-highlight-off.png
-          for i in $(seq 1 20); do grep -q "selection shows" reader-check.log && break; sleep 1; done
-          xcrun simctl io "$REX_IOS_SIMULATOR" screenshot rex-ios-selection.png
+          # Each picture is taken while the app holds that state, and the app is told once it is: the post at its
+          # place, a sentence highlighted as while listening, the next one, the highlight off, text selected by hand
+          data=$(xcrun simctl get_app_container "$REX_IOS_SIMULATOR" "$bundle" data)
+          for name in reader highlight highlight-next highlight-off selection; do
+            for i in $(seq 1 60); do grep -q "picture $name$" reader-check.log 2>/dev/null && break; sleep 1; done
+            xcrun simctl io "$REX_IOS_SIMULATOR" screenshot "rex-ios-$name.png"
+            mkdir -p "$data/tmp"; touch "$data/tmp/picture-$name"
+          done
           xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle" 2>/dev/null || true
           cat reader-check.log
           grep -q "RexReaderCheck notes 1" reader-check.log || { echo "The sample's footnote wasn't found"; exit 1; }
