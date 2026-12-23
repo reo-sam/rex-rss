@@ -12,6 +12,6 @@ Rex is a feed reader for blogs and newsletters that doesn't count what you haven
 
 <b>On its own or with Miniflux.</b> Rex can fetch each blog itself, with no account and no server: import an OPML file from your old reader, or add blogs by their address. Or sign in to your own Miniflux server, which fetches for you and keeps several devices in step; Rex then also searches the server for posts the phone no longer keeps.
 
-<b>Yours to move.</b> Your levels, rules and settings go into one file you can export and import on another device. Your Miniflux API key is never put in it.
+<b>Yours to move.</b> Your levels, rules and settings go into one file you can export and import on another device. Rex can keep a weekly copy of it in a folder you choose, and, if your own sync app keeps that folder in step, share levels and rules with your other devices through it, the later change winning. Your Miniflux API key is never put in it.
 
 Rex connects only to the blogs you follow, the sites their posts draw on, and your Miniflux server if you use one. No ads, no tracking, no account.

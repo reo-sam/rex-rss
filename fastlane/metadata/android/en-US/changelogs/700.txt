@@ -1,0 +1,5 @@
+Share levels and rules between your devices through a folder your own sync app keeps in step; the later change wins.
+
+Keep a weekly copy of your settings in a folder you choose.
+
+Unsubscribe now works with Miniflux too, after Undo runs out.

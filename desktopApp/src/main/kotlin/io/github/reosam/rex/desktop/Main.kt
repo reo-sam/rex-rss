@@ -55,6 +55,7 @@ import java.net.URI
 import javax.swing.JFileChooser
 import javax.swing.UIManager
 import kotlin.math.roundToInt
+import kotlin.system.exitProcess
 
 fun main() {
     // The installed app's launcher says its version; run from the build, it's a test copy
@@ -191,6 +192,9 @@ fun main() {
             CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
+    // The window is closed and the shared file written: end here, or a thread an HTTP client or a library left
+    // running keeps Rex alive with no window, still fetching on its timers
+    exitProcess(0)
 }
 
 /**
