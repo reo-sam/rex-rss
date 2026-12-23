@@ -211,6 +211,7 @@ jobs:
           ./gradlew --console=plain :shared:jvmTest
           --tests io.github.reosam.rex.ui.DesktopReaderTest
           --tests io.github.reosam.rex.ui.DesktopPlaceTest
+          --tests io.github.reosam.rex.ui.DesktopReadingTest
           --tests io.github.reosam.rex.ui.DesktopReaderBarTest
           --tests io.github.reosam.rex.ui.ReaderKeysTest
           --tests io.github.reosam.rex.ui.ReaderLinesTest
@@ -558,8 +559,9 @@ jobs:
         run: |
           grep -ho 'AddBlogIntegrationTest: .*' shared/build/test-results/jvmTest/TEST-io.github.reosam.rex.sync.AddBlogIntegrationTest.xml || true
 
-      # The reader's rewriting (footnotes, embeds, images, tables) over all 443 posts. It prints only
-      # counts and post ids: this log is public and the posts are not.
+      # The reader's rewriting (footnotes, embeds, images, tables) over all 443 posts, and the desktop's reader
+      # drawing each of them within M9's 300 ms and finding it again where it was left. It prints only counts,
+      # times and post ids: this log is public and the posts are not.
       - name: Reader rewriting over every real post
         env:
           REX_TEST_SERVER: http://localhost:8080
