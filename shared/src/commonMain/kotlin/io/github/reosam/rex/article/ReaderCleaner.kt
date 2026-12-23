@@ -4,6 +4,8 @@ import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.nodes.Attribute
 import com.fleeksoft.ksoup.nodes.Document
 import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.nodes.Node
+import com.fleeksoft.ksoup.nodes.TextNode
 import com.fleeksoft.ksoup.safety.Cleaner
 import com.fleeksoft.ksoup.safety.Safelist
 import io.github.reosam.rex.local.WebAddress
@@ -183,38 +185,66 @@ internal fun allowedProtocol(base: String, value: String, protocols: Collection<
 
 /**
  * KaTeX writes each formula twice: as MathML, which the reader draws, and as spans styled by KaTeX's own
- * stylesheet, which the reader doesn't have, so that copy shows as a second, garbled line ("F = 25EF=25E").
- * The spans go. With KaTeX's classes they're `.katex-html`; once Miniflux or Readability has removed classes,
- * they're the span beside the MathML's own span inside one more span, hidden from screen readers or holding
- * the same characters.
+ * stylesheet, which the reader doesn't have, so that copy shows as a second, garbled run of letters
+ * ("F = 25EF=25E"). The copy goes. With KaTeX's classes it's `.katex-html`. Miniflux keeps no spans, so in
+ * its copy of a post the drawn letters are bare text straight after the `<math>`: the same characters,
+ * in another order where the drawing stacks them (a fraction's denominator comes first). That text goes
+ * when its characters, spaces aside, are exactly the formula's.
  */
 internal fun dropKatexDrawings(root: Element) {
     root.select(".katex-html").remove()
     // A formula's TeX source isn't shown; dropped, so neither Listen nor the desktop reader meets it
     root.select("math annotation, math annotation-xml").remove()
-    for (math in root.select("math")) {
-        val own = math.parent() ?: continue
-        val pair = own.parent() ?: continue
-        if (own.tagName() != "span" || pair.tagName() != "span" || own.children().size != 1) continue
-        val kids = pair.children()
-        if (kids.size != 2 || kids[0] !== own || kids[1].tagName() != "span") continue
-        val drawn = kids[1]
-        if (drawn.select("math, img, a").isNotEmpty()) continue
-        if (drawn.attr("aria-hidden") == "true" || sameCharacters(mathText(math), drawn.text())) drawn.remove()
+    for (math in root.select("math")) dropCopyAfter(math)
+}
+
+/** Removes the text after [math] that holds exactly its characters, if there is such text. */
+private fun dropCopyAfter(math: Element) {
+    val wanted = mathKey(math.text())
+    if (wanted.isEmpty()) return
+    val texts = textsAfter(math)
+    val taken = ArrayList<Char>(wanted.size)
+    var lastNode = -1
+    var lastIndex = -1
+    loop@ for ((n, node) in texts.withIndex()) {
+        val t = node.getWholeText()
+        for ((i, c) in t.withIndex()) {
+            if (!counts(c)) continue
+            taken += c
+            if (taken.size == wanted.size) { lastNode = n; lastIndex = i; break@loop }
+        }
     }
+    if (lastNode < 0 || taken.sorted() != wanted) return
+    for (n in 0 until lastNode) texts[n].text("")
+    texts[lastNode].text(texts[lastNode].getWholeText().substring(lastIndex + 1))
 }
 
-/** A formula's characters, leaving out its TeX source. */
-private fun mathText(math: Element): String {
-    val copy = math.clone()
-    copy.select("annotation, annotation-xml").remove()
-    return copy.text()
+/** The text nodes after [math], through inline elements, up to the next formula or break. */
+private fun textsAfter(math: Element): List<TextNode> {
+    val out = ArrayList<TextNode>()
+    fun walk(node: Node): Boolean {
+        when (node) {
+            is TextNode -> out += node
+            is Element -> {
+                if (node.tagName() in setOf("math", "br", "img", "p", "div", "li", "table", "pre")) return false
+                for (child in node.childNodes()) if (!walk(child)) return false
+            }
+        }
+        return true
+    }
+    // KaTeX's own spans with their classes gone: the copy is beside the span the MathML sits in
+    var from: Node = math
+    while (from.nextSibling() == null) {
+        val up = from.parent() as? Element ?: break
+        if (up.tagName() != "span") break
+        from = up
+    }
+    var next = from.nextSibling()
+    while (next != null && walk(next)) next = next.nextSibling()
+    return out
 }
 
-/** Whether two texts hold the same characters in any order, spaces and invisible characters aside. */
-private fun sameCharacters(a: String, b: String): Boolean {
-    fun key(s: String) = s.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u2061' || it == '\u2062' || it == '\u2063' }
-        .toList().sorted()
-    val ka = key(a)
-    return ka.isNotEmpty() && ka == key(b)
-}
+/** A formula's characters in order of code, leaving out spaces and invisible operators. */
+private fun mathKey(text: String): List<Char> = text.filter(::counts).toList().sorted()
+
+private fun counts(c: Char): Boolean = !c.isWhitespace() && c != '\u200B' && c != '\u2061' && c != '\u2062' && c != '\u2063'

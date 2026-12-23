@@ -21,6 +21,14 @@ class KatexTest {
         return doc.body().html()
     }
 
+    /** As Miniflux keeps a post: no spans (their text stays), no classes, no aria-hidden. */
+    private fun minifluxed(html: String): String {
+        val doc = Ksoup.parseBodyFragment(html)
+        for (el in doc.select("span").reversed()) el.unwrap()
+        for (el in doc.select("[class], [aria-hidden]")) { el.removeAttr("class"); el.removeAttr("aria-hidden") }
+        return doc.body().html()
+    }
+
     private fun shown(html: String) = Ksoup.parseBodyFragment(cleanReaderHtml(html, base)).body()
 
     @Test fun inlineFormulaShowsOnce() {
@@ -45,6 +53,25 @@ class KatexTest {
             val outside = body.clone().also { it.select("math").remove() }.text().replace(" ", "")
             assertFalse(outside.contains("F=25E") || outside.contains("ΔF"), html)
         }
+    }
+
+    @Test fun minifluxsCopyLosesTheDrawnLetters() {
+        for (html in listOf(inline, display)) {
+            val m = minifluxed(html)
+            assertTrue(m.contains("</math>F=25E") || m.contains("</math>ΔFΔS"), m)
+            val body = shown(m)
+            assertEquals(1, body.select("math").size, m)
+            val outside = body.clone().also { it.select("math").remove() }.text().replace(" ", "")
+            assertFalse(outside.contains("F=25E") || outside.contains("ΔF"), outside)
+        }
+        assertTrue(shown(minifluxed(inline)).text().endsWith("holds."))
+    }
+
+    @Test fun textThatOnlyStartsLikeTheFormulaStays() {
+        val html = """<p>where <math><mi>E</mi></math> is spent, and <math><mi>s</mi></math> grows.</p>"""
+        val outside = shown(html).clone().also { it.select("math").remove() }.text()
+        assertTrue(outside.contains("is spent"), outside)
+        assertTrue(outside.contains("grows"), outside)
     }
 
     @Test fun ordinarySpansNextToMathStay() {
