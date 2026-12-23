@@ -467,7 +467,9 @@ def copy_check():
                 if d:
                     d.tap(); time.sleep(3)
         check("the picker lists the copy", tap_text("rex-settings.json"))
-    check("the blogs are back", find(by_text("Added %d blogs" % len(PLAN["blogs"]), exact=False), timeout=20) is not None)
+    # "Added 5 blogs" passes in a few seconds, sooner than a slow emulator may look: Home with the blogs on it counts too
+    added, titles = "Added %d blogs" % len(PLAN["blogs"]), [b["title"].lower() for b in PLAN["blogs"]]
+    check("the blogs are back", find(lambda n: added in n.label() or n.label().lower() in titles, timeout=40) is not None)
     n = to_switch()
     check("and the weekly copy is off on the new phone", n is not None and find(by_text("Last copy", exact=False), timeout=3) is None)
     if n is not None:
