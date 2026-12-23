@@ -69,6 +69,10 @@ import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.RexTheme
 import io.github.reosam.rex.ui.SettingsScreen
 import io.github.reosam.rex.ui.SignInScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The app's name, shown as the title of Home and of the desktop window. */
@@ -153,6 +157,36 @@ fun App(rex: RexApp, platform: RexPlatform) {
             } else {
                 val add = Screen.AddBlog(address, shared.nth)
                 if (stack.last() is Screen.AddBlog) replaceTop(add) else go(add)
+            }
+        }
+
+        // Unsubscribing with Miniflux: Undo is offered for one blog after another, and only when it has run out is
+        // the server told. Kept in the database, so it starts over when Rex was closed, or the phone turned, before that
+        LaunchedEffect(Unit) {
+            while (true) {
+                val blog = rex.unsubscribing.first { it.isNotEmpty() }.first()
+                val result = snackbar.showSnackbar("Unsubscribing from ${blog.title}", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) {
+                    rex.undoUnsubscribe(blog.id)
+                    continue
+                }
+                val settled = try {
+                    rex.finishUnsubscribing(blog.id)
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive() // only signing out stopped it, and this goes on
+                    true
+                }
+                if (!settled) scope.launch {
+                    snackbar.showSnackbar("Your server hasn't deleted ${blog.title} yet. Rex tries again at every sync.", duration = SnackbarDuration.Long)
+                }
+            }
+        }
+        // What the server refused, now or in a sync nobody watched
+        LaunchedEffect(Unit) {
+            while (true) {
+                val (blog, why) = rex.notUnsubscribed.first { it.isNotEmpty() }.first()
+                snackbar.showSnackbar("Couldn't unsubscribe from ${blog.title}, so it's back in Rex. $why", duration = SnackbarDuration.Long)
+                rex.toldNotUnsubscribed(blog.id)
             }
         }
 
@@ -395,9 +429,14 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     feedId = screen.feedId,
                     onOpenPost = { go(Screen.Reader(it, ReaderOrigin.Blog(screen.feedId))) },
                     onOpenSite = platform::openUrl,
-                    onUnsubscribe = if (rex.isPhoneOnly) {
-                        {
-                            val feedId = screen.feedId
+                    onUnsubscribe = {
+                        val feedId = screen.feedId
+                        if (!rex.isPhoneOnly) {
+                            rex.startUnsubscribing(feedId) // and then unsubscribing, above
+                            back()
+                            // A post of the blog it was opened from, say, has nothing to go back to
+                            while (stack.size > 1 && isOf(stack.last(), feedId, rex)) back()
+                        } else {
                             val title = rex.repo.feed(feedId)?.title.orEmpty()
                             val at = rex.unsubscribe(feedId)
                             back()
@@ -409,7 +448,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                                 else rex.purgeUnsubscribed(before = at)
                             }
                         }
-                    } else null,
+                    },
                     modifier = inner,
                     onHideLikeThis = { hideFrom = it },
                     onOpenFilters = { go(Screen.Filters(screen.feedId)) },
@@ -458,6 +497,14 @@ fun App(rex: RexApp, platform: RexPlatform) {
         }
         }
     }
+}
+
+/** Whether [screen] shows something of blog [feedId]. */
+private fun isOf(screen: Screen, feedId: Long, rex: RexApp): Boolean = when (screen) {
+    is Screen.Blog -> screen.feedId == feedId
+    is Screen.Filters -> screen.feedId == feedId
+    is Screen.Reader -> rex.repo.post(screen.entryId)?.feedId == feedId
+    else -> false
 }
 
 private fun titleFor(screen: Screen, rex: RexApp): String = when (screen) {

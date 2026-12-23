@@ -10,6 +10,8 @@ import io.github.reosam.rex.data.RuleEngine
 import io.github.reosam.rex.data.SearchIndex
 import io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL
 import io.github.reosam.rex.data.setTags
+import io.github.reosam.rex.data.toDelete
+import io.github.reosam.rex.data.unsubscribing
 import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
 import io.github.reosam.rex.source.EntryQuery
@@ -17,6 +19,8 @@ import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.RemoteEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
@@ -49,9 +53,23 @@ class SyncEngine(
     private val q get() = db.rexQueries
     private val lock = Mutex()
 
-    suspend fun sync(source: FeedSource, forceFull: Boolean = false): SyncReport = lock.withLock {
+    /**
+     * The blogs the server deleted for Rex since it was started, in order. What was asked of the server before one
+     * of them went, and is written here after, must not bring it back.
+     */
+    private val deleted = MutableStateFlow<List<Long>>(emptyList())
+
+    /** Has the server delete a blog; throws when it couldn't be asked or refused. */
+    suspend fun deleteFeed(source: FeedSource, feedId: Long) {
+        source.deleteFeed(feedId)
+        deleted.update { it + feedId }
+    }
+
+    /** [first] runs before anything else, as part of the sync: what it throws is why the sync failed. */
+    suspend fun sync(source: FeedSource, forceFull: Boolean = false, first: suspend () -> Unit = {}): SyncReport = lock.withLock {
         val start = now()
         try {
+            first()
             val report = doSync(source, start, forceFull)
             q.putValue(KEY_LAST_SYNC_START, start.toString())
             q.putValue(KEY_LAST_SYNC_END, now().toString())
@@ -75,6 +93,7 @@ class SyncEngine(
     suspend fun pushOutbox(source: FeedSource): Int = lock.withLock { push(source) }
 
     private suspend fun doSync(source: FeedSource, start: Long, forceFull: Boolean): SyncReport {
+        val asked = deleted.value.size
         val pushed = push(source)
         // Phone-only mode fetches the blogs' feeds here; Miniflux has done it already. When fetching
         // fails (offline, or waiting for Wi-Fi) the rest still runs, so blogs just added show up, and the
@@ -105,7 +124,7 @@ class SyncEngine(
             var after = 0L
             while (true) {
                 val page = source.entries(EntryQuery(afterEntryId = after))
-                store(page.entries, tagsBackfill)
+                store(page.entries, tagsBackfill, asked)
                 page.entries.forEach { seen += it.id }
                 fetched += page.entries.size
                 if (page.entries.size < EntryQuery.MAX_PAGE) break
@@ -123,7 +142,7 @@ class SyncEngine(
             var after = q.maxEntryId().executeAsOne().maxId ?: 0L
             while (true) {
                 val page = source.entries(EntryQuery(afterEntryId = after))
-                store(page.entries)
+                store(page.entries, asked = asked)
                 fetched += page.entries.size
                 if (page.entries.size < EntryQuery.MAX_PAGE) break
                 after = page.entries.last().id
@@ -133,7 +152,7 @@ class SyncEngine(
             after = 0L
             while (true) {
                 val page = source.entries(EntryQuery(afterEntryId = after, changedAfterEpochSeconds = since))
-                store(page.entries)
+                store(page.entries, asked = asked)
                 fetched += page.entries.size
                 if (page.entries.size < EntryQuery.MAX_PAGE) break
                 after = page.entries.last().id
@@ -150,9 +169,14 @@ class SyncEngine(
      * which blogs the server has now while the first sync is still bringing posts).
      */
     suspend fun refreshFeeds(source: FeedSource): List<RemoteCategory> {
+        val asked = deleted.value.size
         val categories = source.categories()
-        val feeds = source.feeds()
+        val listed = source.feeds()
         db.transaction {
+            val gone = deleted.value.drop(asked)
+            val feeds = listed.filter { it.id !in gone }
+            // Unsubscribed from in Rex, and still on the server until it has been told: they stay hidden
+            val leaving = q.unsubscribing() + q.toDelete()
             categories.forEach { q.upsertCategory(it.id, it.title) }
             // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
             val before = q.allFeeds().executeAsList().associateBy { it.id }
@@ -164,7 +188,7 @@ class SyncEngine(
             // on the server for who knows how long, so they count as older than anything said about them
             for (f in feeds) {
                 val old = before[f.id]
-                val added = if (old != null && old.removed == 0L) old.addedAt else if (before.isEmpty()) 0L else now()
+                val added = if (old != null && (old.removed == 0L || old.id in leaving)) old.addedAt else if (before.isEmpty()) 0L else now()
                 if (added != 0L) q.setFeedAddedAt(added, f.id)
             }
             if (startLevel != Level.Shelf) {
@@ -177,6 +201,7 @@ class SyncEngine(
                 }
             }
             q.markFeedsRemovedExcept(feeds.map { it.id })
+            leaving.forEach { q.setFeedRemoved(2, it) }
         }
         return categories
     }
@@ -234,13 +259,15 @@ class SyncEngine(
     /**
      * Writes posts, their tags (when the source reports them) and their search index entries.
      * [allTags]: rewrite the tags even of posts that haven't changed, to fill in tags for posts stored
-     * before Rex kept them.
+     * before Rex kept them. [asked]: how many blogs were [deleted] when the server was asked for these.
      */
-    private fun store(entries: List<RemoteEntry>, allTags: Boolean = false) {
+    private fun store(entries: List<RemoteEntry>, allTags: Boolean = false, asked: Int = deleted.value.size) {
         if (entries.isEmpty()) return
         db.transaction {
             val rules = RuleEngine.rules(q)
+            val gone = deleted.value.drop(asked)
             for (e in entries) {
+                if (e.feedId in gone) continue
                 // Already here as it is (changed_after's margin, or phone-only mode reading its own posts back)
                 val have = q.entryChangedAt(e.id).executeAsOneOrNull()
                 if (have != null && have.changedAt == e.changedAt && have.serverGone == 0L) {

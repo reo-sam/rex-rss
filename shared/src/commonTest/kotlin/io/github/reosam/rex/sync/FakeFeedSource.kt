@@ -40,7 +40,10 @@ class FakeFeedSource : FeedSource {
     private fun check() { if (offline) throw SourceException.Unreachable(null) }
 
     override suspend fun me() = check().let { RemoteAccount(1, "admin") }
-    override suspend fun feeds(): List<RemoteFeed> = check().let { feeds.toList() }
+    override suspend fun feeds(): List<RemoteFeed> {
+        check()
+        return feeds.toList().also { afterListing?.invoke() }
+    }
     val serverCategories = mutableListOf(RemoteCategory(1, "All"))
     override suspend fun categories(): List<RemoteCategory> = check().let { serverCategories.toList() }
 
@@ -51,7 +54,7 @@ class FakeFeedSource : FeedSource {
             (query.afterEntryId == null || e.id > query.afterEntryId) &&
                 (query.changedAfterEpochSeconds == null || e.changedAt / 1000 > query.changedAfterEpochSeconds)
         }
-        return EntryPage(matching.size.toLong(), matching.drop(query.offset).take(query.limit))
+        return EntryPage(matching.size.toLong(), matching.drop(query.offset).take(query.limit)).also { afterPage?.invoke() }
     }
 
     override suspend fun setRead(entryIds: List<Long>, read: Boolean) {
@@ -115,6 +118,31 @@ class FakeFeedSource : FeedSource {
         addEntry((entries.keys.maxOrNull() ?: 0) + 1, id, published = 1_799_000_000_000L)
         if (offlineAfterCreating) offline = true
         return id
+    }
+
+    /** The feeds deleted through Rex, and what the server says instead of deleting, if anything. */
+    val deletions = mutableListOf<Long>()
+    var refusal: SourceException? = null
+    /** These run as the server answers a request for its feeds, or for posts, after the answer was made up. */
+    var afterListing: (suspend () -> Unit)? = null
+    var afterPage: (suspend () -> Unit)? = null
+
+    override suspend fun starredCount(feedId: Long): Int {
+        check()
+        return entries.values.count { it.feedId == feedId && it.starred }
+    }
+
+    /** The answer to the next deletion is lost on its way, after the server did it. */
+    var loseNextDeletionAnswer = false
+
+    /** Deletes the feed with all its posts, as Miniflux's database does; one it doesn't have is no error. */
+    override suspend fun deleteFeed(feedId: Long) {
+        check()
+        refusal?.let { throw it }
+        deletions += feedId
+        feeds.removeAll { it.id == feedId }
+        entries.values.filter { it.feedId == feedId }.forEach { entries.remove(it.id) }
+        if (loseNextDeletionAnswer) { loseNextDeletionAnswer = false; throw SourceException.Unreachable(null) }
     }
 
     /** A change made in the Miniflux web interface. */

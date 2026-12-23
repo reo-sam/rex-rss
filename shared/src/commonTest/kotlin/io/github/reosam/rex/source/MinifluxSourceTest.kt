@@ -109,6 +109,32 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun deletingAFeedAsksForItByNumberAndOneAlreadyGoneIsNoError() = runTest {
+        val s = source { respond("", HttpStatusCode.NoContent) }
+        s.deleteFeed(262)
+        assertEquals(HttpMethod.Delete, requests.last().method)
+        assertEquals("/v1/feeds/262", requests.last().url.encodedPath)
+        source { respond("""{"error_message":"Resource Not Found"}""", HttpStatusCode.NotFound, jsonHeaders) }.deleteFeed(262)
+        // Anything but Miniflux saying so leaves the blog where it is
+        assertFailsWith<SourceException.NotMiniflux> { source { respond("404 page not found", HttpStatusCode.NotFound) }.deleteFeed(262) }
+        assertFailsWith<SourceException.NotMiniflux> {
+            source { respond("<html>Sign in to the Wi-Fi</html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html")) }.deleteFeed(262)
+        }
+        assertFailsWith<SourceException.Unauthorized> {
+            source { respond("""{"error_message":"Access Unauthorized"}""", HttpStatusCode.Unauthorized, jsonHeaders) }.deleteFeed(262)
+        }
+    }
+
+    @Test
+    fun starredPostsAreCountedWithoutFetchingThem() = runTest {
+        val s = source { respond("""{"total":7,"entries":[{"id":1,"feed_id":262,"starred":true}]}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals(7, s.starredCount(262))
+        assertEquals("/v1/feeds/262/entries", requests.last().url.encodedPath)
+        assertEquals("true", requests.last().url.parameters["starred"])
+        assertEquals("1", requests.last().url.parameters["limit"])
+    }
+
+    @Test
     fun discoveryTellsNoFeedFromAServersError() = runTest {
         val none = source { respond("""{"error_message":"Resource Not Found"}""", HttpStatusCode.NotFound, jsonHeaders) }
         assertEquals(emptyList(), none.discover("https://blog.example/"))

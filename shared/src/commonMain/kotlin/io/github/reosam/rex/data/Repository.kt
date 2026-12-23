@@ -813,6 +813,10 @@ class RexRepository(
         const val KEY_USERNAME = "username"
         /** The address of a page shared with Rex before it was set up, kept until it is. */
         const val KEY_SHARED_ADDRESS = "sharedAddress"
+        /** Unsubscribing with Miniflux: see [unsubscribing], [toDelete] and [notDeleted]. */
+        const val KEY_UNSUBSCRIBING = "unsubscribing"
+        const val KEY_TO_DELETE = "toDelete"
+        const val KEY_NOT_DELETED = "notDeleted"
         const val KEY_LAST_SYNC_START = "lastSyncStart"
         const val KEY_LAST_SYNC_END = "lastSyncEnd"
         const val KEY_LAST_FULL_SYNC = "lastFullSync"

@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 
 /**
  * Add a blog with Miniflux (M8), against the test Miniflux from docs/testing.md: discover, create, sync, the
- * level for new blogs. The blog is made up here and put beside the generated feeds, in the folder the test
+ * level for new blogs, and Unsubscribe. The blog is made up here and put beside the generated feeds, in the folder the test
  * feed server serves (REX_TEST_FEEDS); the server and the folder are left as they were found. Does nothing
  * without REX_TEST_SERVER, REX_TEST_USER, REX_TEST_PASSWORD and REX_TEST_FEEDS, which CI's test-server job sets.
  */
@@ -95,11 +95,42 @@ class AddBlogIntegrationTest {
             assertEquals("Found no feed at that address.",
                 assertFailsWith<io.github.reosam.rex.local.DiscoveryException> { rex.lookUp("$site-nofeed.html") }.message)
 
-            deleteFeed(id)
+            // Unsubscribed from in Rex: the server has everything until Undo has run out, then nothing of it
+            val posts = rex.repo.blogPage(id, 50, 0).map { it.id }
+            rex.repo.setStarred(posts.first(), true)
+            assertEquals(1, rex.savedPosts(id)) // sends the star first
+            assertTrue(get("entries/${posts.first()}").body().contains("\"starred\":true"))
+            rex.startUnsubscribing(id)
+            rex.sync(forceFull = true)
+            assertNull(rex.followedBlog("$site.xml"))
+            assertEquals(200, get("feeds/$id").statusCode())
+            rex.undoUnsubscribe(id)
+            assertEquals(id, rex.followedBlog("$site.xml")?.id)
+            rex.startUnsubscribing(id)
+            assertTrue(rex.finishUnsubscribing(id))
             added = null
+            assertEquals(404, get("feeds/$id").statusCode())
+            assertEquals(List(posts.size) { 404 }, posts.map { get("entries/$it").statusCode() }, "every post is gone, the starred one too")
+            rex.sync(forceFull = true)
+            assertNull(rex.followedBlog("$site.xml"))
+            assertEquals(before, rex.db.rexQueries.allFeeds().executeAsList().count { it.removed == 0L })
+            println("AddBlogIntegrationTest: unsubscribed: the feed and its ${posts.size} posts, one starred, answer 404")
+
+            // Subscribed to again, its posts come afresh: unread, unstarred, under other numbers
+            val back = rex.addBlog(found.feeds.single())
+            added = back
+            val afresh = rex.repo.blogPage(back, 50, 0)
+            assertEquals(listOf("Second", "First"), afresh.map { it.title })
+            assertTrue(afresh.none { it.read || it.id in posts || rex.repo.post(it.id)!!.starred })
+
+            // Deleted on the server's own pages meanwhile: Rex finds it gone, which is what was asked for
+            rex.startUnsubscribing(back)
+            deleteFeed(back)
+            added = null
+            assertTrue(rex.finishUnsubscribing(back))
             rex.sync()
             assertNull(rex.followedBlog("$site.xml"))
-            println("AddBlogIntegrationTest: found, subscribed, synced and removed again")
+            println("AddBlogIntegrationTest: found, subscribed, synced and unsubscribed from again")
         } finally {
             added?.let { deleteFeed(it) }
             deleteApiKey(keyId)
@@ -127,6 +158,8 @@ class AddBlogIntegrationTest {
     private fun deleteApiKey(id: Long) {
         send(HttpRequest.newBuilder(URI("$server/v1/api-keys/$id")).DELETE())
     }
+
+    private fun get(path: String): HttpResponse<String> = send(HttpRequest.newBuilder(URI("$server/v1/$path")).GET())
 
     private fun deleteFeed(id: Long) {
         assertEquals(204, send(HttpRequest.newBuilder(URI("$server/v1/feeds/$id")).DELETE()).statusCode())

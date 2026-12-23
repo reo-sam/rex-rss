@@ -250,8 +250,8 @@ CREATE TABLE ListenQueue (
 );
 
 -- What was removed here or on a device sharing this one's folder, so it doesn't come back from another: a
--- rule, a dislike taken back, or (phone-only) a blog unsubscribed. `feed` is the blog's feedKey, empty for
--- every blog; `movedTo` the new address of a blog whose feed moved.
+-- rule, a dislike taken back, or a blog unsubscribed in Rex (with Miniflux, once the server has deleted it).
+-- `feed` is the blog's feedKey, empty for every blog; `movedTo` the new address of a blog whose feed moved.
 CREATE TABLE Removed (
     kind TEXT NOT NULL,
     feed TEXT NOT NULL,
@@ -387,7 +387,8 @@ LIMIT 1;
 -- The reader's Next from the Everything view: the next older post of any blog, hidden ones included
 nextInEverything:
 SELECT id FROM Entry
-WHERE published < :published OR (published = :published AND id < :id)
+WHERE (published < :published OR (published = :published AND id < :id))
+  AND feedId NOT IN (SELECT id FROM Feed WHERE removed = 2)
 ORDER BY published DESC, id DESC
 LIMIT 1;
 
@@ -775,8 +776,16 @@ UPDATE LocalFeed SET removedAt = ? WHERE id = ?;
 localFeedsRemovedBefore:
 SELECT id FROM LocalFeed WHERE removedAt IS NOT NULL AND removedAt <= ?;
 
+-- 1: no longer followed, though Search and Everything still find its posts. 2: unsubscribed from in Rex with
+-- Miniflux, and its posts out of sight everywhere until the server has deleted it
 setFeedRemoved:
 UPDATE Feed SET removed = ? WHERE id = ?;
+
+-- A blog's starred posts, and those of them the server has deleted already
+starredOf:
+SELECT COUNT(*) FROM Entry WHERE feedId = ? AND starred = 1;
+starredGoneOf:
+SELECT COUNT(*) FROM Entry WHERE feedId = ? AND starred = 1 AND serverGone = 1;
 
 entryIdsOfFeed:
 SELECT id FROM Entry WHERE feedId = ?;
@@ -861,7 +870,7 @@ SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.publi
        CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM Entry JOIN Feed ON Feed.id = Entry.feedId
 LEFT JOIN FullContent ON FullContent.entryId = Entry.id
-WHERE Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :anywhere)
+WHERE Entry.id IN (SELECT rowid FROM EntrySearch WHERE EntrySearch MATCH :anywhere) AND Feed.removed != 2
 ORDER BY inTitle DESC, Entry.published DESC, Entry.id DESC
 LIMIT :limit OFFSET :offset;
 
@@ -872,6 +881,7 @@ SELECT Entry.id, Entry.feedId, Feed.title AS blogTitle, Entry.title, Entry.publi
        CASE WHEN FullContent.wordCount > Entry.wordCount THEN FullContent.wordCount ELSE Entry.wordCount END AS length
 FROM Entry JOIN Feed ON Feed.id = Entry.feedId
 LEFT JOIN FullContent ON FullContent.entryId = Entry.id
+WHERE Feed.removed != 2
 ORDER BY Entry.published DESC, Entry.id DESC
 LIMIT :limit OFFSET :offset;
 

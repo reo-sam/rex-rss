@@ -52,6 +52,15 @@ interface FeedSource {
 
     /** Subscribes to a feed in [categoryId], or in the server's first category, and returns its id. */
     suspend fun createFeed(feedUrl: String, categoryId: Long?): Long = throw UnsupportedOperationException("No server")
+
+    /**
+     * Unsubscribes: the server deletes the feed with all its posts, starred ones too, and can't bring them back.
+     * A feed it no longer has counts as deleted.
+     */
+    suspend fun deleteFeed(feedId: Long): Unit = throw UnsupportedOperationException("No server")
+
+    /** How many of the feed's posts are starred on the server now. */
+    suspend fun starredCount(feedId: Long): Int = throw UnsupportedOperationException("No server")
 }
 
 /** A feed the server found at an address. */
@@ -109,6 +118,14 @@ data class EntryPage(val total: Long, val entries: List<RemoteEntry>)
 
 /** Why a request to the server failed, in terms the sign-in screen can explain. */
 sealed class SourceException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /**
+     * Whether Miniflux itself said no, and would again: a wrong key, or a request it won't take. Anything else can
+     * pass by itself: no answer, a server in trouble (5xx) or too busy, or something else answering in its
+     * place, as a Wi-Fi's sign-in page or a proxy does.
+     */
+    val isRefusal: Boolean
+        get() = this is Unauthorized || this is Server && status in 400..499 && status !in setOf(408, 425, 429)
+
     /** The server answered 401 or 403: wrong or revoked API key. */
     class Unauthorized : SourceException("The server refused the API key.")
 

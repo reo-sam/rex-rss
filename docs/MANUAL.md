@@ -48,8 +48,22 @@ Sharing a page fetches only that page and the feeds it points to; with Miniflux,
 
 **Add a blog** in Settings takes a blog's address or its feed's address. Rex shows the feeds it finds there; if a site has several, pick one. The new blog starts on the level you chose for new blogs. If you type a bare domain, such as oneusefulthing.org, and it doesn't answer, Rex also tries its www. form.
 
-- **With Miniflux,** your server looks for the feed and subscribes to it, in its first category unless you pick another. Rex then syncs, so the blog is there straight away. If the server can't open the page or refuses the feed, Rex shows what it said. Removing a blog is still done in Miniflux.
+- **With Miniflux,** your server looks for the feed and subscribes to it, in its first category unless you pick another. Rex then syncs, so the blog is there straight away. If the server can't open the page or refuses the feed, Rex shows what it said. To remove one, see "Unsubscribing" below.
 - **On this phone,** Rex looks for the feeds the page points to, then in the usual places (/feed, /rss, /atom.xml, /index.xml, /feed.xml), and shows each feed's title and newest post.
+
+## Unsubscribing
+
+**Unsubscribe** is on each blog's page. The blog goes from Rex at once, and Undo brings it back for a few seconds, as it was.
+
+- **On this phone,** the blog's posts and level are deleted from the phone when Undo has run out.
+- **With Miniflux,** Rex tells your server only when Undo has run out. The server then deletes the blog and all its posts, read or unread, saved (starred) ones too, and that can't be taken back. So if the blog has saved posts, Rex first says how many would go and asks. Rex deletes its own copy last, once the server has deleted the blog. If you subscribe to the blog again later, only the posts its feed still lists come back, unread and without their stars.
+
+With Miniflux, a few things can come between:
+
+- **You close Rex while Undo is showing.** Your server hasn't been told anything. The blog stays out of sight, and Rex offers Undo again when you next open it.
+- **You're offline, or your server is in trouble.** The blog and its posts stay out of sight, in Search and Everything too, and Rex asks the server again at every sync until it's done. To keep the blog after all, add it again before that.
+- **Your server refuses,** because the API key was revoked, say. The blog is back in Rex, with its level and posts, and a message says why. Rex doesn't ask again by itself.
+- **You remove the blog on Miniflux's own pages instead.** It leaves Home and Levels with the next sync, but Search and Everything still find the posts Rex had kept.
 
 ## On this phone, without Miniflux
 
@@ -58,7 +72,7 @@ Sharing a page fetches only that page and the feeds it points to; with Miniflux,
 - **Add a blog** (also in Settings): type a blog's address or its feed's address. See "Adding a blog" above. On Android you can also share a page of the blog to Rex from your browser.
 - **Import OPML** (also in Settings): an OPML file is the subscription list most feed readers export; in Miniflux it is under Feeds → Export. Rex adds every feed in it, including those inside folders (folders themselves aren't kept), skips blogs you already have, and says how many it added and skipped. Their posts arrive as they're fetched.
 - **Import Rex settings** (on the first screen, and in Settings → Move or back up): a settings file saved from Rex, on this device or another, with or without Miniflux. Rex subscribes to the blogs it lists and gives them their levels and choices. On the first screen, the file's own choice of where new blogs start is kept.
-- **Unsubscribe** is on each blog's page. The blog goes at once, and Undo brings it back for a few seconds; after that its posts and level are deleted from the phone.
+- **Unsubscribe** is on each blog's page. See "Unsubscribing" above.
 
 ### Fetching
 
@@ -378,7 +392,7 @@ A blog you move to Quiet on your phone can move on your computer too. Under Keep
 
 Rex moves no file between devices: something of yours has to keep the folder in step, and which is up to you. On Windows, OneDrive does it for any folder inside it. On Android, OneDrive's and Google Drive's own folders can't be chosen, so use an app that keeps a folder on the phone in step, such as Syncthing or one that syncs a folder with OneDrive or Drive. On iPhone, see below.
 
-**What is shared:** each blog's level and its place on Front, "Always load full article", your rules, Not for me, and your answers to Rex's suggestions, so one you declined isn't offered again on another device. So are four choices in Settings: the theme, posts per blog on Home, the level new blogs start on and how often the Digest comes out. A new blog level that arrives from another device moves no blog you follow already. Without Miniflux, the blogs you follow too: a blog added or unsubscribed on one device is added or unsubscribed on the others. A device that uses Miniflux lists its blogs for the others, but follows only what the server has. Font, text size, line spacing, listening, reading positions and the posts you've opened stay each device's own, and your API key is never in the file.
+**What is shared:** each blog's level and its place on Front, "Always load full article", your rules, Not for me, and your answers to Rex's suggestions, so one you declined isn't offered again on another device. So are four choices in Settings: the theme, posts per blog on Home, the level new blogs start on and how often the Digest comes out. A new blog level that arrives from another device moves no blog you follow already. Without Miniflux, the blogs you follow too: a blog added or unsubscribed on one device is added or unsubscribed on the others. A device that uses Miniflux lists its blogs for the others, but follows only what the server has. Unsubscribe from a blog in Rex there, and once the server has deleted it, it goes from your devices without Miniflux too, as it would from one of them; a blog removed on Miniflux's own pages stays on them. Font, text size, line spacing, listening, reading positions and the posts you've opened stay each device's own, and your API key is never in the file.
 
 **The later change wins.** Every change carries its time, by the clock of the device it was made on, so the devices' clocks should be right. A rule you delete, or Not for me taken back, goes from the other devices as well. Rex remembers a removal for 90 days: a device that wasn't opened for longer can bring back what you removed meanwhile.
 

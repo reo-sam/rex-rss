@@ -38,11 +38,14 @@ import io.github.reosam.rex.data.RuleSuggestion
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import io.github.reosam.rex.data.ageLabel
 import io.github.reosam.rex.data.readingTimeLabel
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Posts loaded per page on the blog page. */
@@ -55,7 +58,10 @@ fun BlogScreen(
     feedId: Long,
     onOpenPost: (Long) -> Unit,
     onOpenSite: (String) -> Unit,
-    /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
+    /**
+     * Unsubscribes, with Undo offered by the caller. With Miniflux the page asks first when saved posts would go.
+     * Null hides it.
+     */
     onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** "Hide posts like this…" from a post's menu; null: no menu. */
@@ -79,6 +85,10 @@ fun BlogScreen(
     var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
     var ownRules by remember(feedId) { mutableStateOf(0) }
     var suggestion by remember(feedId) { mutableStateOf<RuleSuggestion?>(null) }
+    // Unsubscribe with Miniflux: the saved posts are being counted, and those the question is about
+    val scope = rememberCoroutineScope()
+    var counting by remember(feedId) { mutableStateOf(false) }
+    var savedToGo by remember(feedId) { mutableIntStateOf(0) }
 
     // Reload the loaded range when posts change (read status, sync) or more are wanted
     LaunchedEffect(feedId, wanted) {
@@ -164,8 +174,35 @@ fun BlogScreen(
                     }
                 }
                 if (onUnsubscribe != null) {
-                    TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
+                    TextButton(
+                        onClick = {
+                            if (rex.isPhoneOnly) onUnsubscribe() else scope.launch {
+                                counting = true
+                                val saved = rex.savedPosts(feedId)
+                                counting = false
+                                if (saved == 0) onUnsubscribe() else savedToGo = saved
+                            }
+                        },
+                        enabled = !counting,
+                        modifier = Modifier.testTag("unsubscribe"),
+                    ) {
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (savedToGo > 0) {
+                        AlertDialog(
+                            onDismissRequest = { savedToGo = 0 },
+                            title = { Text("Unsubscribe from ${feed?.title.orEmpty()}?") },
+                            text = {
+                                Text(if (savedToGo == 1) "Its 1 saved post goes too, on your server as well."
+                                    else "Its $savedToGo saved posts go too, on your server as well.")
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { savedToGo = 0; onUnsubscribe() }, modifier = Modifier.testTag("confirmUnsubscribe")) {
+                                    Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                                }
+                            },
+                            dismissButton = { TextButton(onClick = { savedToGo = 0 }) { Text("Cancel") } },
+                        )
                     }
                 }
                 suggestion?.let { s ->
