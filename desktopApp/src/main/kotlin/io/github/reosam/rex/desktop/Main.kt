@@ -17,16 +17,19 @@ import io.github.reosam.rex.APP_NAME
 import io.github.reosam.rex.App
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.CrashInfo
+import io.github.reosam.rex.data.FileCopyFolder
 import io.github.reosam.rex.data.FileCrashLog
 import io.github.reosam.rex.data.FileSecretStore
 import io.github.reosam.rex.data.installCrashHandler
 import io.github.reosam.rex.data.desktopConfigDir
+import io.github.reosam.rex.data.documentsDir
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.ui.DesktopKeys
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.LocalPictureStore
 import io.github.reosam.rex.ui.PictureStore
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.WeeklyCopyControls
 import io.github.reosam.rex.ui.WindowShape
 import io.github.reosam.rex.ui.desktopCacheDir
 import io.github.reosam.rex.ui.desktopLicenceText
@@ -38,10 +41,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.GraphicsEnvironment
+import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.net.URI
+import javax.swing.JFileChooser
+import javax.swing.UIManager
 import kotlin.math.roundToInt
 
 fun main() {
@@ -54,14 +60,17 @@ fun main() {
         deviceModel = System.getProperty("os.arch").orEmpty(),
     ))
     val rex = RexApp(jvmDatabase(File(desktopConfigDir(), "rex.db").path), FileSecretStore(), crashReports = crashes,
-        appVersion = version)
+        appVersion = version, copyFolders = { FileCopyFolder(File(it)) })
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Sync on opening if the last one is over 15 minutes old, then hourly while the window is open. In
-    // phone-only mode a sync is the fetch: each blog that's due is fetched from its own site
+    // phone-only mode a sync is the fetch: each blog that's due is fetched from its own site. The weekly copy of
+    // the settings, when it is on, is written at the same times once the last is a week old
     background.launch {
+        runCatching { rex.weeklyCopy.writeIfDue() }
         rex.syncIfStale()
         while (true) {
             delay(60 * 60 * 1000L)
+            runCatching { rex.weeklyCopy.writeIfDue() }
             runCatching { rex.sync() }
         }
     }
@@ -94,6 +103,15 @@ fun main() {
         override val postMenuHint: String get() = "right-click"
 
         override val canUseFiles: Boolean get() = true
+
+        override val weeklyCopy = object : WeeklyCopyControls {
+            override fun start() {
+                val folder = chooseCopyFolder(rex.weeklyCopy.state.value?.folder?.let(::File)) ?: return
+                background.launch { rex.weeklyCopy.start(folder.path, folder.path) }
+            }
+
+            override fun stop() = rex.weeklyCopy.stop()
+        }
 
         override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
             val dialog = FileDialog(null as Frame?, "Export ${kind.what}", FileDialog.SAVE).apply { file = fileName }
@@ -142,6 +160,34 @@ fun main() {
             CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
+}
+
+/**
+ * Asks for the weekly copy's folder in Java's folder chooser, drawn as the system's: the file dialogs above can't
+ * choose one. It opens on the folder in use, [current], or on Documents/Rex, which is made for the chooser to
+ * offer and taken away again if it isn't the one chosen.
+ */
+private fun chooseCopyFolder(current: File?): File? {
+    val suggested = current?.takeIf { it.isDirectory } ?: File(documentsDir(), "Rex")
+    val made = !suggested.exists() && suggested.mkdirs()
+    val look = UIManager.getLookAndFeel()
+    val chosen = try {
+        runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+        val chooser = JFileChooser(suggested.parentFile).apply {
+            dialogTitle = "Folder for the weekly copy"
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+            selectedFile = suggested
+        }
+        val window = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+        if (chooser.showDialog(window, "Use this folder") == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
+    } finally {
+        runCatching { UIManager.setLookAndFeel(look) }
+    }
+    // Only an empty folder can be deleted this way
+    if (made && chosen != suggested) suggested.delete()
+    // A name typed for a folder that isn't there yet
+    chosen?.mkdirs()
+    return chosen
 }
 
 /** Puts [text] on the clipboard: false if another program holds it for longer than a moment, as Windows lets one do. */

@@ -204,7 +204,8 @@ jobs:
 
       # The desktop's reader draws posts with Windows' own text engine and fonts (M9), so its tests run here
       # too: a post opened and read by mouse and keyboard, the place it's left at, the bar and the post's end, the
-      # bundled fonts, Hindi and Urdu, pictures and the folder they're kept in, tables
+      # bundled fonts, Hindi and Urdu, pictures and the folder they're kept in, tables. So do those of the
+      # weekly copy's folder (M8), whose files Windows replaces in its own way
       - name: The desktop's reader on Windows
         shell: bash
         run: >
@@ -219,6 +220,7 @@ jobs:
           --tests io.github.reosam.rex.ui.DesktopTableTest
           --tests io.github.reosam.rex.ui.PictureStoreTest
           --tests io.github.reosam.rex.ui.WindowShapeTest
+          --tests io.github.reosam.rex.data.FileCopyFolderTest
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v6
