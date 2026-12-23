@@ -525,7 +525,7 @@ class RexRepository(
     /** How often a Digest issue comes out: weekly (the default), every two weeks or monthly. */
     var digestPeriod: DigestPeriod
         get() = DigestPeriod.decode(value(KEY_DIGEST_PERIOD))
-        set(v) = putValue(KEY_DIGEST_PERIOD, v.key)
+        set(v) = choose(SharedSetting.DigestPeriod, v.key)
 
     /**
      * The start of the current issue, in the phone's time zone: this week's Monday, every other Monday, or
@@ -686,9 +686,35 @@ class RexRepository(
     val deviceId: String
         get() = value(KEY_DEVICE_ID) ?: Random.nextLong().toULong().toString(16).padStart(16, '0').also { putValue(KEY_DEVICE_ID, it) }
 
+    /** The user chose [stored] for [setting] here, now: the devices that share settings follow the latest choice. */
+    private fun choose(setting: SharedSetting, stored: String) = db.transaction {
+        val at = changeTime(now(), settingStamp(setting)?.at)
+        putValue(setting.key, stored)
+        putValue(setting.stampKey, "$at ")
+    }
+
+    /** When [setting] was chosen and by whom (empty: this device); time 0 when it was before Rex kept that, null when nobody has chosen. */
+    internal fun settingStamp(setting: SharedSetting): Stamp? {
+        if (value(setting.key) == null) return null
+        val (at, by) = value(setting.stampKey)?.split(' ', limit = 2)?.takeIf { it.size == 2 } ?: return Stamp(0, "")
+        return Stamp(at.toLongOrNull() ?: 0, by)
+    }
+
+    /** Takes over a choice made elsewhere, [written] as the file has it. False when this Rex doesn't know it, which leaves this device's. */
+    internal fun putSetting(setting: SharedSetting, written: String, stamp: Stamp): Boolean {
+        val stored = setting.stored(written) ?: return false
+        putValue(setting.key, stored)
+        putValue(setting.stampKey, "${stamp.at} ${stamp.by}")
+        return true
+    }
+
+    /** What the settings file says of the choices in [SharedSetting]. */
+    internal fun display() = SettingsFile.Display(theme = theme.key, postsPerBlog = postsPerBlog,
+        newBlogLevel = levelName(newBlogLevel), digestPeriod = digestPeriod.key)
+
     var postsPerBlog: Int
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
-        set(v) = putValue(KEY_POSTS_PER_BLOG, v.coerceIn(2, 3).toString())
+        set(v) = choose(SharedSetting.PostsPerBlog, v.coerceIn(2, 3).toString())
 
     /** Why Home is empty: no blogs yet, every blog on Digest or Quiet, or blogs on Home with no posts yet. */
     fun emptyHomeReason(): EmptyHome {
@@ -700,7 +726,16 @@ class RexRepository(
     /** The level a newly subscribed blog starts on; Shelf unless changed. Not a choice made by hand. */
     var newBlogLevel: Level
         get() = value(KEY_NEW_BLOG_LEVEL)?.toLongOrNull()?.let { Level.fromCode(it) } ?: Level.Shelf
-        set(v) = putValue(KEY_NEW_BLOG_LEVEL, v.code.toString())
+        set(v) = choose(SharedSetting.NewBlogLevel, v.code.toString())
+
+    /**
+     * The first screen's answer for new blogs. It has no time, and Shelf, which is there to begin with, isn't
+     * kept at all: setting up another device never changes what was chosen in Settings on the first.
+     */
+    fun startNewBlogsOn(level: Level) {
+        db.rexQueries.deleteValue(SharedSetting.NewBlogLevel.stampKey)
+        if (level == Level.Shelf) db.rexQueries.deleteValue(KEY_NEW_BLOG_LEVEL) else putValue(KEY_NEW_BLOG_LEVEL, level.code.toString())
+    }
 
     /** The reader's text size, typeface and line spacing, for every post. */
     var textOptions: TextOptions
@@ -710,7 +745,7 @@ class RexRepository(
     /** The theme for the app's screens, the reader and the system bars. */
     var theme: ThemeChoice
         get() = ThemeChoice.decode(value(KEY_THEME))
-        set(v) = putValue(KEY_THEME, v.key)
+        set(v) = choose(SharedSetting.Theme, v.key)
 
     /** Settings → Listening: voice, speed and footnotes. */
     var listenSettings: io.github.reosam.rex.listen.ListenSettings

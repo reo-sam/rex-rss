@@ -42,6 +42,8 @@ class Node:
         self.text = e.get("text", "")
         self.desc = e.get("content-desc", "")
         self.cls = e.get("class", "")
+        # A radio button or segment that is the chosen one
+        self.on = e.get("checked") == "true" or e.get("selected") == "true"
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", e.get("bounds", "[0,0][0,0]")))
         self.box = (x1, y1, x2, y2)
         self.cx, self.cy = (x1 + x2) // 2, (y1 + y2) // 2
@@ -121,6 +123,11 @@ def scroll_to(t, exact=True, tries=8):
             return n
         swipe_up()
     return None
+
+
+def shot_to(name):
+    """The screen as it is, saved under [name] beside the tour's pictures."""
+    subprocess.run(["sh", "-c", "adb exec-out screencap -p > '%s/%s.png'" % (OUT, name)], timeout=60)
 
 
 def near(t, up=False, tries=10):
@@ -502,7 +509,7 @@ def sharing_check(current, read):
     n.tap()
     check("it says it shared", find(by_text("Shared ", exact=False), timeout=20) is not None)
     shell("input swipe 540 1500 540 1100 400"); time.sleep(1)
-    subprocess.run(["sh", "-c", "adb exec-out screencap -p > '%s/10-sharing.png'" % OUT], timeout=60)
+    shot_to("10-sharing")
 
     # A level changed here is in the file about 30 seconds later
     mine, theirs = PLAN["readerBlog"], next(b["title"] for b in PLAN["blogs"] if b["title"] != PLAN["readerBlog"])
@@ -527,7 +534,18 @@ def sharing_check(current, read):
     full = next((x for x in data().get("blogs", []) if x["title"] == mine), {})
     check("leaving Rex writes what changed a moment ago", full.get("fullAt") is not None)
 
-    # Another device moves the other blog and adds a rule
+    # The theme, tapped in Settings, goes the same way
+    shell("am start -n %s/.android.MainActivity" % PKG); time.sleep(5)
+    settings_end()
+    n = near("Sepia", up=True, tries=16)
+    if n is not None:
+        n.tap(); time.sleep(2)
+    shell("input keyevent 3"); time.sleep(6)
+    display = data().get("display", {})
+    check("a theme chosen here is in the file (%s)" % display.get("theme"),
+          display.get("theme") == "sepia" and "theme" in display.get("changed", {}))
+
+    # Another device moves the other blog, adds a rule and chooses a theme and three posts per blog
     d = data()
     now = int(shell("date +%s").strip() or 0) * 1000
     moved = "digest" if before[theirs] != "digest" else "quiet"
@@ -535,6 +553,8 @@ def sharing_check(current, read):
         if x["title"] == theirs:
             x.update(level=moved, setByHand=True, levelAt=now, levelBy="f" * 16)
     d["rules"].append({"kind": "title", "value": "zzz from another device", "createdAt": now, "at": now, "by": "f" * 16})
+    d["display"].update(theme="gruvbox-dark", postsPerBlog=3)
+    d["display"].setdefault("changed", {}).update({k: {"at": now, "by": "f" * 16} for k in ("theme", "postsPerBlog")})
     d["device"] = "f" * 16
     changed = os.path.join(OUT, "changed.json")
     with open(changed, "w") as f:
@@ -542,8 +562,17 @@ def sharing_check(current, read):
     adb("push", changed, current)
     os.remove(changed)
     shell("am start -n %s/.android.MainActivity" % PKG); time.sleep(8)
-    home()
+    home(); time.sleep(3)
+    shot_to("11-shared-home")
     tap_text("Settings"); time.sleep(1)
+    three = near("3", tries=6)
+    check("its three posts per blog are here", three is not None and
+          any(x.on and x.box[0] <= three.cx <= x.box[2] and x.box[1] <= three.cy <= x.box[3] for x in nodes()))
+    theme = near("Gruvbox Dark", tries=16)
+    check("its theme is here", theme is not None and
+          any(x.on and x.box[0] <= theme.cx <= x.box[2] and x.box[1] <= theme.cy <= x.box[3] for x in nodes()))
+    shot_to("12-shared-theme")
+    to_top()
     if scroll_to("Filters"):
         max((x for x in nodes() if x.label() == "Filters"), key=lambda x: x.cy).tap(); time.sleep(3)
     check("its rule is here", find(by_text("zzz from another device", exact=False), timeout=10) is not None)

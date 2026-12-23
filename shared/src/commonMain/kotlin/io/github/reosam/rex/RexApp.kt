@@ -152,6 +152,10 @@ class RexApp(
         _theme.value = choice
     }
 
+    private val _settingsTaken = MutableStateFlow(0)
+    /** Goes up when another device's changes were taken in, for open screens to read again what Settings holds. */
+    val settingsTaken: StateFlow<Int> = _settingsTaken.asStateFlow()
+
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
@@ -191,7 +195,7 @@ class RexApp(
             clearAllHere()
         }
         repo.putValue(KEY_MODE, MODE_LOCAL)
-        if (newBlogLevel != null) repo.newBlogLevel = newBlogLevel
+        if (newBlogLevel != null) repo.startNewBlogsOn(newBlogLevel)
         _signedIn.value = true
     }
 
@@ -201,7 +205,10 @@ class RexApp(
     fun exportSettings(): String = transfer.export(serverUrl.orEmpty())
 
     /** "Keep a weekly copy": the same file, written by itself to a folder the user chose. */
-    val weeklyCopy = WeeklyCopy(db, repo, copyFolders, now, transfer) { serverUrl.orEmpty() }
+    val weeklyCopy = WeeklyCopy(db, repo, copyFolders, now, transfer, server = { serverUrl.orEmpty() }, onTaken = {
+        _theme.value = repo.theme
+        _settingsTaken.update { it + 1 }
+    })
 
     /**
      * Brings this device and the weekly copy's folder together, with "Share levels and rules through this folder"

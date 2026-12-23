@@ -11,8 +11,12 @@ import io.github.reosam.rex.local.LocalStore
 import io.github.reosam.rex.source.RemoteFeed
 import io.github.reosam.rex.sync.FakeFeedSource
 import io.github.reosam.rex.testApp
+import io.github.reosam.rex.ui.ReaderFont
+import io.github.reosam.rex.ui.TextOptions
 import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -359,13 +363,134 @@ class SharingTest {
     }
 
     @Test
-    fun noKeyThemeOrReadingHistoryIsTakenAndNoKeyIsWritten() {
+    fun noKeyTextOrReadingHistoryIsTakenAndNoKeyIsWritten() {
         val (a, _) = miniflux("one"); val (b, _) = miniflux("one", from = 300)
-        a.setTheme(ThemeChoice.Sepia)
+        a.repo.textOptions = TextOptions(size = 4, font = ReaderFont.entries.last(), spacing = 2)
         a.join(); later(); b.join(); later(); a.share()
-        assertEquals(ThemeChoice.System, b.theme.value)
+        assertEquals(TextOptions.decode(null), b.repo.textOptions)
         assertFalse(GOOD_KEY in file()!!)
         for (here in listOf("weeklyCopy", "sharedSeen")) assertFalse(here in file()!!)
+    }
+
+    private fun RexApp.settings() = listOf(theme.value.key, repo.postsPerBlog, repo.newBlogLevel, repo.digestPeriod)
+    private val started = listOf("system", 2, Level.Shelf, DigestPeriod.Weekly)
+
+    @Test
+    fun theFourSettingsTravelBothWaysAndTheLaterChoiceWins() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join()
+        a.setTheme(ThemeChoice.Sepia); a.repo.postsPerBlog = 3
+        a.repo.newBlogLevel = Level.Quiet; a.repo.digestPeriod = DigestPeriod.Monthly
+        a.share(); later()
+        val before = b.settingsTaken.value
+        b.share()
+        assertEquals(listOf("sepia", 3, Level.Quiet, DigestPeriod.Monthly), b.settings())
+        assertTrue(b.settingsTaken.value > before, "open screens hear of it")
+        assertEquals(now, b.sharing?.taken)
+        assertEquals(Level.Shelf, b.level("one"), "a blog followed already stays where it is")
+        // Both choose before they meet again; b, whose clock is behind, had seen a's first choice
+        now -= 10 * minute
+        b.setTheme(ThemeChoice.Dark)
+        b.share(); a.share()
+        assertEquals(ThemeChoice.Dark, a.theme.value)
+        later(day); a.repo.postsPerBlog = 2; later(); b.repo.postsPerBlog = 3; later(); a.share(); b.share(); a.share()
+        assertEquals(listOf(3, 3), listOf(a, b).map { it.repo.postsPerBlog })
+        // Settled
+        val writes = folders.writes
+        repeat(3) { later(); a.share(); b.share() }
+        assertEquals(writes, folders.writes)
+    }
+
+    @Test
+    fun aDeviceWhereNobodyChoseTakesTheOthersChoicesAndOverrulesNone() {
+        val a = phone("one")
+        a.setTheme(ThemeChoice.GruvboxDark); a.repo.postsPerBlog = 3; a.repo.newBlogLevel = Level.Digest
+        a.join(); later(day)
+        // A new phone, whose first screen asked where blogs start, with Shelf ready to be accepted
+        val b = testApp(now = { now }, folders = folders, feeds = fetcher).also { it.startOnThisPhone(Level.Shelf) }
+        assertEquals(started, b.settings())
+        b.join(); later(); a.share()
+        for (rex in listOf(a, b)) assertEquals(listOf(ThemeChoice.GruvboxDark.key, 3, Level.Digest, DigestPeriod.Weekly), rex.settings())
+        // Another answer on the first screen has no time, so the choice made in Settings stands
+        val c = testApp(now = { now }, folders = folders, feeds = fetcher).also { it.startOnThisPhone(Level.Quiet) }
+        c.join(); later(); a.share()
+        assertEquals(Level.Digest, a.repo.newBlogLevel)
+        assertEquals(Level.Digest, c.repo.newBlogLevel)
+    }
+
+    @Test
+    fun choicesFromBeforeTheirTimesWereKeptGiveWayToAnyMadeSince() {
+        val a = phone("one"); val b = phone("one")
+        // As the Rex before this one left them: a value and no time
+        a.repo.putValue(RexRepository.KEY_THEME, "sepia"); b.repo.putValue(RexRepository.KEY_THEME, "dark")
+        a.join(); later(); b.join(); later(); a.share()
+        assertEquals(a.repo.theme, b.repo.theme, "one of the two, the same on both")
+        // Chosen again, even the one already there, it counts from now
+        b.repo.putValue(RexRepository.KEY_POSTS_PER_BLOG, "3")
+        a.repo.postsPerBlog = 2
+        a.share(); b.share(); a.share()
+        assertEquals(listOf(2, 2), listOf(a, b).map { it.repo.postsPerBlog })
+    }
+
+    @Test
+    fun aFileReadByTheRexBeforeThisOneIsReadAgainForWhatThatOneLeft() {
+        val a = phone("one"); val b = phone("one")
+        a.setTheme(ThemeChoice.Sepia)
+        a.join(); later(); b.join()
+        // What the earlier Rex would leave on b: the file seen, and no theme taken
+        b.db.rexQueries.deleteValue(RexRepository.KEY_THEME); b.db.rexQueries.deleteValue(RexRepository.KEY_THEME + ".at")
+        b.repo.putValue(WeeklyCopy.KEY_PRINT, "from the earlier one")
+        b.share()
+        assertEquals(ThemeChoice.Sepia, b.theme.value)
+    }
+
+    @Test
+    fun aSettingOnlyANewerRexKnowsStaysInTheFileAndChangesNothingHere() {
+        val a = phone("one"); val b = phone("one")
+        a.setTheme(ThemeChoice.Sepia)
+        a.join()
+        folders.files.getValue("f")[FILE_NAME] = file()!!.replace("\"sepia\"", "\"from-a-newer-rex\"")
+        later(); b.join()
+        assertEquals(ThemeChoice.System, b.theme.value)
+        b.repo.setLevel(b.id("one"), Level.Quiet); later(); b.share()
+        assertTrue("\"from-a-newer-rex\"" in file()!!)
+    }
+
+    @Test
+    fun aDeviceThatOnlyBacksUpKeepsItsSettingsAndTheOthersInTheFile() {
+        val a = phone("one"); val b = phone("one")
+        a.setTheme(ThemeChoice.Sepia); a.join(); later()
+        runBlocking { b.weeklyCopy.start("f", "Rex") }
+        assertEquals(started, b.settings())
+        assertEquals("sepia", a.previewSettings(file()!!).file.display.theme)
+    }
+
+    @Test
+    fun aRestoredCopyBringsTheTimesOfItsSettings() {
+        val a = phone("one"); val b = phone("one")
+        a.setTheme(ThemeChoice.Sepia); a.join(); val old = file()!!
+        later(day); a.setTheme(ThemeChoice.Dark); a.share(); later(day)
+        // A new phone set up from the older copy doesn't undo what was chosen since
+        b.importSettings(b.previewSettings(old))
+        assertEquals(ThemeChoice.Sepia, b.theme.value)
+        b.join(); a.share()
+        assertEquals(listOf(ThemeChoice.Dark, ThemeChoice.Dark), listOf(a, b).map { it.theme.value })
+        // Imported over a choice made here, it is a change made now
+        later(); a.importSettings(a.previewSettings(old)); a.share(); b.share()
+        assertEquals(listOf(ThemeChoice.Sepia, ThemeChoice.Sepia), listOf(a, b).map { it.theme.value })
+    }
+
+    @Test
+    fun aChoiceIsSharedSoonAndSharingsOwnNotesArent() = runBlocking {
+        val a = phone("one"); a.join()
+        var heard = 0
+        val job = launch(kotlinx.coroutines.Dispatchers.Unconfined) { a.weeklyCopy.changes().collect { heard++ } }
+        val first = heard
+        repeat(3) { a.repo.putValue(WeeklyCopy.KEY_SHARED_LAST, "$it"); yield() }
+        assertEquals(first, heard)
+        a.repo.postsPerBlog = 3; yield()
+        assertEquals(first + 1, heard)
+        job.cancel()
     }
 
     @Test

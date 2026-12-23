@@ -104,9 +104,11 @@ fun App(rex: RexApp, platform: RexPlatform) {
         val status by rex.syncStatus.collectAsState()
         val scope = rememberCoroutineScope()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
-        var postsPerBlog by remember { mutableStateOf(rex.repo.postsPerBlog) }
-        var newBlogLevel by remember { mutableStateOf(rex.repo.newBlogLevel) }
-        var digestPeriod by remember { mutableStateOf(rex.repo.digestPeriod) }
+        // Read again when another device's choices arrive
+        val taken by rex.settingsTaken.collectAsState()
+        var postsPerBlog by remember(taken) { mutableStateOf(rex.repo.postsPerBlog) }
+        var newBlogLevel by remember(taken) { mutableStateOf(rex.repo.newBlogLevel) }
+        var digestPeriod by remember(taken) { mutableStateOf(rex.repo.digestPeriod) }
         var fetchOnMobileData by remember { mutableStateOf(rex.repo.fetchOnMobileData) }
         var textOptionsOpen by remember { mutableStateOf(false) }
         // The post "Hide posts like this…" was chosen from, while its sheet is open

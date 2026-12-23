@@ -1,5 +1,7 @@
 package io.github.reosam.rex.data
 
+import io.github.reosam.rex.ui.ThemeChoice
+
 /*
  * Levels and rules shared between devices (M8 Part 3): what is shared, as one map from a thing two devices can
  * both change to its latest state, and the merge. The later change of each thing wins, so devices that have seen
@@ -22,14 +24,39 @@ internal enum class SharedKind(val key: String) {
     Rule("rule"),
     Dislike("dislike"),
     LevelAnswer("levelAnswer"),
-    RuleAnswer("ruleAnswer");
+    RuleAnswer("ruleAnswer"),
+    /** One of [SharedSetting]; the key's detail says which. */
+    Setting("setting");
 
     companion object {
         fun from(key: String): SharedKind? = entries.firstOrNull { it.key == key }
     }
 }
 
-/** What an item is about: [feed] is the blog's [feedKey] (empty for a rule for every blog), [detail] tells apart the rules or posts of one blog. */
+/**
+ * The choices in Settings that devices share; font, text size, line spacing and Listening's stay each device's
+ * own. [key] is the choice's name in the database and in [SettingsFile.Display.changed].
+ */
+enum class SharedSetting(val key: String) {
+    Theme(RexRepository.KEY_THEME),
+    PostsPerBlog(RexRepository.KEY_POSTS_PER_BLOG),
+    /** Where blogs added from now on start; the blogs followed already stay where they are. */
+    NewBlogLevel(RexRepository.KEY_NEW_BLOG_LEVEL),
+    DigestPeriod(RexRepository.KEY_DIGEST_PERIOD);
+
+    /** Where the database keeps when it was chosen and by which device, as "time device"; absent when that isn't known. */
+    internal val stampKey get() = "$key.at"
+
+    /** What the database holds for [written], the choice as the file has it; null for one this Rex doesn't know. */
+    internal fun stored(written: String): String? = when (this) {
+        Theme -> ThemeChoice.entries.firstOrNull { it.key == written }?.key
+        PostsPerBlog -> written.takeIf { it == "2" || it == "3" }
+        NewBlogLevel -> levelFrom(written)?.code?.toString()
+        DigestPeriod -> io.github.reosam.rex.data.DigestPeriod.entries.firstOrNull { it.key == written }?.key
+    }
+}
+
+/** What an item is about: [feed] is the blog's [feedKey] (empty for a rule for every blog, or a setting), [detail] tells apart the rules or posts of one blog. */
 internal data class SharedKey(val kind: SharedKind, val feed: String, val detail: String = "")
 
 internal sealed interface SharedValue {
@@ -41,6 +68,9 @@ internal sealed interface SharedValue {
     data object Dislike : SharedValue
     data class LevelAnswer(val from: io.github.reosam.rex.data.Level, val to: io.github.reosam.rex.data.Level, val createdAt: Long, val state: Long) : SharedValue
     data class RuleAnswer(val kind: RuleKind, val value: String, val createdAt: Long, val state: Long) : SharedValue
+
+    /** [value] as the file writes it, which may be one only a newer Rex knows. */
+    data class Setting(val value: String) : SharedValue
 }
 
 /** [value] null: removed. [movedTo]: the new address of a blog whose feed moved, which looks like a removal and a new blog. */
@@ -156,6 +186,10 @@ internal fun SettingsFile.shared(): SharedSet? {
         out.offer(SharedKey(SharedKind.RuleAnswer, feed, ruleDetail(kind, s.value)),
             SharedItem(Stamp(s.decidedAt ?: s.createdAt, s.by), SharedValue.RuleAnswer(kind, s.value, s.createdAt, state)))
     }
+    for (s in SharedSetting.entries) {
+        val changed = display.changed[s.key] ?: continue
+        out.offer(SharedKey(SharedKind.Setting, "", s.key), SharedItem(Stamp(changed.at, changed.by), SharedValue.Setting(display.of(s))))
+    }
     for (r in removed) {
         val kind = SharedKind.from(r.kind) ?: continue
         out.offer(SharedKey(kind, r.feed, r.detail), SharedItem(Stamp(r.at, r.by), null, r.movedTo))
@@ -172,6 +206,7 @@ internal fun SettingsFile.withShared(set: SharedSet): SettingsFile {
     val levelAnswers = mutableListOf<SettingsFile.Suggestion>()
     val ruleAnswers = mutableListOf<SettingsFile.FileRuleSuggestion>()
     val removed = mutableListOf<SettingsFile.FileRemoved>()
+    var display = display
     for ((key, item) in set.items) {
         val (at, by) = item.stamp
         val value = item.value
@@ -197,8 +232,27 @@ internal fun SettingsFile.withShared(set: SharedSet): SettingsFile {
                 value.createdAt, STATE_NAMES.getValue(value.state), at, by)
             is SharedValue.RuleAnswer -> ruleAnswers += SettingsFile.FileRuleSuggestion(url, RULE_KINDS.getValue(value.kind),
                 value.value, value.createdAt, RULE_SUGGESTION_STATES.getValue(value.state), at, by)
+            is SharedValue.Setting -> display = display.with(key.detail, value.value, SettingsFile.Changed(at, by))
         }
     }
-    return copy(device = set.device, subscriptions = subscriptions, blogs = blogs.values.toList(), suggestions = levelAnswers,
+    return copy(device = set.device, display = display, subscriptions = subscriptions, blogs = blogs.values.toList(), suggestions = levelAnswers,
         rules = rules, dislikes = dislikes, ruleSuggestions = ruleAnswers, removed = removed)
+}
+
+/** The choice of [setting] as the file writes it. */
+internal fun SettingsFile.Display.of(setting: SharedSetting): String = when (setting) {
+    SharedSetting.Theme -> theme
+    SharedSetting.PostsPerBlog -> postsPerBlog.toString()
+    SharedSetting.NewBlogLevel -> newBlogLevel
+    SharedSetting.DigestPeriod -> digestPeriod
+}
+
+private fun SettingsFile.Display.with(key: String, value: String, change: SettingsFile.Changed): SettingsFile.Display {
+    val to = when (SharedSetting.entries.firstOrNull { it.key == key } ?: return this) {
+        SharedSetting.Theme -> copy(theme = value)
+        SharedSetting.PostsPerBlog -> copy(postsPerBlog = value.toIntOrNull() ?: return this)
+        SharedSetting.NewBlogLevel -> copy(newBlogLevel = value)
+        SharedSetting.DigestPeriod -> copy(digestPeriod = value)
+    }
+    return to.copy(changed = to.changed + (key to change))
 }

@@ -201,7 +201,8 @@ private fun SharingSwitch(rex: RexApp, copies: WeeklyCopyControls, s: CopyState)
         Column(Modifier.weight(1f)) {
             Text("Share levels and rules through this folder", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Your other devices that share through the same folder get the same levels, rules and Not for me" +
+                "Your other devices that share through the same folder get the same levels, rules, Not for me, " +
+                    "theme, posts per blog, level for new blogs and Digest timing" +
                     (if (rex.isPhoneOnly) ", and follow the same blogs" else "") +
                     "; the later change wins. " + copies.sharedThrough,
                 style = MaterialTheme.typography.bodySmall,

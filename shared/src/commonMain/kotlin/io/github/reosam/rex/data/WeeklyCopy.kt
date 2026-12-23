@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
@@ -94,6 +95,8 @@ class WeeklyCopy(
     private val folders: CopyFolders,
     private val now: () -> Long,
     private val transfer: SettingsTransfer,
+    /** Called once another device's changes are in the database. */
+    private val onTaken: () -> Unit = {},
     private val server: () -> String,
 ) {
     private val shared get() = transfer.shared
@@ -226,7 +229,9 @@ class WeeklyCopy(
     /** Emits when something shared may have changed here; most of the time nothing has, which [share] finds out at once. */
     internal fun changes(): Flow<Unit> = db.rexQueries.run {
         merge(sharedLevels().asFlow(), sharedFeedSettings().asFlow(), allRules().asFlow(), allDislikes().asFlow(),
-            sharedLevelAnswers().asFlow(), sharedRuleAnswers().asFlow(), removedItems().asFlow(), allFeeds().asFlow(), localFeeds().asFlow())
+            sharedLevelAnswers().asFlow(), sharedRuleAnswers().asFlow(), removedItems().asFlow(), allFeeds().asFlow(), localFeeds().asFlow(),
+            // Sharing keeps its own notes in the same table: only a change of these counts
+            valuesOf(SharedSetting.entries.flatMap { listOf(it.key, it.stampKey) }).asFlow().map { it.executeAsList() }.distinctUntilChanged())
     }.map { }
 
     /** Whether the files are the ones read last, and nothing shared changed here since. */
@@ -278,6 +283,7 @@ class WeeklyCopy(
             val merged = mergeShared(own, sets, now())
             merged to if (sharing) shared.apply(own, merged) else Taken()
         }
+        if (taken.changed) onTaken()
         val mayWrite = weekly || when (mainNow) {
             SettingsTransfer.FolderFile.Newer -> false
             // Half of it may have arrived so far; one that stays this way is written over in the end

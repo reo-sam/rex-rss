@@ -589,6 +589,9 @@ DELETE FROM LevelSuggestion WHERE feedId = ? AND toLevel = ? AND state = 0;
 getValue:
 SELECT value FROM KeyValue WHERE key = ?;
 
+valuesOf:
+SELECT key, value FROM KeyValue WHERE key IN ? ORDER BY key;
+
 putValue:
 INSERT OR REPLACE INTO KeyValue(key, value) VALUES (?, ?);
 

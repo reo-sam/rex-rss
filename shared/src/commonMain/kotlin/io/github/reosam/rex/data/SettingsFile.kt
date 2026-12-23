@@ -61,7 +61,15 @@ data class SettingsFile(
         val newBlogLevel: String = "shelf",
         /** How often a Digest issue comes out: "weekly", "fortnightly" or "monthly". */
         val digestPeriod: String = "weekly",
+        /**
+         * When "theme", "postsPerBlog", "newBlogLevel" and "digestPeriod" were chosen, for those that were: one
+         * missing here is only the value Rex starts with. 0: chosen, but nobody knows when.
+         */
+        val changed: Map<String, Changed> = emptyMap(),
     )
+
+    @Serializable
+    data class Changed(val at: Long, val by: String = "")
 
     /**
      * Listening: [voice] is the installed voice's name, null for the system's default; a phone without
@@ -258,8 +266,7 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             exportedAt = now(),
             server = server,
             mode = if (phoneOnly) SettingsFile.MODE_PHONE else SettingsFile.MODE_MINIFLUX,
-            display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
-                repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
+            display = repo.display().copy(font = text.font.key, textSize = text.size, lineSpacing = SPACING[text.spacing.coerceIn(SPACING.indices)]),
             listening = repo.listenSettings.let { SettingsFile.Listening(it.voice, it.speed.toDouble(), it.readFootnotes, repo.listenButton, it.pause.key) },
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),
             opens = q.exportOpens().executeAsList().map { SettingsFile.Open(it.feedUrl, it.url, it.opened, it.furthest, it.timeSpent) },
@@ -368,10 +375,19 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             font = ReaderFont.decode(d.font),
             spacing = SPACING.indexOf(d.lineSpacing).takeIf { it >= 0 } ?: TextOptions.DEFAULT_SPACING,
         )
-        repo.theme = ThemeChoice.decode(d.theme)
-        repo.postsPerBlog = d.postsPerBlog
-        repo.newBlogLevel = levelFrom(d.newBlogLevel) ?: Level.Shelf
-        repo.digestPeriod = DigestPeriod.decode(d.digestPeriod)
+        val shown = repo.display()
+        for (s in SharedSetting.entries) {
+            val written = d.of(s)
+            val chosen = d.changed[s.key]
+            val stampHere = repo.settingStamp(s)
+            if (written == shown.of(s)) {
+                if ((stampHere?.at ?: 0) == 0L && chosen != null) repo.putSetting(s, written, Stamp(chosen.at, chosen.by))
+                continue
+            }
+            // A value this Rex doesn't know becomes the one it starts with, as it always has
+            val known = written.takeIf { s.stored(it) != null } ?: SettingsFile.Display().of(s)
+            repo.putSetting(s, known, importStamp(stampHere?.at, chosen?.at ?: file.exportedAt, chosen?.by.orEmpty()))
+        }
         file.listening?.let {
             repo.listenSettings = io.github.reosam.rex.listen.ListenSettings(
                 voice = it.voice?.takeIf { v -> v.isNotBlank() },

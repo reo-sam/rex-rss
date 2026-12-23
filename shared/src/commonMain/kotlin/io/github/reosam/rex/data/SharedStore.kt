@@ -81,6 +81,10 @@ internal class SharedStore(private val db: RexDatabase, private val repo: RexRep
             out.offer(SharedKey(SharedKind.RuleAnswer, feed, ruleDetail(kind, s.value_)), SharedItem(stamp(s.decidedAt ?: s.createdAt, s.changedBy),
                 SharedValue.RuleAnswer(kind, s.value_, s.createdAt, s.state)))
         }
+        for (s in SharedSetting.entries) {
+            val chosen = repo.settingStamp(s) ?: continue
+            out.offer(SharedKey(SharedKind.Setting, "", s.key), SharedItem(stamp(chosen.at, chosen.by), SharedValue.Setting(repo.display().of(s))))
+        }
         for (r in q.removedItems().executeAsList()) {
             val kind = SharedKind.from(r.kind) ?: continue
             out.offer(SharedKey(kind, r.feed, r.detail), SharedItem(stamp(r.at, r.changedBy), null, r.movedTo))
@@ -90,6 +94,8 @@ internal class SharedStore(private val db: RexDatabase, private val repo: RexRep
 
     /** Whether anything shared changed since [own] gave the same answer, in a few characters. [waiting]: new posts count too, since one may be what a change waits for. */
     fun print(own: SharedSet, waiting: Boolean): String = stableHash(buildString {
+        // What is shared, by number: a Rex that shares more than the one before it reads the files again
+        append("2\n")
         for ((key, item) in own.items) {
             append(key.kind.key).append(' ').append(key.feed).append(' ').append(key.detail).append(' ')
             append(item.stamp.at).append(' ').append(item.stamp.by).append(if (item.value == null) " -\n" else "\n")
@@ -163,6 +169,11 @@ internal class SharedStore(private val db: RexDatabase, private val repo: RexRep
                 }
                 is SharedValue.LevelAnswer -> levelAnswer(id!!, value, item.stamp)
                 is SharedValue.RuleAnswer -> ruleAnswer(id!!, value, item.stamp)
+                is SharedValue.Setting -> {
+                    val setting = SharedSetting.entries.firstOrNull { it.key == key.detail } ?: continue
+                    val before = repo.display().of(setting)
+                    repo.putSetting(setting, value.value, item.stamp) && before != value.value
+                }
             }
             if (done) changed = true
             q.deleteRemoved(key.kind.key, key.feed, key.detail)

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +54,9 @@ fun DigestScreen(
 ) {
     var issues by remember { mutableStateOf<List<DigestIssue>?>(null) }
     var now by remember { mutableStateOf(rex.now()) }
-    LaunchedEffect(Unit) {
+    // How often the Digest comes out can change under this screen: another device's choice, taken in
+    val taken by rex.settingsTaken.collectAsState()
+    LaunchedEffect(taken) {
         rex.repo.digestChanges().collect {
             val built = withContext(Dispatchers.IO) { rex.repo.digest() }
             now = rex.now()
