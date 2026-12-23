@@ -59,11 +59,28 @@ interface RexPlatform {
     /** Asks where to save [text], offering [fileName]; [done] gets true once it is written. */
     fun saveFile(fileName: String, text: String, kind: FileKind = FileKind.Settings, done: (Boolean) -> Unit) = done(false)
 
+    /** Settings → "Keep a weekly copy"; null, and hidden, where Rex can't. */
+    val weeklyCopy: WeeklyCopyControls? get() = null
+
     /** Listening (M7): reading posts aloud with the phone's voices. Null where there's none (the desktop). */
     val listen: io.github.reosam.rex.listen.ListenControls? get() = null
 
     /** Asks for a file to open; [done] gets its text, or null if none was chosen or it couldn't be read. */
     fun openFile(kind: FileKind = FileKind.Settings, done: (String?) -> Unit) = done(null)
+}
+
+/** Switches the weekly copy of the settings on and off; how it stands is [io.github.reosam.rex.data.WeeklyCopy.state]. */
+interface WeeklyCopyControls {
+    /** False on iPhone, where the copy goes to Rex's own folder in the Files app. */
+    val choosesFolder: Boolean get() = true
+
+    /** Where the copy would go, said while it is off. */
+    val where: String get() = "a folder you choose"
+
+    /** Asks for the folder and starts there; nothing changes if none is chosen. Also chooses another later. */
+    fun start()
+
+    fun stop()
 }
 
 /** What a saved or opened file holds, for the file picker's type and title. */

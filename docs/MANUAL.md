@@ -279,7 +279,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Theme:** as in the Aa panel.
 - **Listening** (Android and iPhone): how Rex reads posts aloud. See Listening below.
 - **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
-- **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML. See below.
+- **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML; Keep a weekly copy saves the file by itself. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the version you have, the licences of the fonts and code Rex includes, and a link to sponsor Rex on GitHub.
@@ -357,6 +357,21 @@ The file never holds your API key: each device signs in with a key of its own, w
 
 Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import.
 
+### A weekly copy
+
+Rex can save that file by itself, so there is always a recent one to restore from. Without Miniflux it matters most: the blogs you subscribe to are then kept nowhere but on this phone. Settings → Move or back up → **Keep a weekly copy**, off until you switch it on, asks for a folder and writes the first copy there at once. After that:
+
+- The copy is `rex-settings.json`, the same file Export writes, and like it never holds your API key. Each week's replaces the last, and the one before it is kept as `rex-settings-previous.json`.
+- On Android, Rex writes it about once a week, when the phone has been lying unused for a while, such as overnight.
+- On iPhone there is no folder to choose: the copy is in the Files app, under On My iPhone → Rex. Rex writes it when you open Rex, or when iOS lets it fetch in the background, once the last copy is a week old. Deleting Rex deletes that folder too, so copy the file to iCloud Drive or a computer now and then; Rex doesn't use iCloud itself.
+- On Windows and Linux, Rex suggests a Rex folder in your Documents. It writes the copy when it starts, or while it is open, once the last one is a week old.
+- Under the switch, Settings says when the last copy was made. If Rex can't write one, because the folder was deleted or the memory card taken out, that line says so and offers to choose the folder again (on iPhone, to try again). Nothing else tells you: Rex sends no notifications.
+- Switching it off forgets the folder; the copies already there stay. So does signing out, starting over or changing to another server, which empties Rex.
+
+**Which folder:** a folder on the phone itself is lost with the phone, or when the phone is reset, and one on a computer with its disk. Choose one on a memory card, or one that another app, such as Syncthing, Nextcloud or, on Windows, OneDrive, copies somewhere else, or copy the file elsewhere yourself now and then. Android doesn't let an app use the whole of its storage or the Downloads folder itself, so choose or make a folder inside, such as Rex in Documents. Give each device a folder of its own: two devices writing to one folder replace each other's copy.
+
+**To restore from it on a new phone,** or on this one after a reset: get `rex-settings.json` onto the phone, install Rex, choose "Start on this phone" and the level for new blogs, then "Import Rex settings", and pick the file. Your blogs, their levels, your rules and the rest are back, and the posts arrive as they're fetched. With Miniflux, sign in and wait for the first sync, then import the file in Settings → Move or back up. Restore first and switch the weekly copy on again afterwards: a new, empty Rex's own copy would otherwise take the old one's place in the folder. If the newest copy is no good, `rex-settings-previous.json` works the same way.
+
 ## Updates
 
 Rex doesn't check for new versions itself. Each release is on the [Releases page](https://github.com/reo-sam/rex-rss/releases). On Android, [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss) can watch that page, tell you when a new version is out and install it; your blogs, levels and settings are kept across updates.
@@ -369,7 +384,7 @@ Nothing is ever sent automatically. Under Settings → Crash reports you can rea
 
 ## Privacy
 
-With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself.
+With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself or the weekly copy, which goes only to the folder you chose.
 
 What Rex does to keep posts from doing harm, and how to report a security problem privately, is in [SECURITY.md](https://github.com/reo-sam/rex-rss/blob/main/SECURITY.md).
 

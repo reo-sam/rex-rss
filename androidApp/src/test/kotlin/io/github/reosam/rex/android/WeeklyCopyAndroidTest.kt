@@ -1,0 +1,153 @@
+package io.github.reosam.rex.android
+
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.provider.DocumentsProvider
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.reosam.rex.data.WeeklyCopy
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** The weekly copy on Android (M8 Part 2): the week's plan, the worker, and a folder from Android's picker. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = RexApplication::class)
+class WeeklyCopyAndroidTest {
+    private val app: RexApplication get() = ApplicationProvider.getApplicationContext()
+    private val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "Rex")
+    private val folder get() = File(app.cacheDir, "lent/Rex")
+
+    @Before
+    fun startWorkManager() = WorkManagerTestInitHelper.initializeTestWorkManager(app)
+
+    @Before
+    fun lendAFolder() {
+        folder.mkdirs()
+        Robolectric.buildContentProvider(FolderProvider::class.java).create(ProviderInfo().apply {
+            authority = AUTHORITY
+            exported = true
+            grantUriPermissions = true
+            readPermission = android.Manifest.permission.MANAGE_DOCUMENTS
+            writePermission = android.Manifest.permission.MANAGE_DOCUMENTS
+        })
+    }
+
+    private fun planned(): List<WorkInfo> =
+        WorkManager.getInstance(app).getWorkInfosForUniqueWork(CopyScheduler.WEEKLY).get(20, TimeUnit.SECONDS)
+            .filterNot { it.state.isFinished }
+
+    @Test
+    fun itIsPlannedOnceAWeekWhenThePhoneIsIdleAndUnplannedWhenSwitchedOff() {
+        CopyScheduler.start(app)
+        val work = planned().single()
+        val week = TimeUnit.DAYS.toMillis(7)
+        assertEquals(week, work.periodicityInfo?.repeatIntervalMillis)
+        assertEquals("the first is written as the switch goes on", week, work.initialDelayMillis)
+        assertTrue(work.constraints.requiresDeviceIdle())
+        // Starting Rex again leaves the plan as it is
+        CopyScheduler.keep(app)
+        assertEquals(work.id, planned().single().id)
+        CopyScheduler.stop(app)
+        assertTrue(planned().isEmpty())
+    }
+
+    @Test
+    fun theWorkerWritesTheCopyAndKeepsTheOneBefore() = runBlocking {
+        app.rex.startOnThisPhone()
+        assertTrue(app.rex.weeklyCopy.start(tree.toString(), DocumentCopyFolder(app, tree).name))
+        assertEquals("Rex", app.rex.weeklyCopy.state.value?.folderName)
+        val copy = File(folder, WeeklyCopy.FILE_NAME)
+        val first = copy.readText()
+        assertTrue(app.rex.previewSettings(first).toSubscribe.isEmpty())
+
+        assertEquals(Result.success(), worker())
+        assertEquals(first, File(folder, WeeklyCopy.PREVIOUS_NAME).readText())
+        assertEquals(setOf(WeeklyCopy.FILE_NAME, WeeklyCopy.PREVIOUS_NAME), folder.list()!!.toSet())
+    }
+
+    @Test
+    fun aShorterFileLeavesNothingOfTheLongerOne() {
+        val lent = DocumentCopyFolder(app, tree)
+        assertNull(lent.read("x.json"))
+        lent.write("x.json", "a longer text")
+        lent.write("x.json", "short")
+        assertEquals("short", lent.read("x.json"))
+    }
+
+    @Test
+    fun aDeletedFolderFailsAndIsNotAskedForForever() = runBlocking {
+        app.rex.startOnThisPhone()
+        app.rex.weeklyCopy.start(tree.toString(), "Rex")
+        folder.deleteRecursively()
+        assertEquals(Result.retry(), worker())
+        assertTrue(app.rex.weeklyCopy.state.value!!.failed)
+        assertEquals(Result.failure(), worker(attempt = 2))
+        assertFalse(folder.exists())
+        // Switched off, there's nothing to do
+        app.rex.weeklyCopy.stop()
+        assertEquals(Result.success(), worker())
+    }
+
+    private suspend fun worker(attempt: Int = 0) =
+        TestListenableWorkerBuilder<CopyWorker>(app).setRunAttemptCount(attempt).build().doWork()
+
+    private companion object {
+        const val AUTHORITY = "io.github.reosam.rex.test.documents"
+    }
+}
+
+/** An app that lends the folders under the cache's "lent", as Android's own Files app lends the phone's. */
+class FolderProvider : DocumentsProvider() {
+    private val root get() = File(context!!.cacheDir, "lent")
+
+    override fun onCreate() = true
+    override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(arrayOf())
+    override fun isChildDocument(parentDocumentId: String, documentId: String) = documentId.startsWith("$parentDocumentId/")
+
+    private fun rows(files: List<File>): Cursor = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME))
+        .apply { files.forEach { addRow(arrayOf(it.relativeTo(root).path, it.name)) } }
+
+    // DocumentsProvider answers a query with no cursor at all when the file isn't there
+    private fun file(id: String) = File(root, id).also { if (!it.exists()) throw java.io.FileNotFoundException(id) }
+
+    override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
+        // Only what was asked for, in that order, as a real provider answers
+        val file = file(documentId)
+        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
+        return MatrixCursor(columns).apply {
+            addRow(columns.map { if (it == Document.COLUMN_DOCUMENT_ID) documentId else file.name })
+        }
+    }
+
+    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
+        rows(file(parentDocumentId).listFiles()!!.toList())
+
+    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        val file = File(file(parentDocumentId), displayName)
+        check(file.createNewFile())
+        return file.relativeTo(root).path
+    }
+
+    override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
+        ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+}

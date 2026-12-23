@@ -23,7 +23,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * Fetching in the background on iPhone (M6 Part 5). iOS runs Rex's refresh task when it chooses, often a few
  * times a day and never once Rex has been swiped away, so Rex also syncs when it opens (MainViewController).
  * Each run sends queued read status and syncs with Miniflux, or fetches the blogs in phone-only mode, as
- * Sync now does. It needs only "fetch" under UIBackgroundModes and the task's name under
+ * Sync now does, after writing the weekly copy of the settings if that is due. It needs only "fetch" under UIBackgroundModes and the task's name under
  * BGTaskSchedulerPermittedIdentifiers in iosApp's Info.plist: no push, no app group, nothing a free Apple ID lacks.
  */
 
@@ -80,6 +80,8 @@ internal class BackgroundRefresh(
         val finished = AtomicBoolean(false)
         val finish = { success: Boolean -> if (finished.compareAndSet(false, true)) task.finish(success) }
         val job = scope.launch {
+            // First, and whatever the network: the weekly copy of the settings, when it is on and a week old
+            runCatching { rex.weeklyCopy.writeIfDue() }
             val result = try {
                 networkReady()
                 rex.backgroundSync()

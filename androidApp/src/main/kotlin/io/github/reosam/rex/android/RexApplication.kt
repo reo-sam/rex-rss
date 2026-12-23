@@ -3,6 +3,7 @@ package io.github.reosam.rex.android
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.os.Build
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.CrashInfo
@@ -33,8 +34,10 @@ class RexApplication : Application(), ListenHost {
             androidDatabase(this), KeystoreSecretStore(this), crashReports = crashes,
             appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "dev",
             onMobileData = { connectivity?.isActiveNetworkMetered == true },
+            copyFolders = { DocumentCopyFolder(this, Uri.parse(it)) },
         )
         if (rex.signedIn.value) SyncScheduler.schedulePeriodic(this)
+        if (rex.weeklyCopy.state.value != null) CopyScheduler.keep(this)
     }
 
     /** What a crash report says about the app and the phone: versions and model, nothing else. */

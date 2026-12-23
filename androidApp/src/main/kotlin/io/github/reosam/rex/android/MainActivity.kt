@@ -4,12 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import io.github.reosam.rex.App
@@ -17,6 +20,7 @@ import io.github.reosam.rex.android.listen.AndroidListenControls
 import io.github.reosam.rex.listen.ListenControls
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.WeeklyCopyControls
 
 @OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
@@ -47,6 +51,39 @@ class MainActivity : ComponentActivity() {
         }
         openDone?.invoke(text)
         openDone = null
+    }
+
+    // The weekly copy's folder. Handled here and not by the screen that asked, which may be gone by then:
+    // Android can close Rex's activity behind the picker and make it again
+    private val copyFolderResult = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            DocumentCopyFolder.keepOnly(this, tree)
+            CopyScheduler.start(applicationContext)
+            val rex = applicationContext.rex
+            lifecycleScope.launch {
+                val name = withContext(Dispatchers.IO) { DocumentCopyFolder(applicationContext, tree).name }
+                rex.weeklyCopy.start(tree.toString(), name)
+            }
+        }
+    }
+
+    private val copies = object : WeeklyCopyControls {
+        override fun start() {
+            // The picker opens in Documents: Android doesn't lend apps the whole storage, or Downloads itself
+            val documents = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
+            try {
+                copyFolderResult.launch(documents)
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+
+        override fun stop() = stopCopies { applicationContext.rex.weeklyCopy.stop() }
+    }
+
+    private fun stopCopies(forget: () -> Unit = {}) {
+        CopyScheduler.stop(applicationContext)
+        forget()
+        DocumentCopyFolder.keepOnly(this, null)
     }
 
     private val platform = object : RexPlatform {
@@ -89,11 +126,15 @@ class MainActivity : ComponentActivity() {
         override val isDebugBuild: Boolean get() = (application as RexApplication).isDebuggable
 
         override fun onSignedIn() = SyncScheduler.schedulePeriodic(applicationContext)
-        override fun onSignedOut() = SyncScheduler.cancelAll(applicationContext)
+        override fun onSignedOut() {
+            SyncScheduler.cancelAll(applicationContext)
+            stopCopies()
+        }
         override fun pushStatusSoon() = SyncScheduler.pushSoon(applicationContext)
         override fun fetchingRulesChanged() = SyncScheduler.schedulePeriodic(applicationContext)
 
         override val canUseFiles: Boolean get() = true
+        override val weeklyCopy: WeeklyCopyControls get() = copies
         override val takesSharedPages: Boolean get() = true
 
         // A getter, not a value: this object is built with the activity, before Android attaches its

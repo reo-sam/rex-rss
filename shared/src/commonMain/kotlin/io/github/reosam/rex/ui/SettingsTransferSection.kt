@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -11,9 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.SettingsFileException
+import io.github.reosam.rex.data.WeeklyCopy
+import io.github.reosam.rex.data.daysAgo
 import io.github.reosam.rex.data.localDate
 
 /**
@@ -83,6 +88,7 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
             modifier = Modifier.testTag("exportOpml"),
         ) { Text("Export subscriptions") }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("transferMessage")) }
+        platform.weeklyCopy?.let { WeeklyCopySwitch(rex, it) }
     }
     pending?.let { p ->
         val (y, m, d) = localDate(p.file.exportedAt, null)
@@ -132,6 +138,47 @@ fun SettingsTransferSection(rex: RexApp, platform: RexPlatform, onImported: () -
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** "Keep a weekly copy": the switch, and under it when the last copy was made, or that it couldn't be. */
+@Composable
+private fun WeeklyCopySwitch(rex: RexApp, copies: WeeklyCopyControls) {
+    val state by rex.weeklyCopy.state.collectAsState()
+    val s = state
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = s != null, role = Role.Switch) { on -> if (on) copies.start() else copies.stop() }
+            .padding(vertical = 4.dp)
+            .testTag("weeklyCopy"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Keep a weekly copy", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "The same settings file, saved by itself once a week as ${WeeklyCopy.FILE_NAME} in " +
+                    (s?.folderName?.ifEmpty { null } ?: copies.where) + ". The copy before it is kept too.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = s != null, onCheckedChange = null)
+    }
+    if (s != null) {
+        val last = s.last?.let { "Last copy: ${daysAgo(rex.now(), it, null)}" }
+        if (s.failed) {
+            Text(
+                "Rex couldn't write the copy." + (last?.let { " $it." } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("weeklyCopyStatus"),
+            )
+            OutlinedButton(onClick = { copies.start() }, modifier = Modifier.testTag("weeklyCopyAgain")) {
+                Text(if (copies.choosesFolder) "Choose the folder again" else "Try again")
+            }
+        } else {
+            Text(last ?: "Writing the first copy", style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("weeklyCopyStatus"))
+        }
     }
 }
 

@@ -3,6 +3,7 @@ package io.github.reosam.rex.ios
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.WeeklyCopyControls
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ import platform.Foundation.stringWithContentsOfFile
 import platform.Foundation.writeToFile
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
@@ -75,6 +77,19 @@ internal class IosPlatform(
 
     override val canUseFiles: Boolean get() = true
 
+    /** The weekly copy goes to Rex's own folder, so there's no folder to ask for and none to choose again. */
+    override val weeklyCopy = object : WeeklyCopyControls {
+        override val choosesFolder: Boolean get() = false
+        override val where: String get() = "the Files app, under On My ${UIDevice.currentDevice.model} → Rex"
+
+        override fun start() {
+            val name = where
+            background.launchFinishingInBackground("Weekly copy") { rex.weeklyCopy.start(FILES_APP, name) }
+        }
+
+        override fun stop() = rex.weeklyCopy.stop()
+    }
+
     /** Keeps the picker's delegate alive while it's open: the picker holds it only weakly. */
     private var picking: PickerDelegate? = null
 
@@ -127,6 +142,9 @@ internal class IosPlatform(
         top.presentViewController(screen, animated = true, completion = null)
     }
 }
+
+/** What stands for Rex's folder in the Files app where a chosen folder's address is kept (see FilesAppFolder). */
+private const val FILES_APP = "files-app"
 
 private class PickerDelegate(
     private val picked: (List<NSURL>) -> Unit,

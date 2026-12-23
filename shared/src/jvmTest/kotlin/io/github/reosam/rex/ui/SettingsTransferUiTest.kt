@@ -1,13 +1,17 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.reosam.rex.App
 import io.github.reosam.rex.GOOD_KEY
+import io.github.reosam.rex.MemoryFolders
 import io.github.reosam.rex.RecordingPlatform
 import io.github.reosam.rex.testApp
 import kotlinx.coroutines.runBlocking
@@ -45,5 +49,54 @@ class SettingsTransferUiTest {
         platform.fileToOpen = "{\"hello\": 1}"
         onNodeWithTag("importSettings").performScrollTo().performClick()
         onNodeWithTag("transferMessage").assertTextContains("This isn't a Rex settings file.")
+    }
+
+    @Test
+    fun theWeeklyCopyIsSwitchedOnShowsItsAgeAndSaysWhenItFails() = runComposeUiTest {
+        val folders = MemoryFolders()
+        var now = 1_800_000_000_000L
+        val rex = testApp(now = { now }, folders = folders)
+        rex.startOnThisPhone()
+        // The folder the picker gives; null as if it was closed without choosing
+        var chosen: String? = null
+        val platform = RecordingPlatform()
+        platform.copies = object : WeeklyCopyControls {
+            override fun start() { chosen?.let { runBlocking { rex.weeklyCopy.start(it, "Backups") } } }
+            override fun stop() = rex.weeklyCopy.stop()
+        }
+        setContent { App(rex, platform) }
+        onNodeWithTag("settings").performClick()
+
+        onNodeWithTag("weeklyCopy").performScrollTo().assertIsOff()
+        onNodeWithTag("weeklyCopyStatus").assertDoesNotExist()
+        onNodeWithTag("weeklyCopy").performClick()
+        onNodeWithTag("weeklyCopy").assertIsOff()
+
+        chosen = "a"
+        onNodeWithTag("weeklyCopy").performClick()
+        onNodeWithTag("weeklyCopy").assertIsOn().assertTextContains("in Backups.", substring = true)
+        onNodeWithTag("weeklyCopyStatus").assertTextEquals("Last copy: today")
+        onNodeWithTag("weeklyCopyAgain").assertDoesNotExist()
+
+        now += 3 * 86_400_000L
+        folders.gone += "a"
+        runBlocking { rex.weeklyCopy.write() }
+        onNodeWithTag("weeklyCopyStatus").assertTextEquals("Rex couldn't write the copy. Last copy: 3 days ago.")
+        chosen = "b"
+        onNodeWithTag("weeklyCopyAgain").performScrollTo().assertTextEquals("Choose the folder again").performClick()
+        onNodeWithTag("weeklyCopyStatus").assertTextEquals("Last copy: today")
+
+        onNodeWithTag("weeklyCopy").performScrollTo().performClick()
+        onNodeWithTag("weeklyCopy").assertIsOff()
+        onNodeWithTag("weeklyCopyStatus").assertDoesNotExist()
+    }
+
+    @Test
+    fun whereRexCantKeepOneTheSwitchIsNotShown() = runComposeUiTest {
+        val rex = testApp()
+        rex.startOnThisPhone()
+        setContent { App(rex, RecordingPlatform()) }
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("weeklyCopy").assertDoesNotExist()
     }
 }

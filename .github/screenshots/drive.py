@@ -352,6 +352,114 @@ def share_check():
     check("one Rex, not two", len(set(re.findall(r"ActivityRecord\{\w+ u\d+ %s/\.android\.MainActivity" % re.escape(PKG), tasks))) == 1)
 
 
+def copy_check():
+    """The weekly copy of the settings (M8), last: it ends by emptying Rex and restoring from the copy, as on a new
+    phone. Its lines start with "copy:"; no pictures. The files hold only the five public blogs."""
+    def check(what, ok):
+        note("copy: %s: %s%s" % (what, "ok" if ok else "FAILED", "" if ok else "; on screen %s" % labels()[:25]))
+        return ok
+
+    folder = "/sdcard/Documents/Rex"
+    current, previous = folder + "/rex-settings.json", folder + "/rex-settings-previous.json"
+
+    def read(path):
+        return shell("cat %s 2>/dev/null" % path)
+
+    def feeds(text):
+        try:
+            return sorted(s["feedUrl"] for s in json.loads(text)["subscriptions"])
+        except (ValueError, KeyError):
+            return None
+
+    def to_switch():
+        home()
+        tap_text("Settings")
+        for _ in range(4):
+            shell("input swipe 540 1900 540 400 150")
+        time.sleep(1.5)
+        for _ in range(8):
+            n = find(by_text("Keep a weekly copy"), timeout=3)
+            if n is not None and 300 < n.cy < 1700:
+                return n
+            shell("input swipe 540 900 540 1300 400"); time.sleep(1)
+        return None
+
+    def use_folder():
+        """Android's folder picker, opened in Documents: into Rex, Use this folder, Allow."""
+        if find(by_text("Use this folder", exact=False), timeout=15) is None:
+            return check("the folder picker opens", False)
+        tap_text("Rex", timeout=10)
+        ok = tap_text("Use this folder", exact=False)
+        # The button, not the question above it, which starts with the same word
+        allow = find(lambda n: n.label().lower() == "allow", timeout=10)
+        if allow is None:
+            note("copy: Android didn't ask to allow the folder: %s" % labels()[:15])
+            return False
+        allow.tap()
+        time.sleep(4)
+        return ok
+
+    shell("mkdir -p %s" % folder)
+    n = to_switch()
+    if not check("the switch is in Settings", n is not None):
+        return
+    n.tap(); time.sleep(3)
+    use_folder()
+    check("the line says the first copy was made", find(by_text("Last copy: today"), timeout=15) is not None)
+    first = read(current)
+    check("the copy lists the blogs", len(feeds(first) or []) == len(PLAN["blogs"]))
+    check("no copy before it yet", read(previous) == "")
+    jobs = shell("dumpsys jobscheduler %s" % PKG)
+    check("a job waits for the phone to be idle", "IDLE" in jobs)
+
+    # Restarted, Rex still has the folder. Switched off it forgets it, so switching on asks again
+    shell("am force-stop %s" % PKG)
+    shell("am start -n %s/.android.MainActivity" % PKG)
+    time.sleep(8)
+    n = to_switch()
+    check("still on after a restart", find(by_text("Last copy: today"), timeout=5) is not None)
+    if n is not None:
+        n.tap(); time.sleep(2)
+        check("switched off, the line goes", find(by_text("Last copy", exact=False), timeout=3) is None)
+        held = shell("dumpsys activity permissions | grep -i 'documents/tree' | grep -c %s" % PKG).strip()
+        note("copy: folder permissions still listed after switching off: %s" % held)
+        n = find(by_text("Keep a weekly copy"), timeout=5) or n  # the list may have moved up
+        n.tap(); time.sleep(3)
+        use_folder()
+        check("on again, the copy before is kept", read(previous) == first and read(current) not in ("", first))
+
+    # A new phone: Rex emptied, then set up from the copy
+    wanted = feeds(read(current))
+    shell("pm clear %s" % PKG)
+    shell("am start -n %s/.android.MainActivity" % PKG)
+    if not tap_text("Start on this phone", timeout=60):
+        return check("the first screen", False)
+    tap_text("Shelf"); tap_text("Next")
+    if tap_text("Import Rex settings"):
+        time.sleep(4)
+        # The picker opens in Recent or where it was last; the copy is in Documents/Rex
+        if find(by_text("rex-settings.json"), timeout=8) is None:
+            roots = find(lambda x: x.desc in ("Show roots", "Show root"), timeout=5)
+            if roots:
+                roots.tap(); time.sleep(2)
+            d = find(lambda x: x.label().startswith("sdk_gphone") or x.label() in ("Documents", "Internal storage"), timeout=8)
+            if d:
+                d.tap(); time.sleep(3)
+            for step in ("Documents", "Rex"):
+                d = find(by_text(step), timeout=4)
+                if d:
+                    d.tap(); time.sleep(3)
+        check("the picker lists the copy", tap_text("rex-settings.json"))
+    check("the blogs are back", find(by_text("Added %d blogs" % len(PLAN["blogs"]), exact=False), timeout=20) is not None)
+    n = to_switch()
+    check("and the weekly copy is off on the new phone", n is not None and find(by_text("Last copy", exact=False), timeout=3) is None)
+    if n is not None:
+        n.tap(); time.sleep(3)
+        use_folder()
+        time.sleep(2)
+        check("a copy of the restored Rex lists the same blogs", wanted is not None and feeds(read(current)) == wanted)
+
+
 def main():
     shell("settings put global hide_error_dialogs 1")
     demo_status_bar()
@@ -365,6 +473,7 @@ def main():
     demo_status_bar()
     tour("dark")
     share_check()
+    copy_check()
 
 
 try:

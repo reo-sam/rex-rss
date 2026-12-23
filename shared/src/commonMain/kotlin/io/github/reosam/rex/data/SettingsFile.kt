@@ -7,6 +7,8 @@ import io.github.reosam.rex.ui.ThemeChoice
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Rex's settings as a JSON file, to move them to another device or keep a backup. The file holds what
@@ -383,5 +385,12 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
     companion object {
         /** A file name such as rex-settings-2026-12-16.json. */
         fun fileName(dateIso: String) = "rex-settings-$dateIso.json"
+
+        /** Whether [text] is a whole settings file, from this Rex or a newer one; false for one cut short. */
+        fun isSettingsFile(text: String): Boolean = try {
+            json.parseToJsonElement(text).jsonObject["format"]?.jsonPrimitive?.content == SettingsFile.FORMAT
+        } catch (e: IllegalArgumentException) { // which kotlinx.serialization's own exception is too
+            false
+        }
     }
 }

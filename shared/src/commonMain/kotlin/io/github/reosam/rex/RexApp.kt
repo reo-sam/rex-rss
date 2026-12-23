@@ -17,6 +17,9 @@ import io.github.reosam.rex.data.ReaderOrigin
 import io.github.reosam.rex.listen.ListenState
 import io.github.reosam.rex.listen.SAMPLE_ENTRY
 import io.github.reosam.rex.listen.speechScript
+import io.github.reosam.rex.data.CopyFolders
+import io.github.reosam.rex.data.NoCopyFolders
+import io.github.reosam.rex.data.WeeklyCopy
 import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
@@ -114,6 +117,8 @@ class RexApp(
     val appVersion: String = "dev",
     private val onMobileData: () -> Boolean = { false },
     feedFetcher: FeedFetcher? = null,
+    /** Opens the folder the weekly copy of the settings goes to. */
+    copyFolders: CopyFolders = NoCopyFolders,
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
 ) {
     val repo = RexRepository(db, now = now)
@@ -185,6 +190,9 @@ class RexApp(
     /** This device's settings as a JSON file: no API key, nothing that Miniflux already keeps. */
     fun exportSettings(): String = transfer.export(serverUrl.orEmpty())
 
+    /** "Keep a weekly copy": the same file, written by itself to a folder the user chose. */
+    val weeklyCopy = WeeklyCopy(db, repo, copyFolders, now, ::exportSettings)
+
     /** A name for the exported file, such as rex-settings-2026-12-16.json, by the phone's date. */
     fun settingsFileName(): String {
         val (y, m, d) = localDate(now(), null)
@@ -241,9 +249,10 @@ class RexApp(
         _signedIn.value = false
     }
 
-    /** Empties the local database, and Listening's state that reads from it. */
+    /** Empties the local database, and the state that reads from it: Listening's, and the weekly copy, which is then off. */
     private fun clearAllHere() {
         repo.clearAll()
+        weeklyCopy.reload()
         _listenQueue.value = emptyList()
         _listenButton.value = repo.listenButton
     }
