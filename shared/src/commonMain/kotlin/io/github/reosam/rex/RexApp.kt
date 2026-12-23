@@ -69,6 +69,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -212,10 +213,18 @@ class RexApp(
         if (hasUnfetchedBlogs() && !_status.value.running) runCatching { sync() }
     }
 
+    /** Switches sharing on and shares at once. */
+    suspend fun startSharing() {
+        weeklyCopy.startSharing()
+        shareSettings()
+    }
+
     /** Shares about 30 seconds after the last change here to anything shared, for as long as it runs. */
     @OptIn(FlowPreview::class)
     suspend fun followSharing() {
-        weeklyCopy.changes().debounce(WeeklyCopy.SHARE_AFTER_MS).conflate().collect { shareSettings() }
+        weeklyCopy.state.map { it?.sharing != null }.distinctUntilChanged().collectLatest { on ->
+            if (on) weeklyCopy.changes().debounce(WeeklyCopy.SHARE_AFTER_MS).conflate().collect { shareSettings() }
+        }
     }
 
     /** Phone-only mode: whether a blog was subscribed to that no sync has brought yet. */

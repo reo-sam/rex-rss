@@ -105,4 +105,16 @@ class SharedMergeTest {
             assertFalse(WeeklyCopy.isSharedFile(name), name)
         }
     }
+
+    @Test
+    fun theAgeOfTheLastSharingIsSaidInWords() {
+        fun said(age: Long) = agoInWords(now, now - age)
+        assertEquals("just now", said(59_000))
+        assertEquals("just now", said(-5_000), "a clock set back")
+        assertEquals("1 minute ago", said(60_000))
+        assertEquals("2 minutes ago", said(179_000))
+        assertEquals("1 hour ago", said(3_600_000))
+        assertEquals("23 hours ago", said(day - 1))
+        assertEquals("3 days ago", said(3 * day + 5))
+    }
 }

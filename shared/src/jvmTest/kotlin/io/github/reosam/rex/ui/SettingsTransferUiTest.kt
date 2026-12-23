@@ -63,6 +63,8 @@ class SettingsTransferUiTest {
         platform.copies = object : WeeklyCopyControls {
             override fun start() { chosen?.let { runBlocking { rex.weeklyCopy.start(it, "Backups") } } }
             override fun stop() = rex.weeklyCopy.stop()
+            override fun startSharing() = runBlocking { rex.startSharing() }
+            override fun stopSharing() = rex.weeklyCopy.stopSharing()
         }
         setContent { App(rex, platform) }
         onNodeWithTag("settings").performClick()
@@ -89,6 +91,56 @@ class SettingsTransferUiTest {
         onNodeWithTag("weeklyCopy").performScrollTo().performClick()
         onNodeWithTag("weeklyCopy").assertIsOff()
         onNodeWithTag("weeklyCopyStatus").assertDoesNotExist()
+    }
+
+    @Test
+    fun sharingIsOfferedWhileTheCopyIsOnAndSaysHowItStands() = runComposeUiTest {
+        val folders = MemoryFolders()
+        var now = 1_800_000_000_000L
+        val rex = testApp(now = { now }, folders = folders)
+        rex.startOnThisPhone()
+        val other = testApp(now = { now }, folders = folders)
+        other.startOnThisPhone()
+        val platform = RecordingPlatform()
+        platform.copies = object : WeeklyCopyControls {
+            override fun start() = runBlocking { rex.weeklyCopy.start("a", "Backups"); Unit }
+            override fun stop() = rex.weeklyCopy.stop()
+            override fun startSharing() = runBlocking { rex.startSharing() }
+            override fun stopSharing() = rex.weeklyCopy.stopSharing()
+        }
+        setContent { App(rex, platform) }
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("shareSettings").assertDoesNotExist()
+        onNodeWithTag("weeklyCopy").performScrollTo().performClick()
+        onNodeWithTag("shareSettings").performScrollTo().assertIsOff()
+        onNodeWithTag("sharingStatus").assertDoesNotExist()
+
+        onNodeWithTag("shareSettings").performClick()
+        onNodeWithTag("shareSettings").assertIsOn().assertTextContains("follow the same blogs", substring = true)
+        onNodeWithTag("sharingStatus").assertTextEquals("Shared just now.")
+
+        // Another device adds a rule; this one takes it in the next time they meet
+        runBlocking { other.weeklyCopy.start("a", "Backups", share = true) }
+        other.repo.addRule(null, io.github.reosam.rex.data.RuleKind.Under, "50")
+        runBlocking { other.shareSettings() }
+        now += 60 * 60_000L
+        runBlocking { rex.shareSettings() }
+        now += 2 * 60_000L
+        runBlocking { rex.shareSettings() }
+        onNodeWithTag("sharingStatus").assertTextEquals("Shared just now. Changes from another device taken 2 minutes ago.")
+
+        folders.put("a", "rex-settings-PC-NAME.json", "{ \"half")
+        runBlocking { rex.shareSettings() }
+        onNodeWithTag("sharingStatus").assertTextContains("Rex can't read a file in the folder.", substring = true)
+        folders.gone += "a"
+        runBlocking { rex.shareSettings() }
+        onNodeWithTag("sharingStatus").assertTextContains("Rex can't use the folder just now.", substring = true)
+        onNodeWithTag("sharingAgain").assertTextEquals("Choose the folder again")
+        folders.gone -= "a"
+
+        onNodeWithTag("shareSettings").performScrollTo().performClick()
+        onNodeWithTag("shareSettings").assertIsOff()
+        onNodeWithTag("sharingStatus").assertDoesNotExist()
     }
 
     @Test

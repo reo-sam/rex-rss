@@ -22,12 +22,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.CopyState
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.SettingsFileException
+import io.github.reosam.rex.data.SharingTrouble
 import io.github.reosam.rex.data.WeeklyCopy
+import io.github.reosam.rex.data.agoInWords
 import io.github.reosam.rex.data.daysAgo
 import io.github.reosam.rex.data.localDate
 
@@ -179,6 +183,49 @@ private fun WeeklyCopySwitch(rex: RexApp, copies: WeeklyCopyControls) {
             Text(last ?: "Writing the first copy", style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("weeklyCopyStatus"))
         }
+        SharingSwitch(rex, copies, s)
+    }
+}
+
+/** "Share levels and rules through this folder", under the copy's switch, and how it stands. */
+@Composable
+private fun SharingSwitch(rex: RexApp, copies: WeeklyCopyControls, s: CopyState) {
+    val sharing = s.sharing
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = sharing != null, role = Role.Switch) { on -> if (on) copies.startSharing() else copies.stopSharing() }
+            .padding(vertical = 4.dp)
+            .testTag("shareSettings"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Share levels and rules through this folder", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Your other devices that share through the same folder get the same levels, rules and Not for me" +
+                    (if (rex.isPhoneOnly) ", and follow the same blogs" else "") +
+                    "; the later change wins. " + copies.sharedThrough,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = sharing != null, onCheckedChange = null)
+    }
+    if (sharing == null) return
+    val now = rex.now()
+    val said = listOfNotNull(
+        when (sharing.trouble) {
+            SharingTrouble.Folder -> "Rex can't use the folder just now."
+            SharingTrouble.Damaged -> "Rex can't read a file in the folder. It may still be arriving; Rex tries again."
+            SharingTrouble.Newer -> "A file in the folder is from a newer Rex. Update Rex here to go on sharing."
+            null -> null
+        },
+        sharing.last?.let { "Shared ${agoInWords(now, it)}." } ?: if (sharing.trouble == null) "Sharing for the first time." else null,
+        sharing.taken?.let { "Changes from another device taken ${agoInWords(now, it)}." },
+    )
+    Text(said.joinToString(" "), style = MaterialTheme.typography.bodySmall,
+        color = if (sharing.trouble == null) Color.Unspecified else MaterialTheme.colorScheme.error,
+        modifier = Modifier.testTag("sharingStatus"))
+    if (sharing.trouble == SharingTrouble.Folder && !s.failed) {
+        OutlinedButton(onClick = { copies.start() }, modifier = Modifier.testTag("sharingAgain")) { Text("Choose the folder again") }
     }
 }
 

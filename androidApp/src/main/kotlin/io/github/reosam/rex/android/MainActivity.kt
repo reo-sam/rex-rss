@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val name = withContext(Dispatchers.IO) { DocumentCopyFolder(applicationContext, tree).name }
                 rex.weeklyCopy.start(tree.toString(), name)
+                rex.shareSettings()
             }
         }
     }
@@ -78,6 +79,12 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun stop() = stopCopies { applicationContext.rex.weeklyCopy.stop() }
+
+        override fun startSharing() {
+            (application as RexApplication).background.launch { applicationContext.rex.startSharing() }
+        }
+
+        override fun stopSharing() = applicationContext.rex.weeklyCopy.stopSharing()
     }
 
     private fun stopCopies(forget: () -> Unit = {}) {
@@ -158,9 +165,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Opening the app syncs when the last sync is over 15 minutes old
+        // Opening the app takes in what other devices share, and syncs when the last sync is over 15 minutes old
         val rex = applicationContext.rex
         lifecycleScope.launch { rex.syncIfStale() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Changed here just now: into the shared file before Android sets Rex aside
+        val app = application as RexApplication
+        app.background.launch { app.rex.weeklyCopy.share() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

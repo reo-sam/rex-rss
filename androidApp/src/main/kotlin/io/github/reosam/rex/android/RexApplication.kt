@@ -17,12 +17,19 @@ import io.github.reosam.rex.listen.ListenPost
 import io.github.reosam.rex.listen.ListenSettings
 import io.github.reosam.rex.listen.ListenState
 import io.github.reosam.rex.listen.SAMPLE_ENTRY
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 @UnstableApi
 class RexApplication : Application(), ListenHost {
     lateinit var rex: RexApp
         private set
+
+    /** For work that outlives the screen that started it. */
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +45,7 @@ class RexApplication : Application(), ListenHost {
         )
         if (rex.signedIn.value) SyncScheduler.schedulePeriodic(this)
         if (rex.weeklyCopy.state.value != null) CopyScheduler.keep(this)
+        background.launch { rex.followSharing() }
     }
 
     /** What a crash report says about the app and the phone: versions and model, nothing else. */

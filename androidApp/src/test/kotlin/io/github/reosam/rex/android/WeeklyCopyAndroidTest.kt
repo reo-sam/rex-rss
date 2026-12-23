@@ -14,6 +14,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.reosam.rex.data.RuleKind
 import io.github.reosam.rex.data.WeeklyCopy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -109,6 +110,29 @@ class WeeklyCopyAndroidTest {
         // Switched off, there's nothing to do
         app.rex.weeklyCopy.stop()
         assertEquals(Result.success(), worker())
+    }
+
+    @Test
+    fun aRuleFromAnotherDeviceArrivesThroughAFolderFromThePicker() = runBlocking {
+        app.rex.startOnThisPhone()
+        assertTrue(app.rex.weeklyCopy.start(tree.toString(), "Rex"))
+        app.rex.startSharing()
+        app.rex.repo.addRule(null, RuleKind.Under, "50")
+        app.rex.shareSettings()
+        val file = File(folder, WeeklyCopy.FILE_NAME)
+        val mine = app.rex.repo.deviceId
+        val text = file.readText()
+        assertTrue("\"value\": \"50\"" in text)
+        // As a sync tool would leave it: written by another device, which made the limit 80 words
+        val later = System.currentTimeMillis() + 60_000
+        file.writeText(text.replace("\"device\": \"$mine\"", "\"device\": \"other\"")
+            .replace(Regex("\"value\": \"50\",(\\s*)\"createdAt\": \\d+,(\\s*)\"fromSuggestion\": false,(\\s*)\"at\": \\d+,(\\s*)\"by\": \"$mine\""),
+                "\"value\": \"80\", \"at\": $later, \"by\": \"other\""))
+        assertTrue("\"value\": \"80\"" in file.readText())
+        app.rex.shareSettings()
+        assertEquals(setOf("80", "50"), app.rex.repo.rules().map { it.value }.toSet())
+        assertNull(app.rex.weeklyCopy.state.value?.sharing?.trouble)
+        assertTrue(app.rex.weeklyCopy.state.value?.sharing?.taken != null)
     }
 
     private suspend fun worker(attempt: Int = 0) =

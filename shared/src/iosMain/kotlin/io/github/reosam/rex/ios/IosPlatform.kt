@@ -88,6 +88,10 @@ internal class IosPlatform(
         }
 
         override fun stop() = rex.weeklyCopy.stop()
+
+        override fun startSharing() = background.launchFinishingInBackground("Share settings") { rex.startSharing() }
+
+        override fun stopSharing() = rex.weeklyCopy.stopSharing()
     }
 
     /** Keeps the picker's delegate alive while it's open: the picker holds it only weakly. */

@@ -4,7 +4,12 @@ import java.awt.Frame
 import java.awt.FileDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
@@ -39,6 +44,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Desktop
 import java.awt.GraphicsEnvironment
 import java.awt.KeyboardFocusManager
@@ -74,6 +80,7 @@ fun main() {
             runCatching { rex.sync() }
         }
     }
+    background.launch { rex.followSharing() }
     val pictures = PictureStore(File(desktopCacheDir(), "pictures"))
     val platform = object : RexPlatform {
         // The pictures kept from the blogs go with them
@@ -107,10 +114,22 @@ fun main() {
         override val weeklyCopy = object : WeeklyCopyControls {
             override fun start() {
                 val folder = chooseCopyFolder(rex.weeklyCopy.state.value?.folder?.let(::File)) ?: return
-                background.launch { rex.weeklyCopy.start(folder.path, folder.path) }
+                background.launch {
+                    rex.weeklyCopy.start(folder.path, folder.path)
+                    rex.shareSettings()
+                }
             }
 
             override fun stop() = rex.weeklyCopy.stop()
+
+            override fun startSharing() {
+                background.launch { rex.startSharing() }
+            }
+
+            override fun stopSharing() = rex.weeklyCopy.stopSharing()
+
+            override val sharedThrough: String get() = "It needs a folder that a sync tool of yours, such as OneDrive or " +
+                "Syncthing, keeps in step between them; Rex moves no file itself."
         }
 
         override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) {
@@ -155,8 +174,20 @@ fun main() {
                 last = next
             }
         }
-        Window(onCloseRequest = ::exitApplication, state = window, title = APP_NAME, icon = windowIcon(),
+        // Closing first puts what changed here into the shared file, out of sight and without waiting long for a slow drive
+        var closing by remember { mutableStateOf(false) }
+        LaunchedEffect(closing) {
+            if (!closing) return@LaunchedEffect
+            withTimeoutOrNull(5_000) { background.launch { rex.weeklyCopy.share() }.join() }
+            exitApplication()
+        }
+        Window(onCloseRequest = { closing = true }, visible = !closing, state = window, title = APP_NAME, icon = windowIcon(),
             onPreviewKeyEvent = DesktopKeys::preview, onKeyEvent = DesktopKeys::handle) {
+            // Coming back to Rex takes in what other devices shared meanwhile; leaving it shares what changed here
+            val focused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(focused) {
+                background.launch { if (focused) rex.shareSettings() else rex.weeklyCopy.share() }
+            }
             CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
