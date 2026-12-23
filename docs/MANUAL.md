@@ -279,7 +279,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Theme:** as in the Aa panel.
 - **Listening** (Android and iPhone): how Rex reads posts aloud. See Listening below.
 - **Sync:** when Rex last synced, and Sync now. On this phone, also Fetch on mobile data.
-- **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML; Keep a weekly copy saves the file by itself. See below.
+- **Move or back up:** export your settings to a file, or import one, and export your subscriptions as OPML; Keep a weekly copy saves the file by itself, and through its folder your devices can share levels and rules. See below.
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the version you have, the licences of the fonts and code Rex includes, and a link to sponsor Rex on GitHub.
@@ -355,22 +355,42 @@ The file never holds your API key: each device signs in with a key of its own, w
 
 **Export subscriptions** saves every blog you subscribe to as an OPML file, such as rex-subscriptions-2026-12-17.opml, which any feed reader can import, Miniflux included. It works in both modes.
 
-Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import.
+Import is a copy, not a sync: a level changed on one device afterwards reaches the other only with the next export and import. To keep devices the same all the time, see Sharing levels and rules between devices below.
 
 ### A weekly copy
 
 Rex can save that file by itself, so there is always a recent one to restore from. Without Miniflux it matters most: the blogs you subscribe to are then kept nowhere but on this phone. Settings → Move or back up → **Keep a weekly copy**, off until you switch it on, asks for a folder and writes the first copy there at once. After that:
 
-- The copy is `rex-settings.json`, the same file Export writes, and like it never holds your API key. Each week's replaces the last, and the one before it is kept as `rex-settings-previous.json`.
+- The copy is `rex-settings.json`, the same file Export writes, and like it never holds your API key. Each week's replaces the last, and the one before it is kept as `rex-settings-previous.json`. If another device of yours keeps its copy in the same folder, the file holds the levels and rules of both, each as last changed.
 - On Android, Rex writes it about once a week, when the phone has been lying unused for a while, such as overnight.
 - On iPhone there is no folder to choose: the copy is in the Files app, under On My iPhone → Rex. Rex writes it when you open Rex, or when iOS lets it fetch in the background, once the last copy is a week old. Deleting Rex deletes that folder too, so copy the file to iCloud Drive or a computer now and then; Rex doesn't use iCloud itself.
 - On Windows and Linux, Rex suggests a Rex folder in your Documents. It writes the copy when it starts, or while it is open, once the last one is a week old.
 - Under the switch, Settings says when the last copy was made. If Rex can't write one, because the folder was deleted or the memory card taken out, that line says so and offers to choose the folder again (on iPhone, to try again). Nothing else tells you: Rex sends no notifications.
 - Switching it off forgets the folder; the copies already there stay. So does signing out, starting over or changing to another server, which empties Rex.
 
-**Which folder:** a folder on the phone itself is lost with the phone, or when the phone is reset, and one on a computer with its disk. Choose one on a memory card, or one that another app, such as Syncthing, Nextcloud or, on Windows, OneDrive, copies somewhere else, or copy the file elsewhere yourself now and then. Android doesn't let an app use the whole of its storage or the Downloads folder itself, so choose or make a folder inside, such as Rex in Documents. Give each device a folder of its own: two devices writing to one folder replace each other's copy.
+**Which folder:** a folder on the phone itself is lost with the phone, or when the phone is reset, and one on a computer with its disk. Choose one on a memory card, or one that another app, such as Syncthing, Nextcloud or, on Windows, OneDrive, copies somewhere else, or copy the file elsewhere yourself now and then. Android doesn't let an app use the whole of its storage or the Downloads folder itself, so choose or make a folder inside, such as Rex in Documents. Android itself offers only some apps' folders: OneDrive's and Google Drive's can't be chosen. Two devices may use one folder. The file then has the levels, rules and blogs of both, but the theme, text settings and opened posts only of the one that wrote last; if you want those from each device, give each a folder of its own.
 
-**To restore from it on a new phone,** or on this one after a reset: get `rex-settings.json` onto the phone, install Rex, choose "Start on this phone" and the level for new blogs, then "Import Rex settings", and pick the file. Your blogs, their levels, your rules and the rest are back, and the posts arrive as they're fetched. With Miniflux, sign in and wait for the first sync, then import the file in Settings → Move or back up. Restore first and switch the weekly copy on again afterwards: a new, empty Rex's own copy would otherwise take the old one's place in the folder. If the newest copy is no good, `rex-settings-previous.json` works the same way.
+**To restore from it on a new phone,** or on this one after a reset: get `rex-settings.json` onto the phone, install Rex, choose "Start on this phone" and the level for new blogs, then "Import Rex settings", and pick the file. Your blogs, their levels, your rules and the rest are back, and the posts arrive as they're fetched. With Miniflux, sign in and wait for the first sync, then import the file in Settings → Move or back up. Restore first and switch the weekly copy on again afterwards: the levels, rules and blogs in the file would survive a new, empty Rex's copy, but its theme, text settings and opened posts would take the old ones' place. If the newest copy is no good, `rex-settings-previous.json` works the same way.
+
+### Sharing levels and rules between devices
+
+A blog you move to Quiet on your phone can move on your computer too. Under Keep a weekly copy, switch on **Share levels and rules through this folder** on each device, with the same folder. It is off until you do, and a folder used only for backups never changes this device's levels.
+
+Rex moves no file between devices: something of yours has to keep the folder in step, and which is up to you. On Windows, OneDrive does it for any folder inside it. On Android, OneDrive's and Google Drive's own folders can't be chosen, so use an app that keeps a folder on the phone in step, such as Syncthing or one that syncs a folder with OneDrive or Drive. On iPhone, see below.
+
+**What is shared:** each blog's level and its place on Front, "Always load full article", your rules, Not for me, and your answers to Rex's suggestions, so one you declined isn't offered again on another device. Without Miniflux, the blogs you follow too: a blog added or unsubscribed on one device is added or unsubscribed on the others. A device that uses Miniflux lists its blogs for the others, but follows only what the server has. Theme, text, listening, reading positions and the posts you've opened stay each device's own, and your API key is never in the file.
+
+**The later change wins.** Every change carries its time, by the clock of the device it was made on, so the devices' clocks should be right. A rule you delete, or Not for me taken back, goes from the other devices as well. Rex remembers a removal for 90 days: a device that wasn't opened for longer can bring back what you removed meanwhile.
+
+**The first time,** the levels of both devices are put together the same way: where they differ, the one changed last stays. A blog that nobody moved, on the level where new blogs start, gives way to a level you chose on another device.
+
+**When:** Rex looks at the folder when you open it or come back to it and with every sync, and writes a change there about 30 seconds after you make it, or when you leave Rex. The rest is up to the app that syncs the folder. Under the switch, Settings says when this device last shared, and when it last took changes from another. If Rex can't read a file there, because only half of it has arrived, say, it leaves it alone, says so, and tries again next time.
+
+**Files such as `rex-settings-PC-NAME.json`** in the folder come from the app that syncs it, when two devices wrote at the same moment. Rex reads them too, so nothing is lost, and leaves them where they are; you can delete them. A file you saved there with Export, named for its day, isn't part of sharing.
+
+**On iPhone,** no other device reaches Rex's own folder in the Files app, so switching sharing on asks for a folder. One in iCloud Drive works, and a Windows PC reaches it with Apple's iCloud for Windows. Folders of other apps, OneDrive's among them, often can't be chosen; that is up to those apps. The weekly copy then goes to the folder you chose.
+
+Switching sharing off leaves this device's levels and rules as they are.
 
 ## Updates
 
@@ -384,7 +404,7 @@ Nothing is ever sent automatically. Under Settings → Crash reports you can rea
 
 ## Privacy
 
-With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself or the weekly copy, which goes only to the folder you chose.
+With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself or the weekly copy, which goes only to the folder you chose. If you share levels and rules through that folder, whichever app syncs it carries the file: it lists your blogs, your rules and the posts you've opened.
 
 What Rex does to keep posts from doing harm, and how to report a security problem privately, is in [SECURITY.md](https://github.com/reo-sam/rex-rss/blob/main/SECURITY.md).
 

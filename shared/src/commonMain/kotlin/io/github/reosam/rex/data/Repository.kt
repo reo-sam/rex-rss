@@ -148,7 +148,7 @@ class RexRepository(
 
     fun blogChanges(feedId: Long): Flow<Unit> =
         combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow(),
-            q.allRules().asFlow(), q.allRuleSuggestions().asFlow(), q.fullContentChangeMarker().asFlow()) { _ -> }
+            q.allRules().asFlow(), q.allRuleSuggestions().asFlow(), q.fullContentChangeMarker().asFlow(), q.feedSetting(feedId).asFlow()) { _ -> }
 
     /** Emits whenever a level, a blog or a suggestion changes, so the Levels screen redraws. */
     fun levelChanges(): Flow<Unit> =
