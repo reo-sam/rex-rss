@@ -212,7 +212,7 @@ The order changed as the app met real use. Backup of Rex’s own settings, plann
 
 Still to come, in order:
 
-1. **M8 Wider release.** Share-to-subscribe from the browser, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and a weekly copy of the settings file to a folder you choose, off until switched on, so a phone used without Miniflux has something to restore from. The Play Store is set aside: a new personal account must first run a 14-day closed test with at least 12 testers, for nothing F-Droid and Obtainium don’t already give. *Gate:* Rex is installable from F-Droid.
+1. **M8 Wider release.** Share-to-subscribe from the browser, F-Droid (its metadata is ready; the request goes in mid-June 2027, when Rex has the six months of public development F-Droid’s inclusion policy asks for), and a weekly copy of the settings file to a folder you choose, off until switched on, so a phone used without Miniflux has something to restore from. The two parts that are code, sharing a page and the weekly copy, are built; the brief is docs/tasks/M8.md. The Play Store is set aside: a new personal account must first run a 14-day closed test with at least 12 testers, for nothing F-Droid and Obtainium don’t already give. *Gate:* Rex is installable from F-Droid.
 2. **M9 Desktop reader.** Posts open inside Rex on Windows and Linux, drawn natively in Compose from the same rewritten HTML the phone shows, parsed into blocks: no web engine, so the installers stay small and Rex’s own sheets work over the post. Three parts: blocks and text; pictures, tables and the rest; reading position, Next post and Full article. All three are built; the brief is docs/tasks/M9.md. *Gate:* on the owner’s Windows PC, posts read as well as on the phone.
 3. **Later, if wanted:** Chef's Choice scoring, levels and rules kept in step across devices, a FreshRSS backend, maths.
 
@@ -228,7 +228,7 @@ For agent work, each milestone starts from a short task file: goal, screens touc
 | WebView rendering is slow or heavy on long posts | A template loaded once, JavaScript off, render budget checked in M3 (about 300 ms on reopening a post) |
 | Fetching on the phone drains the battery | Conditional requests, backoff for failing blogs, six fetches at once, an hourly WorkManager fetch that waits for Wi-Fi unless mobile data is allowed; an overnight battery check is still open |
 | Agent-written code becomes hard to maintain | Small milestones, task files, tests at each gate, human review of every merge |
-| Rex’s own state lives on one device | The settings file carries it between devices and modes |
+| Rex’s own state lives on one device | The settings file carries it between devices and modes; a weekly copy of it, if switched on, is there to restore from |
 
 - [x] Check that no app on Play, F-Droid or GitHub already uses the name Rex RSS
 - [x] Donation link: GitHub Sponsors, shown on the About screen; Rex stays free everywhere, with every feature
