@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.yield
+import kotlin.random.Random
 import kotlin.time.Clock
 
 /**
@@ -110,7 +111,7 @@ class RexRepository(
         val n = now()
         return db.transactionWithResult {
             val rows = q.feedsWithLevels().executeAsList()
-            val front = rows.filter { it.level == Level.Front.code }.sortedBy { it.frontOrder }
+            val front = rows.filter { it.level == Level.Front.code }.sortedWith(compareBy({ it.frontOrder }, { feedKey(it.feedUrl) }))
             val shelf = rows.filter { it.level == Level.Shelf.code }
             val (recent, older) = shelf.partition { it.lastShown != null && n - it.lastShown < OLDER_AFTER_MS }
 
@@ -232,9 +233,10 @@ class RexRepository(
     fun addRule(feedId: Long?, kind: RuleKind, value: String, fromSuggestion: Boolean = false): Pair<Rule, Int> =
         RuleEngine.add(db, feedId, kind, value, now(), fromSuggestion)
 
-    fun updateRule(id: Long, feedId: Long?, kind: RuleKind, value: String) = RuleEngine.update(db, id, feedId, kind, value)
+    fun updateRule(id: Long, feedId: Long?, kind: RuleKind, value: String) =
+        RuleEngine.update(db, id, feedId, kind, value, now())
 
-    fun deleteRule(id: Long) = RuleEngine.delete(db, id)
+    fun deleteRule(id: Long) = RuleEngine.delete(db, id, now())
 
     fun isDisliked(entryId: Long): Boolean = q.isDisliked(entryId).executeAsOne() > 0
 
@@ -245,13 +247,21 @@ class RexRepository(
      */
     fun toggleDislike(entryId: Long): Pair<Boolean, RuleSuggestion?> {
         val e = q.entryById(entryId).executeAsOneOrNull() ?: return false to null
+        val feed = q.feedKeyOf(e.feedId)?.takeIf { e.url.isNotBlank() }
         if (isDisliked(entryId)) {
-            q.removeDislike(entryId)
+            db.transaction {
+                val at = q.dislikedAt(entryId).executeAsOneOrNull()
+                q.removeDislike(entryId)
+                if (feed != null) q.rememberRemoved(SharedKind.Dislike, feed, e.url, changeTime(now(), at))
+            }
             return false to null
         }
-        val at = now()
-        q.addDislike(entryId, at)
-        return true to SuggestionFinder.afterDislike(db, e.feedId, at)
+        val n = now()
+        db.transaction {
+            q.addDislike(entryId, changeTime(n, feed?.let { q.removedAt(SharedKind.Dislike, it, e.url) }), "")
+            if (feed != null) q.forgetRemoved(SharedKind.Dislike, feed, e.url)
+        }
+        return true to SuggestionFinder.afterDislike(db, e.feedId, n)
     }
 
     /** The suggestion waiting for an answer on this blog, if any. */
@@ -290,7 +300,7 @@ class RexRepository(
     }
 
     /** Phone-only mode keeps read and starred here alone, with nothing to send. */
-    private val phoneOnly: Boolean get() = value(KEY_MODE) == MODE_LOCAL
+    internal val phoneOnly: Boolean get() = value(KEY_MODE) == MODE_LOCAL
 
     /**
      * Changes read status here at once and queues it for Miniflux; the next sync sends it. In phone-only
@@ -448,7 +458,10 @@ class RexRepository(
     fun alwaysFull(feedId: Long): Boolean = q.alwaysFullFor(feedId).executeAsOneOrNull() == 1L
 
     fun setAlwaysFull(feedId: Long, on: Boolean) {
-        q.setAlwaysFull(feedId, if (on) 1 else 0)
+        db.transaction {
+            val before = q.feedSetting(feedId).executeAsOneOrNull()
+            q.setAlwaysFull(feedId, if (on) 1 else 0, changeTime(now(), before?.changedAt), "")
+        }
     }
 
     /**
@@ -464,7 +477,7 @@ class RexRepository(
     /** Every blog with its level: Front in its dragged order, the others by when they last published. */
     fun levels(): List<LevelBlog> {
         val rows = q.feedsWithLevels().executeAsList()
-        val front = rows.filter { it.level == Level.Front.code }.sortedBy { it.frontOrder }
+        val front = rows.filter { it.level == Level.Front.code }.sortedWith(compareBy({ it.frontOrder }, { feedKey(it.feedUrl) }))
         return (front + rows.filter { it.level != Level.Front.code }).map {
             LevelBlog(it.id, it.title, Level.fromCode(it.level), it.lastPublished, it.byHand != 0L)
         }
@@ -476,17 +489,16 @@ class RexRepository(
      */
     fun setLevel(feedId: Long, level: Level, byHand: Boolean = true, frontIndex: Int? = null) {
         db.transaction {
-            val row = q.levelFor(feedId).executeAsOneOrNull()
+            val row = q.feedLevel(feedId).executeAsOneOrNull()
             val current = row?.let { Level.fromCode(it.level) } ?: Level.Shelf
             val wasByHand = row?.byHand == 1L
             val n = now()
             if (current != level || wasByHand != byHand) {
-                val order = if (level == Level.Front && current != Level.Front) {
-                    (q.maxFrontOrder().executeAsOne().maxOrder ?: -1L) + 1
-                } else {
-                    q.allLevels().executeAsList().firstOrNull { it.feedId == feedId }?.frontOrder ?: 0L
-                }
-                q.setLevel(feedId, level.code, if (byHand) 1 else 0, order, n)
+                val toFront = level == Level.Front && current != Level.Front
+                q.setLevel(feedId, level.code, if (byHand) 1 else 0,
+                    if (toFront) (q.maxFrontOrder().executeAsOne().maxOrder ?: -1L) + 1 else row?.frontOrder ?: 0L,
+                    changeTime(n, row?.changedAt), "",
+                    if (toFront) changeTime(n, row?.orderAt) else row?.orderAt ?: 0L, if (toFront) "" else row?.orderBy.orEmpty())
                 if (current != level) q.logLevelChange(feedId, current.code, level.code, n, if (byHand) 0 else 1)
             }
             if (byHand) q.dropWaitingSuggestionsFor(feedId)
@@ -497,10 +509,14 @@ class RexRepository(
     /** Moves a Front blog to [index] in Front's order. */
     fun moveInFront(feedId: Long, index: Int) {
         db.transaction {
-            val front = levels().filter { it.level == Level.Front }.map { it.feedId }.toMutableList()
+            val before = levels().filter { it.level == Level.Front }.map { it.feedId }
+            val front = before.toMutableList()
             if (!front.remove(feedId)) return@transaction
             front.add(index.coerceIn(0, front.size), feedId)
-            front.forEachIndexed { i, id -> q.setFrontOrder(i.toLong(), id) }
+            if (front == before) return@transaction
+            // One time for all of Front: devices take the whole order of the later drag, never half of each
+            val at = changeTime(now(), *front.map { q.feedLevel(it).executeAsOneOrNull()?.orderAt }.toTypedArray())
+            front.forEachIndexed { i, id -> q.setFrontOrder(i.toLong(), at, "", id) }
         }
     }
 
@@ -654,7 +670,7 @@ class RexRepository(
             val s = q.suggestionById(id).executeAsOneOrNull() ?: return@transaction
             if (s.state != SuggestionState.ACCEPTED || now() - (s.decidedAt ?: 0) > UNDO_FOR_MS) return@transaction
             if (level(s.feedId).code == s.toLevel) setLevel(s.feedId, Level.fromCode(s.fromLevel), byHand = false)
-            q.decideSuggestion(SuggestionState.UNDONE, now(), id)
+            q.decideSuggestion(SuggestionState.UNDONE, changeTime(now(), s.decidedAt), id)
         }
     }
 
@@ -665,6 +681,10 @@ class RexRepository(
     fun putValue(key: String, value: String) {
         q.putValue(key, value)
     }
+
+    /** This device among those sharing its settings: a random id, made once and gone when Rex is emptied. */
+    val deviceId: String
+        get() = value(KEY_DEVICE_ID) ?: Random.nextLong().toULong().toString(16).padStart(16, '0').also { putValue(KEY_DEVICE_ID, it) }
 
     var postsPerBlog: Int
         get() = value(KEY_POSTS_PER_BLOG)?.toIntOrNull()?.takeIf { it in 2..3 } ?: 2
@@ -735,12 +755,13 @@ class RexRepository(
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
             q.clearLocalFeeds(); q.clearLocalEntries()
-            q.clearTags(); q.clearSearch(); q.clearHidden(); q.clearDislikes(); q.clearRules(); q.clearRuleSuggestions()
+            q.clearTags(); q.clearSearch(); q.clearHidden(); q.clearDislikes(); q.clearRules(); q.clearRuleSuggestions(); q.clearRemoved()
             q.clearListenPositions(); q.clearListenQueue()
         }
     }
 
     companion object {
+        const val KEY_DEVICE_ID = "deviceId"
         const val KEY_POSTS_PER_BLOG = "postsPerBlog"
         const val KEY_DIGEST_PERIOD = "digestPeriod"
         const val KEY_NEW_BLOG_LEVEL = "newBlogLevel"

@@ -60,7 +60,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(8L, RexDatabase.Schema.version)
+        assertEquals(9L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -104,7 +104,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val q = db.rexQueries
-        assertEquals(8L, RexDatabase.Schema.version)
+        assertEquals(9L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -162,7 +162,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db) { 2000L }
-        assertEquals(8L, RexDatabase.Schema.version)
+        assertEquals(9L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -181,5 +181,67 @@ class MigrationTest {
         assertEquals(listOf(6L, 5L), repo.listenQueue().map { it.entryId })
         assertEquals(6L, repo.takeNextQueued())
         assertEquals(listOf(5L), repo.listenQueue().map { it.entryId })
+    }
+
+    /** The owner's phone has M8 Part 2's database (schema 8); M8 Part 3 dates what devices share. */
+    @Test
+    fun anM8DatabaseGetsTimesForWhatIsSharedAndLosesNothing() {
+        val file = Files.createTempFile("rex-v8", ".db").toFile().also { it.delete(); it.deleteOnExit() }
+        val v8 = javaClass.getResource("/schema-v8.sql")!!.readText()
+        val before = System.currentTimeMillis() / 1000 * 1000
+        DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { st ->
+                v8.lines().joinToString("\n") { it.substringBefore("--") }
+                    .split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { st.execute(it) }
+                for (id in 1..5) st.execute("INSERT INTO Feed(id, title, siteUrl, feedUrl) VALUES ($id, 'Blog $id', '', 'https://b$id.example/feed')")
+                st.execute("INSERT INTO Entry(id, feedId, title, url, published, changedAt) VALUES (7, 1, 'Open Thread 9', 'https://b1.example/7', 1, 1)")
+                // Front by hand; Digest after a suggestion; Quiet, where new blogs started; Shelf with no row
+                st.execute("INSERT INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (1, 0, 1, 1, 1000)")
+                st.execute("INSERT INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (2, 2, 0, 0, 2000)")
+                st.execute("INSERT INTO LevelChange(feedId, fromLevel, toLevel, at, automatic) VALUES (2, 1, 2, 2000, 1)")
+                st.execute("INSERT INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (3, 3, 0, 0, 3000)")
+                st.execute("INSERT INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (5, 0, 1, 0, 5000)")
+                st.execute("INSERT INTO FeedSetting(feedId, alwaysFull) VALUES (4, 1)")
+                st.execute("INSERT INTO Rule(id, feedId, kind, value, createdAt, fromSuggestion) VALUES (1, 1, 0, 'Open Thread', 4000, 1)")
+                st.execute("INSERT INTO EntryHidden(entryId, ruleId) VALUES (7, 1)")
+                st.execute("INSERT INTO Dislike(entryId, at) VALUES (7, 6000)")
+                st.execute("INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt) VALUES (2, 1, 2, 1500, 1, 2000)")
+                st.execute("INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state, decidedAt) VALUES (1, 3, 'ads', 1500, 2, 2500)")
+                st.execute("INSERT INTO LocalFeed(id, feedUrl, title, addedAt) VALUES (9, 'https://b9.example/feed', 'Nine', 900)")
+                st.execute("PRAGMA user_version = 8")
+            }
+        }
+
+        val db = jvmDatabase(file.path)
+        val repo = RexRepository(db)
+        assertEquals(9L, RexDatabase.Schema.version)
+        assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
+        })
+        // As it was
+        assertEquals(listOf(Level.Front, Level.Digest, Level.Quiet, Level.Shelf, Level.Front), (1L..5L).map { repo.level(it) })
+        assertEquals(listOf(5L, 1L), repo.levels().filter { it.level == Level.Front }.map { it.feedId })
+        assertEquals(true, repo.alwaysFull(4))
+        assertEquals("title contains Open Thread", repo.rules().single().label)
+        assertEquals(1L, repo.hidingRule(7)?.id)
+        assertEquals(true, repo.isDisliked(7))
+
+        // Dated as the database already knew; this update's time only for what had none, and 0 for a level nobody chose
+        val own = SettingsTransfer(db, repo) { 0 }.shared.own()
+        fun at(kind: SharedKind, feed: String, detail: String = "") = own.items[SharedKey(kind, feed, detail)]?.stamp?.at
+        assertEquals(listOf(1000L, 2000L, 0L, null, 5000L), (1..5).map { at(SharedKind.Level, "b$it.example/feed") })
+        assertEquals(4000L, at(SharedKind.Rule, "b1.example/feed", "title:open thread"))
+        assertEquals(6000L, at(SharedKind.Dislike, "b1.example/feed", "https://b1.example/7"))
+        assertEquals(2000L, at(SharedKind.LevelAnswer, "b2.example/feed", "1500"))
+        assertEquals(2500L, at(SharedKind.RuleAnswer, "b1.example/feed", "tag:ads"))
+        val update = at(SharedKind.AlwaysFull, "b4.example/feed")!!
+        assertEquals(true, update in before..System.currentTimeMillis(), "$update")
+        assertEquals(true, at(SharedKind.FrontOrder, "b1.example/feed")!! in before..System.currentTimeMillis())
+        assertEquals(null, at(SharedKind.FrontOrder, "b2.example/feed"))
+        assertEquals(900L, db.rexQueries.localFeedById(9).executeAsOne().addedAt)
+        assertEquals(own.device, own.items.values.map { it.stamp.by }.distinct().single(), "all this device's")
+        // The table of removals works
+        repo.deleteRule(1)
+        assertEquals(1, db.rexQueries.removedItems().executeAsList().size)
     }
 }

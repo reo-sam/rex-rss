@@ -1,0 +1,444 @@
+package io.github.reosam.rex.data
+
+import io.github.reosam.rex.GOOD_KEY
+import io.github.reosam.rex.MemoryFolders
+import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.WeeklyCopy.Companion.FILE_NAME
+import io.github.reosam.rex.data.WeeklyCopy.Companion.PREVIOUS_NAME
+import io.github.reosam.rex.local.FeedFetcher
+import io.github.reosam.rex.local.FeedResponse
+import io.github.reosam.rex.local.LocalStore
+import io.github.reosam.rex.source.RemoteFeed
+import io.github.reosam.rex.sync.FakeFeedSource
+import io.github.reosam.rex.testApp
+import io.github.reosam.rex.ui.ThemeChoice
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** "Share levels and rules through this folder" (M8 Part 3): devices with one folder between them, as a sync tool keeps it. */
+class SharingTest {
+    private val minute = 60_000L
+    private val day = 86_400_000L
+    private var now = 1_800_000_000_000L
+    private val folders = MemoryFolders()
+    private fun file(name: String = FILE_NAME) = folders.files.getValue("f")[name]
+
+    private val feed = """<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>https://x.example/</link>
+        <item><title>One</title><link>https://x.example/1</link><guid>1</guid><description>Words</description></item></channel></rss>"""
+    private val fetcher = FeedFetcher { url, _, _ -> FeedResponse.Fetched(url, null, null, null, feed.encodeToByteArray()) }
+
+    /** A phone-only Rex following [blogs], each with one post. */
+    private fun phone(vararg blogs: String): RexApp = testApp(now = { now }, folders = folders, feeds = fetcher).also { rex ->
+        rex.startOnThisPhone()
+        blogs.forEach { LocalStore(rex.db) { now }.subscribe("https://$it.example/feed", it) }
+        runBlocking { rex.sync() }
+    }
+
+    /** A Rex on a Miniflux with [blogs]; its numbers start at [from], as two servers' would differ. */
+    private fun miniflux(vararg blogs: String, from: Long = 100): Pair<RexApp, FakeFeedSource> {
+        val server = FakeFeedSource()
+        server.feeds += blogs.mapIndexed { i, b -> RemoteFeed(from + i, b, "https://$b.example/", "http://www.$b.example/feed/", 1) }
+        val rex = testApp(server, now = { now }, folders = folders)
+        runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
+        return rex to server
+    }
+
+    private fun RexApp.id(blog: String): Long = assertNotNull(followedFeed("https://$blog.example/feed"), blog).id
+    private fun RexApp.level(blog: String) = repo.level(id(blog))
+    private fun RexApp.share() = runBlocking { shareSettings() }
+    private fun RexApp.join() = runBlocking { weeklyCopy.start("f", "Rex"); weeklyCopy.startSharing(); shareSettings() }
+    private val RexApp.sharing get() = weeklyCopy.state.value?.sharing
+
+    private fun later(ms: Long = minute) { now += ms }
+
+    @Test
+    fun twoDevicesEachChangingALevelAndARuleEndEqual() {
+        val a = phone("one", "two", "three")
+        val b = phone("one", "two", "three")
+        a.join(); later(); b.join()
+        a.repo.setLevel(a.id("one"), Level.Quiet)
+        a.repo.addRule(a.id("two"), RuleKind.TitleContains, "Open Thread")
+        later()
+        b.repo.setLevel(b.id("two"), Level.Front)
+        b.repo.setLevel(b.id("one"), Level.Digest) // later than a's
+        b.repo.addRule(null, RuleKind.Under, "100")
+        b.repo.setAlwaysFull(b.id("three"), true)
+        later()
+        a.share(); b.share(); a.share()
+        for (rex in listOf(a, b)) {
+            assertEquals(listOf(Level.Digest, Level.Front, Level.Shelf), listOf("one", "two", "three").map { rex.level(it) })
+            assertEquals(setOf("title contains Open Thread", "under 100 words"), rex.repo.rules().map { it.label }.toSet())
+            assertTrue(rex.repo.alwaysFull(rex.id("three")))
+        }
+        // Settled: nothing more to write, however often they meet
+        val writes = folders.writes
+        repeat(3) { later(); a.share(); b.share() }
+        assertEquals(writes, folders.writes)
+        assertEquals(now, a.sharing?.last)
+        assertNull(a.sharing?.trouble)
+    }
+
+    @Test
+    fun removalsSpreadAndDontComeBack() {
+        val a = phone("one", "two")
+        val b = phone("one")
+        a.join(); later(); b.join()
+        assertNotNull(b.followedFeed("https://two.example/feed"))
+        val (rule, _) = a.repo.addRule(null, RuleKind.Tagged, "podcast")
+        val post = a.repo.blogPage(a.id("one"), 1, 0).single().id
+        a.repo.toggleDislike(post)
+        later(); a.share(); b.share()
+        val same = b.repo.blogPage(b.id("one"), 1, 0).single().id
+        assertTrue(b.repo.isDisliked(same))
+        assertEquals(1, b.repo.rules().size)
+
+        later()
+        b.repo.deleteRule(b.repo.rules().single().id)
+        b.repo.toggleDislike(same)
+        b.unsubscribe(b.id("two"))
+        later(); b.share(); a.share(); b.share(); a.share()
+        for (rex in listOf(a, b)) {
+            assertTrue(rex.repo.rules().isEmpty())
+            assertNull(rex.followedFeed("https://two.example/feed"))
+        }
+        assertFalse(a.repo.isDisliked(post))
+        // Made again, it is back on both
+        later()
+        a.repo.addRule(null, rule.kind, rule.value)
+        a.share(); b.share()
+        assertEquals(1, b.repo.rules().size)
+    }
+
+    @Test
+    fun undoingAnUnsubscribeTheOtherDeviceHasHeardOfBringsTheBlogBackThereToo() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join()
+        val id = a.id("one")
+        a.unsubscribe(id)
+        later(); a.share(); b.share()
+        assertNull(b.followedFeed("https://one.example/feed"))
+        a.undoUnsubscribe(id)
+        a.share(); b.share()
+        assertNotNull(b.followedFeed("https://one.example/feed"))
+        assertNotNull(a.followedFeed("https://one.example/feed"))
+    }
+
+    @Test
+    fun anEditedRuleReplacesTheOldOneOnTheOtherDevice() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join()
+        val (rule, _) = a.repo.addRule(null, RuleKind.Under, "100")
+        a.share(); b.share(); later()
+        a.repo.updateRule(rule.id, null, RuleKind.Under, "200")
+        a.share(); b.share(); a.share()
+        assertEquals(listOf("200"), a.repo.rules().map { it.value })
+        assertEquals(listOf("200"), b.repo.rules().map { it.value })
+    }
+
+    @Test
+    fun theOrderOfFrontIsTheLaterDragWhole() {
+        val a = phone("one", "two", "three"); val b = phone("one", "two", "three")
+        for (blog in listOf("one", "two", "three")) a.repo.setLevel(a.id(blog), Level.Front)
+        a.join(); later(); b.join()
+        fun RexApp.front() = repo.levels().filter { it.level == Level.Front }.map { b -> listOf("one", "two", "three").first { id(it) == b.feedId } }
+        assertEquals(listOf("one", "two", "three"), b.front())
+        a.repo.moveInFront(a.id("three"), 0); later()
+        b.repo.moveInFront(b.id("one"), 2); later()
+        a.share(); b.share(); a.share()
+        assertEquals(listOf("two", "three", "one"), a.front())
+        assertEquals(a.front(), b.front())
+    }
+
+    @Test
+    fun aPhoneAloneFollowsTheOthersBlogsAndTheirLevelsAndFetchesThemAtOnce() {
+        val a = phone("one", "two")
+        a.repo.setLevel(a.id("two"), Level.Quiet)
+        a.join(); later()
+        // A new device where new blogs start on Digest: "one", on Shelf with nothing said, stays on Shelf
+        val b = testApp(now = { now }, folders = folders, feeds = fetcher)
+        b.startOnThisPhone(Level.Digest)
+        b.join()
+        assertEquals(Level.Shelf, b.level("one"))
+        assertEquals(Level.Quiet, b.level("two"))
+        assertEquals(1, b.repo.blogPage(b.id("one"), 5, 0).size, "fetched")
+        assertEquals(now, b.sharing?.taken)
+        later(); b.share(); a.share()
+        assertEquals(Level.Shelf, a.level("one"))
+    }
+
+    @Test
+    fun aMinifluxDeviceAndAPhoneAloneShareLevelsButTheServerKeepsItsSubscriptions() {
+        val (m, _) = miniflux("one", "two")
+        val p = phone("two", "three")
+        m.repo.setLevel(m.id("two"), Level.Front)
+        m.join(); later(); p.join(); later(); m.share()
+        assertEquals(Level.Front, p.level("two"))
+        assertNotNull(p.followedFeed("https://one.example/feed"), "the phone follows the server's blogs")
+        assertNull(m.followedFeed("https://three.example/feed"), "the server's blogs are the server's to say")
+        // Unsubscribed on the phone: gone from it for good, and still on the server
+        p.unsubscribe(p.id("one"))
+        later(); p.share(); m.share(); later(200 * day); m.share(); p.share(); m.share(); p.share()
+        assertNull(p.followedFeed("https://one.example/feed"))
+        assertNotNull(m.followedFeed("https://one.example/feed"))
+        // A level for a blog the server doesn't have waits in the file, and is taken when the server gets it
+        p.repo.setLevel(p.id("three"), Level.Digest)
+        p.share(); m.share()
+        val (m2, server2) = miniflux("two", from = 500)
+        m2.join()
+        assertEquals(Level.Front, m2.level("two"))
+        server2.feeds += RemoteFeed(777, "three", "https://three.example/", "https://three.example/feed", 1)
+        runBlocking { m2.sync() }
+        m2.share()
+        assertEquals(Level.Digest, m2.level("three"))
+    }
+
+    @Test
+    fun aStartingLevelNobodyChoseNeverStandsAgainstAChoice() {
+        val a = phone("one", "two")
+        a.repo.setLevel(a.id("one"), Level.Quiet)
+        a.join(); later(30 * day)
+        val (m, server) = miniflux()
+        m.repo.newBlogLevel = Level.Front
+        server.feeds += listOf("one", "two").mapIndexed { i, b -> RemoteFeed(1L + i, b, "", "https://$b.example/feed", 1) }
+        runBlocking { m.sync() }
+        assertEquals(Level.Front, m.level("one"))
+        m.join(); a.share()
+        assertEquals(Level.Quiet, m.level("one"))
+        assertEquals(Level.Quiet, a.level("one"))
+    }
+
+    @Test
+    fun aDeclinedSuggestionIsntOfferedOnTheOtherDevice() {
+        val (a, server) = miniflux("one"); val (b, _) = miniflux("one", from = 900)
+        assertEquals(1, server.feeds.size)
+        val old = now - 500 * day
+        for (rex in listOf(a, b)) {
+            val id = rex.id("one")
+            rex.db.rexQueries.upsertEntry(id * 10, id, "Old", "https://one.example/old", "", old, old, 100, 0, 0)
+            rex.db.rexQueries.refreshLastPublished()
+        }
+        a.join(); later(); b.join()
+        val offered = a.repo.refreshSuggestions().single()
+        later()
+        assertEquals(1, b.repo.refreshSuggestions().size, "both were about to ask")
+        a.repo.dismissSuggestion(offered.id)
+        a.db.rexQueries.addRuleSuggestion(a.id("one"), RuleKind.TitleContains.code, "Links", now)
+        a.repo.answerSuggestion(a.repo.waitingSuggestion(a.id("one"))!!.id, hide = false)
+        later(); a.share(); b.share()
+        assertTrue(b.repo.waitingSuggestions().isEmpty())
+        assertTrue(b.repo.refreshSuggestions().isEmpty())
+        assertEquals(1L, b.db.rexQueries.ruleSuggestionExists(b.id("one"), RuleKind.TitleContains.code, "links").executeAsOne())
+    }
+
+    @Test
+    fun aDeviceThatOnlyBacksUpKeepsTheOthersChangeInTheFileAndItsOwnLevelsHere() {
+        val a = phone("one", "two"); val b = phone("one", "two")
+        a.join(); later()
+        runBlocking { b.weeklyCopy.start("f", "Rex") }
+        a.repo.setLevel(a.id("one"), Level.Quiet)
+        val (rule, _) = a.repo.addRule(null, RuleKind.Under, "50")
+        later(); a.share(); later()
+        b.repo.setLevel(b.id("two"), Level.Front)
+        assertTrue(runBlocking { b.weeklyCopy.write() })
+        assertEquals(Level.Shelf, b.level("one"), "nothing taken in")
+        assertTrue(b.repo.rules().isEmpty())
+        assertNull(b.sharing)
+        val inFile = b.previewSettings(file()!!).file
+        assertEquals(mapOf("https://one.example/feed" to "quiet", "https://two.example/feed" to "front"),
+            inFile.blogs.associate { it.feedUrl to it.level })
+        assertEquals(listOf(rule.value), inFile.rules.map { it.value })
+        a.share()
+        assertEquals(Level.Front, a.level("two"))
+        assertEquals(Level.Quiet, a.level("one"))
+    }
+
+    @Test
+    fun withNothingChangedOnEitherSideTheFilesArentRead() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join(); later(); a.share()
+        val reads = folders.reads
+        later(); a.share(); b.share(); b.share()
+        assertEquals(reads, folders.reads)
+        assertEquals(now, a.sharing?.last)
+        a.repo.setLevel(a.id("one"), Level.Quiet)
+        a.share()
+        assertTrue(folders.reads > reads)
+        b.share()
+        assertEquals(Level.Quiet, b.level("one"))
+    }
+
+    @Test
+    fun aConflictedCopyIsMergedAndLeftWhereItIs() {
+        val a = phone("one", "two"); val b = phone("one", "two")
+        a.join(); later(); b.join(); later()
+        // Both write at once: the sync tool keeps a's as the file and puts b's beside it
+        b.repo.setLevel(b.id("two"), Level.Front)
+        val before = file()!!
+        b.share()
+        val conflicted = file()!!
+        folders.put("f", FILE_NAME, before)
+        folders.put("f", "rex-settings-PC-NAME.json", conflicted)
+        a.repo.setLevel(a.id("one"), Level.Quiet)
+        a.share()
+        assertEquals(Level.Front, a.level("two"))
+        assertEquals(conflicted, file("rex-settings-PC-NAME.json"))
+        val merged = a.previewSettings(file()!!).file.blogs.associate { it.feedUrl to it.level }
+        assertEquals(mapOf("https://one.example/feed" to "quiet", "https://two.example/feed" to "front"), merged)
+        b.share()
+        assertEquals(Level.Quiet, b.level("one"))
+    }
+
+    @Test
+    fun aDamagedFileIsSkippedSaidAndReadAgainNextTime() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join()
+        b.repo.setLevel(b.id("one"), Level.Quiet)
+        b.share()
+        val whole = file()!!
+        val half = whole.take(whole.length / 2)
+        folders.put("f", FILE_NAME, half)
+        a.repo.addRule(null, RuleKind.Under, "50")
+        later(); a.share()
+        assertEquals(SharingTrouble.Damaged, a.sharing?.trouble)
+        assertEquals(half, file(), "half-arrived, so left alone")
+        assertEquals(Level.Shelf, a.level("one"))
+        folders.put("f", FILE_NAME, whole)
+        later(); a.share()
+        assertNull(a.sharing?.trouble)
+        assertEquals(Level.Quiet, a.level("one"))
+        b.share()
+        assertEquals(1, b.repo.rules().size)
+
+        // One that stays damaged is written over in the end
+        folders.put("f", FILE_NAME, "{ not Rex's }")
+        a.share(); later(5 * minute); a.share()
+        assertEquals("{ not Rex's }", file())
+        later(6 * minute); a.share()
+        assertNull(a.sharing?.trouble)
+        assertTrue(SettingsTransfer.isSettingsFile(file()!!))
+        // From a newer Rex: never written over by this one
+        val newer = file()!!.replace("\"version\": 1", "\"version\": 2")
+        folders.put("f", FILE_NAME, newer)
+        repeat(2) { later(day); a.share() }
+        assertEquals(SharingTrouble.Newer, a.sharing?.trouble)
+        assertEquals(newer, file())
+    }
+
+    @Test
+    fun aFolderThatCantBeReachedIsSaidAndTriedAgain() {
+        val a = phone("one")
+        a.join()
+        val shared = now
+        folders.gone += "f"
+        later(); a.repo.setLevel(a.id("one"), Level.Quiet); a.share()
+        assertEquals(SharingState(shared, null, SharingTrouble.Folder), a.sharing)
+        folders.gone -= "f"
+        a.share()
+        assertEquals(SharingState(now, null, null), a.sharing)
+        assertTrue("\"quiet\"" in file()!!)
+    }
+
+    @Test
+    fun theWeekOldCopyStaysThroughTheWeeksChanges() {
+        val a = phone("one")
+        a.join()
+        later(7 * day); runBlocking { a.weeklyCopy.writeIfDue() }
+        val previous = file(PREVIOUS_NAME)
+        a.repo.setLevel(a.id("one"), Level.Quiet); a.share(); later()
+        a.repo.setLevel(a.id("one"), Level.Front); a.share()
+        assertEquals(previous, file(PREVIOUS_NAME))
+        assertFalse(runBlocking { a.weeklyCopy.writeIfDue() }, "the week runs on")
+        val week = file()
+        later(7 * day); assertTrue(runBlocking { a.weeklyCopy.writeIfDue() })
+        assertEquals(week, file(PREVIOUS_NAME))
+    }
+
+    @Test
+    fun noKeyThemeOrReadingHistoryIsTakenAndNoKeyIsWritten() {
+        val (a, _) = miniflux("one"); val (b, _) = miniflux("one", from = 300)
+        a.setTheme(ThemeChoice.Sepia)
+        a.join(); later(); b.join(); later(); a.share()
+        assertEquals(ThemeChoice.System, b.theme.value)
+        assertFalse(GOOD_KEY in file()!!)
+        for (here in listOf("weeklyCopy", "sharedSeen")) assertFalse(here in file()!!)
+    }
+
+    @Test
+    fun switchedOffThisDeviceKeepsItsLevelsAndMovesNoMore() {
+        val a = phone("one"); val b = phone("one")
+        a.join(); later(); b.join()
+        b.weeklyCopy.stopSharing()
+        assertNull(b.sharing)
+        a.repo.setLevel(a.id("one"), Level.Quiet); a.share(); b.share()
+        assertEquals(Level.Shelf, b.level("one"))
+        runBlocking { b.weeklyCopy.startSharing() }
+        assertEquals(Level.Quiet, b.level("one"))
+        // Off with the copy, too
+        b.weeklyCopy.stop()
+        assertNull(b.weeklyCopy.state.value)
+        runBlocking { b.weeklyCopy.start("f", "Rex") }
+        assertNull(b.sharing)
+    }
+
+    @Test
+    fun aBlogWhoseFeedMovesKeepsItsPostsOnTheOtherDevice() {
+        val a = phone("old", "two"); val b = phone("old", "two")
+        a.repo.setLevel(a.id("old"), Level.Quiet)
+        a.join(); later(); b.join()
+        val id = b.id("old")
+        val moving = testAppMoving(a)
+        runBlocking { moving.fetch() }
+        assertNull(a.followedFeed("https://old.example/feed"))
+        a.share(); b.share()
+        assertEquals(id, b.id("new"), "the same blog, with its posts")
+        assertNull(b.followedFeed("https://old.example/feed"))
+        assertEquals(Level.Quiet, b.level("new"))
+        later(); b.share(); a.share()
+        assertEquals(2, a.db.rexQueries.localFeeds().executeAsList().size)
+        assertEquals(2, b.db.rexQueries.localFeeds().executeAsList().size)
+    }
+
+    /** [rex]'s fetching, where old.example answers with a permanent redirect to new.example. */
+    private fun testAppMoving(rex: RexApp) = io.github.reosam.rex.local.LocalFetch(rex.db, { url, _, _ ->
+        FeedResponse.Fetched(url, if ("old" in url) "https://new.example/feed" else null, null, null, feed.encodeToByteArray())
+    }, { now })
+
+    @Test
+    fun aFileFromARexWithoutTimesIsLeftOutOfTheMerge() {
+        val a = phone("one")
+        a.repo.addRule(null, RuleKind.Under, "50")
+        val untimed = a.exportSettings().replace(Regex("\"device\": \"[^\"]*\""), "\"device\": \"\"")
+        folders.put("f", FILE_NAME, untimed)
+        val b = phone("two")
+        b.join()
+        assertTrue(b.repo.rules().isEmpty())
+        assertEquals(untimed, file(PREVIOUS_NAME), "kept, as any copy before it is")
+        assertNull(b.sharing?.trouble)
+    }
+
+    @Test
+    fun settingUpANewDeviceFromAnOlderCopyUndoesNothingElsewhere() {
+        val a = phone("one", "two")
+        a.repo.setLevel(a.id("one"), Level.Front)
+        a.join()
+        val old = file()!!
+        later(day)
+        a.repo.setLevel(a.id("one"), Level.Quiet); a.share(); later(day)
+        val b = testApp(now = { now }, folders = folders, feeds = fetcher)
+        b.startOnThisPhone()
+        b.importSettings(b.previewSettings(old))
+        assertEquals(Level.Front, b.level("one"))
+        b.join(); a.share()
+        assertEquals(Level.Quiet, a.level("one"))
+        assertEquals(Level.Quiet, b.level("one"))
+        // An import over what is here is a change made now, and spreads
+        later()
+        a.importSettings(a.previewSettings(old)); a.share(); b.share()
+        assertEquals(Level.Front, b.level("one"))
+    }
+}

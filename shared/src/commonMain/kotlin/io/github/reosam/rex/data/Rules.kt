@@ -134,24 +134,49 @@ object RuleEngine {
     fun add(db: RexDatabase, feedId: Long?, kind: RuleKind, value: String, now: Long, fromSuggestion: Boolean = false): Pair<Rule, Int> =
         db.transactionWithResult {
             val q = db.rexQueries
-            q.insertRule(feedId, kind.code, value.trim(), now, if (fromSuggestion) 1 else 0)
-            val rule = Rule(q.lastInsertedId().executeAsOne(), feedId, kind, value.trim(), now, fromSuggestion)
+            // Deleted before, here or on another device: made again after that
+            val feed = q.feedKeyOf(feedId)
+            val at = changeTime(now, feed?.let { q.removedAt(SharedKind.Rule, it, ruleDetail(kind, value)) })
+            if (feed != null) q.forgetRemoved(SharedKind.Rule, feed, ruleDetail(kind, value))
+            insert(db, feedId, kind, value, now, fromSuggestion, Stamp(at, ""))
+        }
+
+    internal fun insert(db: RexDatabase, feedId: Long?, kind: RuleKind, value: String, createdAt: Long, fromSuggestion: Boolean, stamp: Stamp): Pair<Rule, Int> =
+        db.transactionWithResult {
+            val q = db.rexQueries
+            q.insertRule(feedId, kind.code, value.trim(), createdAt, if (fromSuggestion) 1 else 0, stamp.at, stamp.by)
+            val rule = Rule(q.lastInsertedId().executeAsOne(), feedId, kind, value.trim(), createdAt, fromSuggestion)
             apply(q, rule)
             rule to q.countHiddenBy(rule.id).executeAsOne().toInt()
         }
 
     /** Changes a rule and re-applies it: posts it no longer matches come back at once. */
-    fun update(db: RexDatabase, id: Long, feedId: Long?, kind: RuleKind, value: String) = db.transaction {
+    fun update(db: RexDatabase, id: Long, feedId: Long?, kind: RuleKind, value: String, now: Long) = db.transaction {
         val q = db.rexQueries
         val old = q.ruleById(id).executeAsOneOrNull() ?: return@transaction
-        q.updateRule(feedId, kind.code, value.trim(), id)
-        apply(q, old.toRule().copy(feedId = feedId, kind = kind, value = value.trim()))
+        val rule = old.toRule().copy(feedId = feedId, kind = kind, value = value.trim())
+        val feed = q.feedKeyOf(feedId)
+        val at = changeTime(now, old.changedAt, feed?.let { q.removedAt(SharedKind.Rule, it, ruleDetail(kind, value)) })
+        q.updateRule(feedId, kind.code, value.trim(), at, "", id)
+        if (feed != null) q.forgetRemoved(SharedKind.Rule, feed, ruleDetail(kind, value))
+        remember(q, old.toRule(), at)
+        apply(q, rule)
     }
 
     /** Deletes a rule; its posts return to where they belong at once. */
-    fun delete(db: RexDatabase, id: Long) = db.transaction {
-        db.rexQueries.unhideRule(id)
-        db.rexQueries.deleteRule(id)
+    fun delete(db: RexDatabase, id: Long, now: Long) = db.transaction {
+        val q = db.rexQueries
+        val old = q.ruleById(id).executeAsOneOrNull() ?: return@transaction
+        q.unhideRule(id)
+        q.deleteRule(id)
+        remember(q, old.toRule(), changeTime(now, old.changedAt))
+    }
+
+    /** [gone] is no longer a rule here, nor any like it: the devices sharing with this one drop it too. */
+    private fun remember(q: RexQueries, gone: Rule, at: Long) {
+        val feed = q.feedKeyOf(gone.feedId) ?: return
+        val detail = ruleDetail(gone.kind, gone.value)
+        if (rules(q).none { it.feedId == gone.feedId && ruleDetail(it.kind, it.value) == detail }) q.rememberRemoved(SharedKind.Rule, feed, detail, at)
     }
 }
 

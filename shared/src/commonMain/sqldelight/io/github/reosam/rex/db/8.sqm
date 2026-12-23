@@ -1,0 +1,41 @@
+-- Version 8 to 9 (M8 Part 3): when each setting that devices share last changed, and on which of them, and
+-- what was removed, so two devices with the same folder settle on the later change.
+--
+-- A setting keeps the time the database already has for it. Only the two that had none, "Always load full
+-- article" and the order of Front, take the time of this update. A level nobody chose (the one new blogs
+-- start on) has time 0, so it never stands against a choice made on another device.
+
+ALTER TABLE Feed ADD COLUMN addedAt INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE FeedSetting ADD COLUMN changedAt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE FeedSetting ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+UPDATE FeedSetting SET changedAt = CAST(strftime('%s', 'now') AS INTEGER) * 1000;
+
+ALTER TABLE FeedLevel ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+ALTER TABLE FeedLevel ADD COLUMN orderAt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE FeedLevel ADD COLUMN orderBy TEXT NOT NULL DEFAULT '';
+UPDATE FeedLevel SET orderAt = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE level = 0;
+UPDATE FeedLevel SET changedAt = 0
+WHERE byHand = 0 AND feedId NOT IN (SELECT LevelChange.feedId FROM LevelChange);
+
+ALTER TABLE LevelSuggestion ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE LocalFeed ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE Rule ADD COLUMN changedAt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE Rule ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+UPDATE Rule SET changedAt = createdAt;
+
+ALTER TABLE Dislike ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE RuleSuggestion ADD COLUMN changedBy TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE Removed (
+    kind TEXT NOT NULL,
+    feed TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    changedBy TEXT NOT NULL,
+    movedTo TEXT,
+    PRIMARY KEY (kind, feed, detail)
+);

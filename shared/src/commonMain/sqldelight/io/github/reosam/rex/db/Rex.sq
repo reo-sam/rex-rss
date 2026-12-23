@@ -13,7 +13,8 @@ CREATE TABLE Feed (
     feedUrl TEXT NOT NULL,
     categoryId INTEGER,
     lastPublished INTEGER,                    -- newest post, serverGone posts included
-    removed INTEGER NOT NULL DEFAULT 0        -- no longer on the server (unsubscribed)
+    removed INTEGER NOT NULL DEFAULT 0,       -- no longer on the server (unsubscribed)
+    addedAt INTEGER NOT NULL DEFAULT 0        -- when Rex first saw it; 0 for the blogs of the first sync
 );
 
 CREATE TABLE Entry (
@@ -59,10 +60,16 @@ CREATE TABLE FullContent (
     wordCount INTEGER NOT NULL DEFAULT 0      -- of content, stored so lists never parse post HTML
 );
 
+-- Shared settings (M8 Part 3): levels, rules, dislikes and answers carry the time they last changed and the
+-- id of the device that changed them (`changedBy`, empty for this one), so devices sharing a folder settle on
+-- the later change. See data/SharedItems.kt.
+
 -- Per-blog choices made in Rex (kept apart from Feed, which every sync rewrites)
 CREATE TABLE FeedSetting (
     feedId INTEGER NOT NULL PRIMARY KEY,
-    alwaysFull INTEGER NOT NULL DEFAULT 0
+    alwaysFull INTEGER NOT NULL DEFAULT 0,
+    changedAt INTEGER NOT NULL DEFAULT 0,
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 -- Read status changes made in Rex, waiting to be sent to Miniflux. One row per post: the latest wish wins.
@@ -87,13 +94,17 @@ CREATE TABLE StarOutbox (
 
 -- The blog's subscription level, set in Rex and never sent to Miniflux (kept apart from Feed, which
 -- every sync rewrites). 0 Front, 1 Shelf, 2 Digest, 3 Quiet. No row means Shelf. `byHand` is set when the
--- owner chose the level; such a blog is never suggested a move. `frontOrder` is the dragged order of Front.
+-- owner chose the level; such a blog is never suggested a move. `frontOrder` is the dragged order of Front,
+-- with a time of its own (`orderAt`). `changedAt` is 0 for a level nobody chose: the one new blogs start on.
 CREATE TABLE FeedLevel (
     feedId INTEGER NOT NULL PRIMARY KEY,
     level INTEGER NOT NULL DEFAULT 1,
     byHand INTEGER NOT NULL DEFAULT 0,
     frontOrder INTEGER NOT NULL DEFAULT 0,
-    changedAt INTEGER NOT NULL
+    changedAt INTEGER NOT NULL,
+    changedBy TEXT NOT NULL DEFAULT '',
+    orderAt INTEGER NOT NULL DEFAULT 0,
+    orderBy TEXT NOT NULL DEFAULT ''
 );
 
 -- Every level change, by hand or from an accepted suggestion
@@ -127,7 +138,8 @@ CREATE TABLE LevelSuggestion (
     toLevel INTEGER NOT NULL,
     createdAt INTEGER NOT NULL,
     state INTEGER NOT NULL DEFAULT 0,
-    decidedAt INTEGER
+    decidedAt INTEGER,
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX LevelSuggestion_feed ON LevelSuggestion(feedId, createdAt);
@@ -148,7 +160,8 @@ CREATE TABLE LocalFeed (
     failingSince INTEGER,
     lastError TEXT,
     nextFetch INTEGER NOT NULL DEFAULT 0,
-    removedAt INTEGER                         -- unsubscribed; deleted once Undo is no longer offered
+    removedAt INTEGER,                        -- unsubscribed; deleted once Undo is no longer offered
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 -- Phone-only mode: every post ever seen in a blog's feed, by the key that recognises it (GUID, link or a
@@ -181,7 +194,9 @@ CREATE TABLE Rule (
     kind INTEGER NOT NULL,
     value TEXT NOT NULL,
     createdAt INTEGER NOT NULL,
-    fromSuggestion INTEGER NOT NULL DEFAULT 0
+    fromSuggestion INTEGER NOT NULL DEFAULT 0,
+    changedAt INTEGER NOT NULL DEFAULT 0,
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 -- Which rule hides which post, kept up to date as posts arrive and rules change, so lists leave hidden
@@ -197,7 +212,8 @@ CREATE INDEX EntryHidden_rule ON EntryHidden(ruleId);
 -- Thumbs-down in the reader: "Not for me". Hides nothing by itself.
 CREATE TABLE Dislike (
     entryId INTEGER NOT NULL PRIMARY KEY,
-    at INTEGER NOT NULL
+    at INTEGER NOT NULL,
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 -- Rules suggested from dislikes. kind and value as in Rule. state: 0 waiting, 1 accepted, 2 declined.
@@ -208,7 +224,8 @@ CREATE TABLE RuleSuggestion (
     value TEXT NOT NULL,
     createdAt INTEGER NOT NULL,
     state INTEGER NOT NULL DEFAULT 0,
-    decidedAt INTEGER
+    decidedAt INTEGER,
+    changedBy TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX RuleSuggestion_feed ON RuleSuggestion(feedId, state);
@@ -232,6 +249,19 @@ CREATE TABLE ListenQueue (
     position INTEGER NOT NULL
 );
 
+-- What was removed here or on a device sharing this one's folder, so it doesn't come back from another: a
+-- rule, a dislike taken back, or (phone-only) a blog unsubscribed. `feed` is the blog's feedKey, empty for
+-- every blog; `movedTo` the new address of a blog whose feed moved.
+CREATE TABLE Removed (
+    kind TEXT NOT NULL,
+    feed TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    changedBy TEXT NOT NULL,
+    movedTo TEXT,
+    PRIMARY KEY (kind, feed, detail)
+);
+
 CREATE TABLE KeyValue (
     key TEXT NOT NULL PRIMARY KEY,
     value TEXT NOT NULL
@@ -246,6 +276,10 @@ INSERT OR REPLACE INTO Category(id, title) VALUES (?, ?);
 upsertFeed:
 INSERT OR REPLACE INTO Feed(id, title, siteUrl, feedUrl, categoryId, lastPublished, removed)
 VALUES (?, ?, ?, ?, ?, (SELECT MAX(published) FROM Entry WHERE feedId = ?), 0);
+
+-- upsertFeed starts it at 0 again, so it is put back after every one
+setFeedAddedAt:
+UPDATE Feed SET addedAt = ? WHERE id = ?;
 
 markFeedsRemovedExcept:
 UPDATE Feed SET removed = 1 WHERE id NOT IN ?;
@@ -397,7 +431,10 @@ alwaysFullFor:
 SELECT alwaysFull FROM FeedSetting WHERE feedId = ?;
 
 setAlwaysFull:
-INSERT OR REPLACE INTO FeedSetting(feedId, alwaysFull) VALUES (?, ?);
+INSERT OR REPLACE INTO FeedSetting(feedId, alwaysFull, changedAt, changedBy) VALUES (?, ?, ?, ?);
+
+feedSetting:
+SELECT * FROM FeedSetting WHERE feedId = ?;
 
 -- Outbox
 
@@ -440,10 +477,14 @@ allLevels:
 SELECT feedId, level, byHand, frontOrder FROM FeedLevel;
 
 setLevel:
-INSERT OR REPLACE INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt) VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO FeedLevel(feedId, level, byHand, frontOrder, changedAt, changedBy, orderAt, orderBy)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+feedLevel:
+SELECT * FROM FeedLevel WHERE feedId = ?;
 
 setFrontOrder:
-UPDATE FeedLevel SET frontOrder = ? WHERE feedId = ?;
+UPDATE FeedLevel SET frontOrder = ?, orderAt = ?, orderBy = ? WHERE feedId = ?;
 
 maxFrontOrder:
 SELECT MAX(frontOrder) AS maxOrder FROM FeedLevel WHERE level = 0;
@@ -458,7 +499,7 @@ SELECT * FROM LevelChange WHERE feedId = ? ORDER BY id;
 -- lastShown: the newest post no rule hides, so a blog doesn't rise on Home for a hidden post. One or two
 -- index steps per blog.
 feedsWithLevels:
-SELECT Feed.id, Feed.title, Feed.siteUrl, Feed.lastPublished,
+SELECT Feed.id, Feed.title, Feed.siteUrl, Feed.feedUrl, Feed.lastPublished,
        COALESCE(FeedLevel.level, 1) AS level, COALESCE(FeedLevel.frontOrder, 0) AS frontOrder,
        COALESCE(FeedLevel.byHand, 0) AS byHand,
        (SELECT MAX(shown.published) FROM (SELECT e.published FROM Entry e WHERE e.feedId = Feed.id
@@ -532,13 +573,16 @@ WHERE state = 1 AND decidedAt >= ?
 ORDER BY decidedAt DESC, LevelSuggestion.id DESC;
 
 decideSuggestion:
-UPDATE LevelSuggestion SET state = ?, decidedAt = ? WHERE id = ?;
+UPDATE LevelSuggestion SET state = ?, decidedAt = ?, changedBy = '' WHERE id = ?;
 
 dropWaitingSuggestion:
 DELETE FROM LevelSuggestion WHERE id = ? AND state = 0;
 
 dropWaitingSuggestionsFor:
 DELETE FROM LevelSuggestion WHERE feedId = ? AND state = 0;
+
+dropWaitingSuggestionsTo:
+DELETE FROM LevelSuggestion WHERE feedId = ? AND toLevel = ? AND state = 0;
 
 -- Settings and sync bookkeeping
 
@@ -554,49 +598,13 @@ DELETE FROM KeyValue WHERE key = ?;
 -- Settings file (export and import). Blogs are matched by feed address, posts by their link within a blog,
 -- so a file still applies after the Miniflux server is rebuilt and its numbers change.
 
-exportLevels:
-SELECT Feed.feedUrl, Feed.title, FeedLevel.level, FeedLevel.byHand, FeedLevel.frontOrder
-FROM FeedLevel JOIN Feed ON Feed.id = FeedLevel.feedId
-WHERE Feed.removed = 0
-ORDER BY Feed.id;
-
-exportAlwaysFull:
-SELECT Feed.feedUrl FROM FeedSetting JOIN Feed ON Feed.id = FeedSetting.feedId
-WHERE FeedSetting.alwaysFull = 1 AND Feed.removed = 0
-ORDER BY Feed.id;
-
-exportDecidedSuggestions:
-SELECT Feed.feedUrl, LevelSuggestion.fromLevel, LevelSuggestion.toLevel, LevelSuggestion.createdAt,
-       LevelSuggestion.state, LevelSuggestion.decidedAt
-FROM LevelSuggestion JOIN Feed ON Feed.id = LevelSuggestion.feedId
-WHERE LevelSuggestion.state != 0
-ORDER BY LevelSuggestion.id;
-
 exportOpens:
 SELECT Feed.feedUrl, Entry.url, ReadEvent.opened, ReadEvent.furthest, ReadEvent.timeSpent
 FROM ReadEvent JOIN Feed ON Feed.id = ReadEvent.feedId JOIN Entry ON Entry.id = ReadEvent.entryId
 ORDER BY ReadEvent.id;
 
--- The settings file's rules (M5): every-blog rules have no blog
-exportRules:
-SELECT Rule.feedId, Rule.kind, Rule.value, Rule.createdAt, Rule.fromSuggestion, Feed.feedUrl, Feed.title
-FROM Rule LEFT JOIN Feed ON Feed.id = Rule.feedId
-ORDER BY Rule.id;
-
-exportDislikes:
-SELECT Feed.feedUrl, Entry.url, Dislike.at
-FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId JOIN Feed ON Feed.id = Entry.feedId
-ORDER BY Dislike.at, Dislike.entryId;
-
--- Answered rule suggestions only: a waiting one is worked out afresh from the dislikes
-exportRuleSuggestions:
-SELECT Feed.feedUrl, RuleSuggestion.kind, RuleSuggestion.value, RuleSuggestion.createdAt, RuleSuggestion.state, RuleSuggestion.decidedAt
-FROM RuleSuggestion JOIN Feed ON Feed.id = RuleSuggestion.feedId
-WHERE RuleSuggestion.state != 0
-ORDER BY RuleSuggestion.id;
-
 importRuleSuggestion:
-INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO RuleSuggestion(feedId, kind, value, createdAt, state, decidedAt, changedBy) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 ruleSuggestionExists:
 SELECT COUNT(*) FROM RuleSuggestion WHERE feedId = ? AND kind = ? AND value = ? COLLATE NOCASE AND state != 0;
@@ -617,7 +625,57 @@ suggestionExists:
 SELECT COUNT(*) FROM LevelSuggestion WHERE feedId = ? AND createdAt = ?;
 
 importSuggestion:
-INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO LevelSuggestion(feedId, fromLevel, toLevel, createdAt, state, decidedAt, changedBy) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- Shared settings (M8 Part 3): what this device has of them, and taking them in from another
+
+sharedLevels:
+SELECT * FROM FeedLevel ORDER BY feedId;
+
+sharedFeedSettings:
+SELECT * FROM FeedSetting ORDER BY feedId;
+
+-- Answered suggestions only: a waiting one is worked out afresh on each device
+sharedLevelAnswers:
+SELECT * FROM LevelSuggestion WHERE state IN (1, 2, 3) ORDER BY id;
+
+sharedRuleAnswers:
+SELECT * FROM RuleSuggestion WHERE state != 0 ORDER BY id;
+
+sharedDislikes:
+SELECT Entry.feedId, Entry.url, Dislike.at, Dislike.changedBy
+FROM Dislike JOIN Entry ON Entry.id = Dislike.entryId
+ORDER BY Dislike.at, Dislike.entryId;
+
+removedItems:
+SELECT * FROM Removed ORDER BY at, kind, feed, detail;
+
+removedItem:
+SELECT at FROM Removed WHERE kind = ? AND feed = ? AND detail = ?;
+
+putRemoved:
+INSERT OR REPLACE INTO Removed(kind, feed, detail, at, changedBy, movedTo) VALUES (?, ?, ?, ?, ?, ?);
+
+deleteRemoved:
+DELETE FROM Removed WHERE kind = ? AND feed = ? AND detail = ?;
+
+clearRemoved:
+DELETE FROM Removed;
+
+takeLevelAnswer:
+UPDATE LevelSuggestion SET fromLevel = ?, toLevel = ?, state = ?, decidedAt = ?, changedBy = ? WHERE feedId = ? AND createdAt = ?;
+
+takeRuleAnswer:
+UPDATE RuleSuggestion SET state = ?, decidedAt = ?, changedBy = ? WHERE id = ?;
+
+setRuleChanged:
+UPDATE Rule SET changedAt = ?, changedBy = ? WHERE id = ?;
+
+removeDislikesOf:
+DELETE FROM Dislike WHERE entryId IN (SELECT Entry.id FROM Entry WHERE Entry.feedId = ? AND Entry.url = ?);
+
+setLocalFeedAdded:
+UPDATE LocalFeed SET addedAt = ?, changedBy = ? WHERE id = ?;
 
 -- Phone-only mode
 
@@ -830,10 +888,10 @@ rulesOfFeed:
 SELECT * FROM Rule WHERE feedId = ? ORDER BY id;
 
 insertRule:
-INSERT INTO Rule(feedId, kind, value, createdAt, fromSuggestion) VALUES (?, ?, ?, ?, ?);
+INSERT INTO Rule(feedId, kind, value, createdAt, fromSuggestion, changedAt, changedBy) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 updateRule:
-UPDATE Rule SET feedId = ?, kind = ?, value = ? WHERE id = ?;
+UPDATE Rule SET feedId = ?, kind = ?, value = ?, changedAt = ?, changedBy = ? WHERE id = ?;
 
 deleteRule:
 DELETE FROM Rule WHERE id = ?;
@@ -891,10 +949,13 @@ DELETE FROM RuleSuggestion;
 
 -- Thumbs-down: a post marked "Not for me"
 addDislike:
-INSERT OR REPLACE INTO Dislike(entryId, at) VALUES (?, ?);
+INSERT OR REPLACE INTO Dislike(entryId, at, changedBy) VALUES (?, ?, ?);
 
 removeDislike:
 DELETE FROM Dislike WHERE entryId = ?;
+
+dislikedAt:
+SELECT at FROM Dislike WHERE entryId = ?;
 
 isDisliked:
 SELECT COUNT(*) FROM Dislike WHERE entryId = ?;
@@ -932,7 +993,7 @@ ruleSuggestionById:
 SELECT * FROM RuleSuggestion WHERE id = ?;
 
 decideRuleSuggestion:
-UPDATE RuleSuggestion SET state = ?, decidedAt = ? WHERE id = ?;
+UPDATE RuleSuggestion SET state = ?, decidedAt = ?, changedBy = '' WHERE id = ?;
 
 -- Export OPML: every subscribed blog, either mode
 subscriptions:

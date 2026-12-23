@@ -155,16 +155,25 @@ class SyncEngine(
         db.transaction {
             categories.forEach { q.upsertCategory(it.id, it.title) }
             // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
-            val known = q.allFeeds().executeAsList().map { it.id }.toSet()
+            val before = q.allFeeds().executeAsList().associateBy { it.id }
+            val known = before.keys
             val startLevel = q.getValue(RexRepository.KEY_NEW_BLOG_LEVEL).executeAsOneOrNull()?.toLongOrNull()
                 ?.let { Level.fromCode(it) } ?: Level.Shelf
             feeds.forEach { q.upsertFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.categoryId, it.id) }
+            // When each was first here, for the devices sharing with this one. The blogs of a first sync have been
+            // on the server for who knows how long, so they count as older than anything said about them
+            for (f in feeds) {
+                val old = before[f.id]
+                val added = if (old != null && old.removed == 0L) old.addedAt else if (before.isEmpty()) 0L else now()
+                if (added != 0L) q.setFeedAddedAt(added, f.id)
+            }
             if (startLevel != Level.Shelf) {
                 var front = q.maxFrontOrder().executeAsOne().maxOrder ?: -1L
                 for (f in feeds) {
                     if (f.id in known || q.levelFor(f.id).executeAsOneOrNull() != null) continue
                     val order = if (startLevel == Level.Front) ++front else 0L
-                    q.setLevel(f.id, startLevel.code, 0, order, now())
+                    // Nobody chose it, so it has no time and gives way to a choice made on another device
+                    q.setLevel(f.id, startLevel.code, 0, order, 0, "", 0, "")
                 }
             }
             q.markFeedsRemovedExcept(feeds.map { it.id })

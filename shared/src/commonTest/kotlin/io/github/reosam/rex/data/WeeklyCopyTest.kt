@@ -146,7 +146,7 @@ class WeeklyCopyTest {
         copy.start("a", "Rex")
         folders.gone += "a"
         copy.write()
-        val restarted = WeeklyCopy(rex.db, rex.repo, folders, { now }) { "" }
+        val restarted = WeeklyCopy(rex.db, rex.repo, folders, { now }, SettingsTransfer(rex.db, rex.repo) { now }) { "" }
         assertEquals(CopyState("a", "Rex", last = now, failed = true), restarted.state.value)
     }
 

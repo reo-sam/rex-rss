@@ -92,6 +92,9 @@ class WeeklyCopyAndroidTest {
         lent.write("x.json", "a longer text")
         lent.write("x.json", "short")
         assertEquals("short", lent.read("x.json"))
+        val listed = lent.list().single()
+        assertEquals("x.json" to 5L, listed.name to listed.size)
+        assertEquals(File(folder, "x.json").lastModified(), listed.modified)
     }
 
     @Test
@@ -124,23 +127,30 @@ class FolderProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(arrayOf())
     override fun isChildDocument(parentDocumentId: String, documentId: String) = documentId.startsWith("$parentDocumentId/")
 
-    private fun rows(files: List<File>): Cursor = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME))
-        .apply { files.forEach { addRow(arrayOf(it.relativeTo(root).path, it.name)) } }
+    // Only what was asked for, in that order, as a real provider answers
+    private fun rows(files: List<File>, projection: Array<out String>?): Cursor {
+        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
+        return MatrixCursor(columns).apply {
+            for (file in files) addRow(columns.map { column ->
+                when (column) {
+                    Document.COLUMN_DOCUMENT_ID -> file.relativeTo(root).path
+                    Document.COLUMN_LAST_MODIFIED -> file.lastModified()
+                    Document.COLUMN_SIZE -> file.length()
+                    else -> file.name
+                }
+            })
+        }
+    }
 
     // DocumentsProvider answers a query with no cursor at all when the file isn't there
     private fun file(id: String) = File(root, id).also { if (!it.exists()) throw java.io.FileNotFoundException(id) }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        // Only what was asked for, in that order, as a real provider answers
-        val file = file(documentId)
-        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
-        return MatrixCursor(columns).apply {
-            addRow(columns.map { if (it == Document.COLUMN_DOCUMENT_ID) documentId else file.name })
-        }
+        return rows(listOf(file(documentId)), projection)
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-        rows(file(parentDocumentId).listFiles()!!.toList())
+        rows(file(parentDocumentId).listFiles()!!.toList(), projection)
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
         val file = File(file(parentDocumentId), displayName)
