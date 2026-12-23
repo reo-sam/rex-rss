@@ -3,6 +3,7 @@ package io.github.reosam.rex.ios
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.reosam.rex.App
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.ChosenFolder
 import io.github.reosam.rex.data.CrashInfo
 import io.github.reosam.rex.data.FilesAppFolder
 import io.github.reosam.rex.data.IosCrashLog
@@ -49,14 +50,20 @@ fun MainViewController(): UIViewController {
         IosApp.background.launch {
             // The weekly copy of the settings, when it is on and a week old: iOS has nothing that would run it by date
             runCatching { rex.weeklyCopy.writeIfDue() }
+            // What other devices shared meanwhile
+            rex.weeklyCopy.share()
             NetworkWatch.awaitFirstAnswer()
             runCatching { rex.syncIfStale() }
         }
     }
-    // Leaving the app asks iOS for the next background refresh (BackgroundRefresh.kt)
+    IosApp.background.launch { rex.followSharing() }
+    // Leaving the app shares what changed here just now, and asks iOS for the next background refresh (BackgroundRefresh.kt)
     val refresh = IosApp.refresh
     NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidEnterBackgroundNotification, null,
-        NSOperationQueue.mainQueue) { _ -> refresh.schedule() }
+        NSOperationQueue.mainQueue) { _ ->
+        refresh.schedule()
+        IosApp.background.launchFinishingInBackground("Share settings") { rex.weeklyCopy.share() }
+    }
     return host
 }
 
@@ -78,7 +85,7 @@ internal object IosApp {
         ))
         NetworkWatch.start()
         RexApp(iosDatabase(), KeychainSecretStore(), crashReports = crashes, appVersion = version,
-            onMobileData = { NetworkWatch.expensive }, copyFolders = { FilesAppFolder() })
+            onMobileData = { NetworkWatch.expensive }, copyFolders = { if (ChosenFolder.isAt(it)) ChosenFolder() else FilesAppFolder() })
     }
 
     /**

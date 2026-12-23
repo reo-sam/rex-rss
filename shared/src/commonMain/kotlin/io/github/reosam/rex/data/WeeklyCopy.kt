@@ -2,8 +2,11 @@ package io.github.reosam.rex.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import io.github.reosam.rex.db.RexDatabase
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +15,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The folder the weekly copy is kept in. Every call may throw: the folder can be deleted, or no longer Rex's to use. */
 interface CopyFolder {
@@ -190,11 +195,25 @@ class WeeklyCopy(
      * With sharing on, brings this device and the folder's files together: takes in what other devices changed,
      * and writes what they don't have yet. When neither side changed since the last time, it only looks at the
      * files' dates and sizes. Never throws; what went wrong is in [state], and the next call tries again.
+     *
+     * A folder on a network drive or in iCloud can keep an app waiting. So this waits [PATIENCE_MS] at most, and
+     * what was begun goes on meanwhile: a sync is never held up for longer.
      */
-    suspend fun share() = withContext(NonCancellable + Dispatchers.Default) {
+    suspend fun share() {
+        if (repo.value(KEY_FOLDER) == null || !isSharing) return
+        withTimeoutOrNull(PATIENCE_MS) {
+            sharingNow?.join()
+            meeting.launch { shareNow() }.also { sharingNow = it }.join()
+        }
+    }
+
+    private val meeting = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var sharingNow: Job? = null
+
+    private suspend fun shareNow() {
         writing.withLock {
-            val folder = repo.value(KEY_FOLDER) ?: return@withLock
-            if (!isSharing) return@withLock
+            val folder = repo.value(KEY_FOLDER) ?: return
+            if (!isSharing) return
             try {
                 if (inStep(folder)) repo.putValue(KEY_SHARED_LAST, now().toString()) else meet(folder, weekly = false)
             } catch (e: Exception) {
@@ -250,8 +269,11 @@ class WeeklyCopy(
                 mainNow = read
             }
         }
-        val sharing = isSharing
+        var sharing = false
         val (merged, taken) = db.transactionWithResult {
+            // Reading can take a while. Rex signed out or moved to another folder meanwhile: these files aren't its any more
+            check(repo.value(KEY_FOLDER) == folder) { "Another folder by now" }
+            sharing = isSharing
             val own = shared.own()
             val merged = mergeShared(own, sets, now())
             merged to if (sharing) shared.apply(own, merged) else Taken()
@@ -306,6 +328,9 @@ class WeeklyCopy(
 
         /** How long after the last change here the file is written. */
         const val SHARE_AFTER_MS = 30_000L
+
+        /** How long [share] keeps its caller waiting for the folder. */
+        const val PATIENCE_MS = 10_000L
 
         /** How long the shared file must have been unreadable, unchanged, before it is written over. */
         const val DAMAGED_FOR_MS = 10L * 60 * 1000
