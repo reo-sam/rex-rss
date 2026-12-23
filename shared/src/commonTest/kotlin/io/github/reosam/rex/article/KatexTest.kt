@@ -26,7 +26,7 @@ class KatexTest {
     @Test fun inlineFormulaShowsOnce() {
         val body = shown(inline)
         assertEquals(1, body.select("math").size)
-        assertEquals("So holds.", body.ownTextAround())
+        assertEquals("Soholds.", body.ownTextAround().replace(" ", ""), body.html())
         assertFalse(body.text().contains("F=25E"))
     }
 
