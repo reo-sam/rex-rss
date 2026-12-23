@@ -285,7 +285,7 @@ jobs:
           restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
       # The first available iPhone simulator, whichever this runner's Xcode has
-      - name: Pick an iPhone simulator and start it
+      - name: Pick an iPhone simulator
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
@@ -294,7 +294,6 @@ jobs:
                     for d in ds if d["name"].startswith("iPhone")]
           print(phones[0]["udid"])')
           xcrun simctl list devices available | grep "$id"
-          xcrun simctl bootstatus "$id" -b
           echo "REX_IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
 
       - name: Shared code for iPhone, its framework, and its tests on the simulator
@@ -308,6 +307,14 @@ jobs:
           done
           # Failures' messages: the tests' own words, never a post's or the server's
           grep -h -A2 '<failure' shared/build/test-results/iosSimulatorArm64Test/*.xml || true
+
+      # The one test class that needs a running iOS (see shared/build.gradle.kts): the folder devices share through
+      - name: The shared folder's tests, on the simulator once it is started
+        run: |
+          xcrun simctl bootstatus "$REX_IOS_SIMULATOR" -b
+          results=shared/build/test-results/iosSimulatorArm64Test
+          REX_IOS_STARTED=true ./gradlew --console=plain :shared:iosSimulatorArm64Test || { grep -h -A2 '<failure' $results/*.xml; exit 1; }
+          grep -ho '<testsuite name="[^"]*ChosenFolderTest" tests="[1-9][0-9]*" skipped="0" failures="0" errors="0"' $results/*.xml
 
       # The Xcode app (iosApp) built for the simulator and started there for 30 seconds: it must stay up,
       # write no crash report and create its database, as the Windows installer's check asks of the desktop
