@@ -52,6 +52,12 @@ interface FeedSource {
 
     /** Subscribes to a feed in [categoryId], or in the server's first category, and returns its id. */
     suspend fun createFeed(feedUrl: String, categoryId: Long?): Long = throw UnsupportedOperationException("No server")
+
+    /**
+     * Unsubscribes: the server deletes the feed with all its posts, starred ones too, and can't bring them back.
+     * A feed it no longer has counts as deleted.
+     */
+    suspend fun deleteFeed(feedId: Long): Unit = throw UnsupportedOperationException("No server")
 }
 
 /** A feed the server found at an address. */

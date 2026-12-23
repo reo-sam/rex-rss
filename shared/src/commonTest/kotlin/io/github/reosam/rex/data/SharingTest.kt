@@ -202,6 +202,57 @@ class SharingTest {
     }
 
     @Test
+    fun aBlogUnsubscribedOnAMinifluxDeviceGoesFromTheOthersOnceTheServerHasDeletedIt() {
+        val (m, server) = miniflux("one", "two")
+        val p = phone("two")
+        m.join(); later(); p.join()
+        val one = m.id("one")
+        assertNotNull(p.followedFeed("https://one.example/feed"))
+        // While Undo is offered, and when the server can't be reached, the others hear nothing
+        m.startUnsubscribing(one)
+        later(); m.share(); p.share()
+        assertNotNull(p.followedFeed("https://one.example/feed"))
+        server.offline = true
+        assertNotNull(runBlocking { m.finishUnsubscribing(one) })
+        later(); m.share(); p.share(); m.share()
+        assertNotNull(p.followedFeed("https://one.example/feed"))
+        assertNotNull(m.followedFeed("https://one.example/feed"))
+
+        server.offline = false
+        m.startUnsubscribing(m.id("one"))
+        assertNull(runBlocking { m.finishUnsubscribing(one) })
+        repeat(3) { later(); m.share(); p.share() }
+        for (rex in listOf(m, p)) {
+            assertNull(rex.followedFeed("https://one.example/feed"))
+            assertNotNull(rex.followedFeed("https://two.example/feed"))
+        }
+        // Nor does it come back once the removal is forgotten
+        repeat(3) { later(100 * day); m.share(); p.share() }
+        assertNull(p.followedFeed("https://one.example/feed"))
+
+        // Subscribed to again on the server, it is on both
+        server.feeds += RemoteFeed(900, "one", "https://one.example/", "https://one.example/feed", 1)
+        runBlocking { m.sync() }
+        later(); m.share(); p.share()
+        assertNotNull(m.followedFeed("https://one.example/feed"))
+        assertNotNull(p.followedFeed("https://one.example/feed"))
+    }
+
+    @Test
+    fun anotherServersBlogStaysWhenThisOnesIsUnsubscribed() {
+        val (m, _) = miniflux("one", "two")
+        val (other, otherServer) = miniflux("one", "two", from = 500)
+        m.join(); later(); other.join()
+        val one = m.id("one")
+        m.startUnsubscribing(one)
+        assertNull(runBlocking { m.finishUnsubscribing(one) })
+        repeat(3) { later(); m.share(); other.share() }
+        assertNull(m.followedFeed("https://one.example/feed"))
+        assertNotNull(other.followedFeed("https://one.example/feed"), "each server keeps its own subscriptions")
+        assertEquals(emptyList(), otherServer.deletions)
+    }
+
+    @Test
     fun aStartingLevelNobodyChoseNeverStandsAgainstAChoice() {
         val a = phone("one", "two")
         a.repo.setLevel(a.id("one"), Level.Quiet)

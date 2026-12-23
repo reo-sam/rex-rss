@@ -5,6 +5,7 @@ import io.github.reosam.rex.data.withoutInlineTags
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -26,7 +27,7 @@ import kotlin.time.Instant
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
  * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
- * `POST /v1/discover`, `POST /v1/feeds`, `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
+ * `POST /v1/discover`, `POST /v1/feeds`, `DELETE /v1/feeds/{id}`, `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
  */
@@ -158,6 +159,17 @@ class MinifluxSource(
             setBody(json.encodeToString(CreateFeedJson.serializer(), CreateFeedJson(feedUrl, categoryId)))
         }
     }.feedId
+
+    /**
+     * `DELETE /v1/feeds/{id}`: Miniflux 2.3.6 deletes the feed's row and answers 204; its database deletes with it
+     * every post of the feed, whatever its status or star, and their enclosures. A feed it doesn't have gets a 404
+     * with its usual JSON error, which any other server's 404 doesn't have.
+     */
+    override suspend fun deleteFeed(feedId: Long) {
+        val response = send { client.delete("$base/v1/feeds/$feedId") }
+        if (response.status.value == 404 && response.headers["Content-Type"].orEmpty().contains("json")) return
+        checkStatus(response)
+    }
 
     private suspend inline fun <reified T> call(request: () -> HttpResponse): T {
         return decode(send(request))

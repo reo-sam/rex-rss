@@ -250,8 +250,8 @@ CREATE TABLE ListenQueue (
 );
 
 -- What was removed here or on a device sharing this one's folder, so it doesn't come back from another: a
--- rule, a dislike taken back, or (phone-only) a blog unsubscribed. `feed` is the blog's feedKey, empty for
--- every blog; `movedTo` the new address of a blog whose feed moved.
+-- rule, a dislike taken back, or a blog unsubscribed in Rex (with Miniflux, once the server has deleted it).
+-- `feed` is the blog's feedKey, empty for every blog; `movedTo` the new address of a blog whose feed moved.
 CREATE TABLE Removed (
     kind TEXT NOT NULL,
     feed TEXT NOT NULL,

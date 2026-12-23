@@ -169,7 +169,7 @@ data class SettingsFile(
     )
 
     /**
-     * Something removed: a "blog" unsubscribed without Miniflux, a "rule" deleted or a "dislike" taken back.
+     * Something removed: a "blog" unsubscribed in Rex, a "rule" deleted or a "dislike" taken back.
      * [feed] is the blog's address without scheme, www. or closing slash, in lower case; empty for a rule for
      * every blog. [detail] is the rule (such as "title:open thread") or the post's link.
      */
