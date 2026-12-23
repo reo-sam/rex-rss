@@ -39,7 +39,7 @@ object DesktopKeys {
 
 /**
  * The reader's keys: Space and Page Down a screen down, Shift+Space and Page Up a screen up, the arrows a line,
- * Home and End to the post's ends, Esc back. Keys pressed quickly add up rather than cut each other short.
+ * Home and End to the post's ends, Esc back, Ctrl+plus and Ctrl+minus the text's size. Keys pressed quickly add up rather than cut each other short.
  */
 internal class ReaderKeys(
     private val list: LazyListState,
@@ -47,9 +47,23 @@ internal class ReaderKeys(
     /** One line of the body text, in pixels. */
     private val line: () -> Float,
     private val back: () -> Unit,
+    /** The text a step larger, or smaller. */
+    private val resizeText: (Int) -> Unit = {},
+    /** The reader has pressed a key that moves the post. */
+    private val moving: () -> Unit = {},
 ) {
     fun handle(e: KeyEvent): Boolean {
-        if (e.isCtrlPressed || e.isAltPressed || e.isMetaPressed) return false
+        if (e.isAltPressed || e.isMetaPressed) return false
+        if (e.isCtrlPressed) {
+            val by = when (e.key) {
+                // The plus is on the equals sign's key on many keyboards, and is meant with or without Shift
+                Key.Plus, Key.Equals, Key.NumPadAdd -> 1
+                Key.Minus, Key.NumPadSubtract -> -1
+                else -> return false
+            }
+            if (e.type == KeyEventType.KeyDown) resizeText(by)
+            return true
+        }
         val move: () -> Unit = when (e.key) {
             Key.Spacebar -> { { by(if (e.isShiftPressed) -screen() else screen()) } }
             Key.PageDown -> { { by(screen()) } }
@@ -63,7 +77,10 @@ internal class ReaderKeys(
             else -> return false
         }
         // The key going up again is the post's too, so nothing else takes it for a press
-        if (e.type == KeyEventType.KeyDown) move()
+        if (e.type == KeyEventType.KeyDown) {
+            if (e.key != Key.Escape) moving()
+            move()
+        }
         return true
     }
 
@@ -72,13 +89,13 @@ internal class ReaderKeys(
 
     /** Still to scroll. */
     private var left = 0f
-    private var moving: Job? = null
+    private var going: Job? = null
 
     private fun by(pixels: Float) {
         // Turning round starts from here, not from where the last keys were heading
         left = if (left * pixels < 0) pixels else left + pixels
-        if (moving?.isActive == true) return
-        moving = scope.launch {
+        if (going?.isActive == true) return
+        going = scope.launch {
             try {
                 list.scroll(MutatePriority.UserInput) {
                     while (abs(left) >= 0.5f) {
@@ -96,9 +113,9 @@ internal class ReaderKeys(
     }
 
     private fun to(place: suspend () -> Unit) {
-        moving?.cancel()
+        going?.cancel()
         left = 0f
-        moving = scope.launch { place() }
+        going = scope.launch { place() }
     }
 
     private companion object {

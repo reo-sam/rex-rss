@@ -3,6 +3,12 @@ package io.github.reosam.rex.desktop
 import java.awt.Frame
 import java.awt.FileDialog
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
@@ -21,16 +27,22 @@ import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.LocalPictureStore
 import io.github.reosam.rex.ui.PictureStore
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.WindowShape
 import io.github.reosam.rex.ui.desktopCacheDir
 import io.github.reosam.rex.ui.desktopLicenceText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.awt.Desktop
+import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.net.URI
+import kotlin.math.roundToInt
 
 fun main() {
     // The installed app's launcher says its version; run from the build, it's a test copy
@@ -68,8 +80,7 @@ fun main() {
             background.launch { runCatching { rex.pushOutbox() } }
         }
 
-        // Posts open in Rex, drawn from their blocks; Full article and the rest come with M9 Part 3
-        override val hasFullReader: Boolean get() = false
+        override val copyLink: (String) -> Boolean = ::copy
 
         override fun licenceText(path: String): String? = desktopLicenceText(path)
 
@@ -98,12 +109,49 @@ fun main() {
             done(runCatching { File(dialog.directory, name).readText() }.getOrNull())
         }
     }
+    val shape = WindowShape.decode(rex.repo.value(WindowShape.KEY)).within(GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.size)
     application {
-        Window(onCloseRequest = ::exitApplication, title = APP_NAME, icon = windowIcon(),
+        val window = rememberWindowState(
+            placement = if (shape.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+            size = DpSize(shape.width.dp, shape.height.dp),
+        )
+        // The window opens next time at the size it has now, kept as it changes: Windows may end the app without closing it
+        LaunchedEffect(window) {
+            var kept = shape
+            // As it stood last; null until it has opened, when the system may give it a few pixels more or less than asked,
+            // which kept would add up from one start to the next
+            var last: WindowShape? = null
+            snapshotFlow { window.placement to window.size }.collectLatest { (placement, size) ->
+                val next = when (placement) {
+                    WindowPlacement.Floating -> WindowShape(size.width.value.roundToInt(), size.height.value.roundToInt())
+                    // The size it goes back to stays what it was
+                    WindowPlacement.Maximized -> kept.copy(maximized = true)
+                    WindowPlacement.Fullscreen -> return@collectLatest
+                }
+                // Once it has settled, not at every step of a drag
+                delay(if (last == null) 1_000 else 300)
+                if (last != null && next != last) {
+                    kept = next
+                    rex.repo.putValue(WindowShape.KEY, next.encode())
+                }
+                last = next
+            }
+        }
+        Window(onCloseRequest = ::exitApplication, state = window, title = APP_NAME, icon = windowIcon(),
             onPreviewKeyEvent = DesktopKeys::preview, onKeyEvent = DesktopKeys::handle) {
             CompositionLocalProvider(LocalPictureStore provides pictures) { App(rex, platform) }
         }
     }
+}
+
+/** Puts [text] on the clipboard: false if another program holds it for longer than a moment, as Windows lets one do. */
+private fun copy(text: String): Boolean {
+    repeat(5) {
+        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+            .onSuccess { return true }
+        Thread.sleep(20)
+    }
+    return false
 }
 
 /** Rex's icon for the window and taskbar, drawn by tools/icon/make_icons.py. */

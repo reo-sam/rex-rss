@@ -1,8 +1,10 @@
 package io.github.reosam.rex.article
 
+import io.github.reosam.rex.data.ReaderPost
 import io.github.reosam.rex.data.jvmDatabase
 import io.github.reosam.rex.source.MinifluxSource
 import io.github.reosam.rex.sync.SyncEngine
+import io.github.reosam.rex.ui.DesktopReading
 import io.github.reosam.rex.ui.measureTables
 import kotlinx.coroutines.runBlocking
 import org.jsoup.Jsoup
@@ -68,6 +70,50 @@ class RealPostsTest {
         val slowest = parseMicros.sorted()
         println("RealPostsTest: blocks parsed in ${slowest[slowest.size * 95 / 100] / 1000} ms for the 95th-percentile post, ${slowest.last() / 1000} ms for the slowest")
         for ((what, n) in counts) println("RealPostsTest: $what: $n")
+        if (problems.isNotEmpty()) {
+            problems.take(80).forEach { println("RealPostsTest: $it") }
+            fail("${problems.size} problems over the real posts; the first: ${problems.first()}")
+        }
+    }
+
+    /**
+     * The desktop's reader (M9 Part 3) draws every post: 95 in 100 are on screen within [SHOWN_WITHIN_MS], opened at the
+     * top and in the middle; and each, left in the middle, is found again there to the pixel. No picture is fetched.
+     */
+    @Test
+    fun everyRealPostShowsInTimeOnTheDesktopAndIsFoundWhereItWasLeft() = runBlocking {
+        if (server.isNullOrEmpty()) {
+            println("RealPostsTest: REX_TEST_SERVER not set, nothing to do")
+            return@runBlocking
+        }
+        val posts = loadPosts()
+        assertEquals(443, posts.size, "posts")
+        val problems = mutableListOf<String>()
+        val atTop = mutableListOf<Double>()
+        val inMiddle = mutableListOf<Double>()
+        DesktopReading().use { reading ->
+            for (p in posts) {
+                val post = ReaderPost(p.id, 1, "A blog", "A post", p.url, "", 1_800_000_000_000L, false, false, p.content)
+                try {
+                    atTop += reading.open(post, null)
+                    inMiddle += reading.open(post, 0.5)
+                    val before = reading.picture()
+                    val left = reading.leave()
+                    reading.open(post, left)
+                    if (!DesktopReading.same(before, reading.picture())) problems += "post ${p.id}: left at $left, opens elsewhere"
+                } catch (e: Throwable) {
+                    problems += "post ${p.id}: drawing it threw ${e::class.simpleName}"
+                }
+            }
+        }
+        println("RealPostsTest: on the desktop, ${posts.size - problems.size} of ${posts.size} posts found where they were left")
+        for ((where, times) in listOf("at its top" to atTop, "in its middle" to inMiddle)) {
+            val sorted = times.sorted()
+            val most = sorted[sorted.size * 95 / 100]
+            println("RealPostsTest: on the desktop, a post opened $where shows in ${sorted[sorted.size / 2].toInt()} ms (median), " +
+                "${most.toInt()} ms for the 95th-percentile post, ${sorted.last().toInt()} ms for the slowest")
+            if (most > SHOWN_WITHIN_MS) problems += "a post opened $where shows in ${most.toInt()} ms, more than $SHOWN_WITHIN_MS"
+        }
         if (problems.isNotEmpty()) {
             problems.take(80).forEach { println("RealPostsTest: $it") }
             fail("${problems.size} problems over the real posts; the first: ${problems.first()}")
@@ -324,6 +370,11 @@ class RealPostsTest {
         val token = Regex("\"token\":\"([^\"]+)\"").find(r.body())!!.groupValues[1]
         assertTrue(token.isNotEmpty())
         return id to token
+    }
+
+    private companion object {
+        /** M9's brief: a post shows in under 300 ms on CI's runner, for the 95th-percentile post. */
+        const val SHOWN_WITHIN_MS = 300
     }
 
     private fun deleteApiKey(id: Long) {

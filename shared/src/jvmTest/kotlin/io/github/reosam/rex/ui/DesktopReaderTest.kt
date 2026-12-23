@@ -72,12 +72,7 @@ class DesktopReaderTest {
         open(app())
         clickLink("The opening words", "https://elsewhere.example/page")
         onNodeWithTag("postTitle").performFirstLinkClick()
-        onNodeWithTag("openInBrowser").performClick()
-        assertEquals(listOf("https://elsewhere.example/page", "https://blog1.example/5", "https://blog1.example/5"),
-            platform.opened)
-        // The bar's other buttons wait for Part 3
-        assertEquals(0, onAllNodesWithTag("fullArticle").fetchSemanticsNodes().size)
-        assertEquals(0, onAllNodesWithTag("share").fetchSemanticsNodes().size)
+        assertEquals(listOf("https://elsewhere.example/page", "https://blog1.example/5"), platform.opened)
     }
 
     @Test

@@ -90,6 +90,8 @@ class PostBodyState(
     val article: RewrittenPost = RewrittenPost(""),
     /** Closes the text options if they're open, or else leaves the post: the desktop's Esc key. */
     val back: () -> Unit = {},
+    /** Makes the text a step larger (1) or smaller (-1), as the `Aa` panel does: the desktop's Ctrl+plus and Ctrl+minus. */
+    val resizeText: (Int) -> Unit = {},
 ) {
     /** A footnote or a picture is showing over the post, which then leaves the keyboard to it. */
     var covered by mutableStateOf(false)
@@ -251,6 +253,11 @@ fun ReaderScreen(
     }
     val palette = LocalRexPalette.current
     var text by remember { mutableStateOf(rex.repo.textOptions) }
+    fun setText(options: TextOptions) {
+        if (options == text) return
+        text = options
+        rex.repo.textOptions = options
+    }
     val scope = rememberCoroutineScope()
 
     // Full article: the version the post was last read in, or the blog's "Always load full article"
@@ -258,6 +265,9 @@ fun ReaderScreen(
     var wantFull by remember(entryId) { mutableStateOf(rex.repo.opensFull(entryId, post.feedId)) }
     var loading by remember(entryId) { mutableStateOf(false) }
     var failed by remember(entryId) { mutableStateOf(0) }
+    // Where Share copies the link: how often it has, and whether the last time worked
+    var copies by remember(entryId) { mutableStateOf(0) }
+    var copied by remember(entryId) { mutableStateOf(false) }
     // After a switch the other version starts at the top; on opening, each version reopens where it was left
     var switched by remember(entryId) { mutableStateOf(false) }
     val showingFull = wantFull && fullContent != null
@@ -295,9 +305,10 @@ fun ReaderScreen(
     var disliked by remember(entryId) { mutableStateOf(rex.repo.isDisliked(entryId)) }
     var suggestion by remember(entryId) { mutableStateOf<RuleSuggestion?>(null) }
     var suggestionNote by remember(entryId) { mutableStateOf<String?>(null) }
-    val end = if (platform.hasFullReader) readerEndHtml(post.feedTitle, disliked, suggestion, suggestionNote) else ""
+    val end = ReaderEnd(post.feedTitle, disliked, suggestion, suggestionNote)
     val html = remember(entryId, palette, text, rewritten, end) {
-        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text, end)
+        readerHtml(post.copy(content = rewritten.body), palette.reader, bylineFor(post), text,
+            readerEndHtml(end.blogTitle, end.disliked, end.suggestion, end.note))
     }
     fun endAction(action: String) {
         when {
@@ -346,6 +357,7 @@ fun ReaderScreen(
             startedAt = openedAt,
             article = rewritten,
             back = { escape() },
+            resizeText = { by -> setText(text.copy(size = (text.size + by).coerceIn(TextOptions.SIZES_PX.indices))) },
         ).also { it.openAt = listenOpenAt }
     }
     LaunchedEffect(state, openNote != null, viewImage != null) { state.covered = openNote != null || viewImage != null }
@@ -362,7 +374,7 @@ fun ReaderScreen(
         // AndroidView keeps showing the first WebView after PostBody has created and loaded a new one,
         // and that first WebView has been destroyed, so it stops scrolling.
         key(state) {
-            CompositionLocalProvider(LocalReaderText provides text) {
+            CompositionLocalProvider(LocalReaderText provides text, LocalReaderEnd provides end) {
                 PostBody(state, html, palette.background, Modifier.fillMaxSize())
             }
         }
@@ -394,7 +406,8 @@ fun ReaderScreen(
                     modifier = Modifier.padding(bottom = 6.dp).testTag("findResult"),
                 )
             }
-            FullArticleError(failed)
+            BriefNote("Couldn't load the full article", failed, "fullArticleError")
+            BriefNote(if (copied) "Link copied" else "Couldn't copy the link", copies, "linkCopied")
             // Debug builds: how long this post took to show at its saved place, under its last line
             val renderMs = state.renderMs
             if (platform.isDebugBuild && atEnd && renderMs != null) {
@@ -417,7 +430,6 @@ fun ReaderScreen(
                     fullArticle = showingFull,
                     fullArticleEnabled = !loading && (fullContent != null || post.url.isNotBlank()),
                     canShare = post.url.isNotBlank(),
-                    showFullArticle = platform.hasFullReader,
                     onToggleRead = {
                         read = !read
                         rex.repo.setRead(entryId, read)
@@ -436,11 +448,13 @@ fun ReaderScreen(
                             else -> { wantFull = true; loadFull() }
                         }
                     },
-                    onShare = { platform.share(post.title, post.url) },
-                    onOpenInBrowser = if (platform.hasFullReader) null else {
-                        { platform.openUrl(post.url) }
+                    onShare = {
+                        val copy = platform.copyLink
+                        if (copy == null) platform.share(post.title, post.url)
+                        else { copied = copy(post.url.trim()); copies++ }
                     },
-                    listen = if (listen != null && listenOn && platform.hasFullReader) ListenButton(
+                    shareLabel = if (platform.copyLink == null) "Share" else "Copy link",
+                    listen = if (listen != null && listenOn) ListenButton(
                         here = here != null,
                         playing = here?.playing == true,
                         onClick = {
@@ -499,7 +513,7 @@ fun ReaderScreen(
             val theme by rex.theme.collectAsState()
             TextOptionsPanel(
                 options = text,
-                onChange = { text = it; rex.repo.textOptions = it },
+                onChange = ::setText,
                 theme = theme,
                 onTheme = rex::setTheme,
                 onClose = onDismissTextOptions,
@@ -519,30 +533,30 @@ private class ReaderVisit {
     }
 }
 
-/** "Couldn't load the full article", shown for a few seconds after each failure ([failures] counts them). */
+/** [words] over the bar for a few seconds, each time [times] goes up. */
 @Composable
-private fun FullArticleError(failures: Int) {
+private fun BriefNote(words: String, times: Int, tag: String) {
     var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(failures) {
-        if (failures == 0) return@LaunchedEffect
-        visible = true
-        delay(FULL_ARTICLE_ERROR_MS)
+    LaunchedEffect(times) {
+        visible = times > 0
+        if (times == 0) return@LaunchedEffect
+        delay(BRIEF_NOTE_MS)
         visible = false
     }
     if (visible) {
         Surface(
-            modifier = Modifier.padding(bottom = 8.dp).testTag("fullArticleError"),
+            modifier = Modifier.padding(bottom = 8.dp).testTag(tag),
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.inverseSurface,
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         ) {
-            Text("Couldn't load the full article", maxLines = 1,
+            Text(words, maxLines = 1,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }
 
-private const val FULL_ARTICLE_ERROR_MS = 4_000L
+private const val BRIEF_NOTE_MS = 4_000L
 
 /**
  * The reader's floating bar: one row of five icons, the same on every post whatever the blog's name.
@@ -562,11 +576,10 @@ fun ReaderBar(
     onFullArticle: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
-    showFullArticle: Boolean = true,
     /** The Listen button (M7), between Full article and Share; null when Settings has it off or the platform can't read aloud. */
     listen: ListenButton? = null,
-    /** Opens the post on its site, in place of Share; null where the bar shares it instead. */
-    onOpenInBrowser: (() -> Unit)? = null,
+    /** What Share is called: "Copy link" where that is what it does. */
+    shareLabel: String = "Share",
 ) {
     Surface(
         modifier = modifier.testTag("readerBar"),
@@ -582,12 +595,11 @@ fun ReaderBar(
             BarIcon(if (starred) RexIcons.Star else RexIcons.StarOutline,
                 if (starred) "Unstar" else "Star", "starToggle", onClick = onToggleStar)
             BarIcon(RexIcons.Next, "Next post", "nextPost", enabled = hasNext, onClick = onNext)
-            if (showFullArticle) BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
+            BarIcon(if (fullArticle) RexIcons.ArticleFull else RexIcons.Article,
                 if (fullArticle) "Show feed version" else "Load full article", "fullArticle",
                 enabled = fullArticleEnabled, onClick = onFullArticle)
             listen?.let { ListenBarIcon(it) }
-            if (onOpenInBrowser == null) BarIcon(RexIcons.Share, "Share", "share", enabled = canShare, onClick = onShare)
-            else BarIcon(RexIcons.OpenInBrowser, "Open in browser", "openInBrowser", enabled = canShare, onClick = onOpenInBrowser)
+            BarIcon(RexIcons.Share, shareLabel, "share", enabled = canShare, onClick = onShare)
         }
     }
 }
