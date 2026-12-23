@@ -2,7 +2,7 @@
 
 A calm feed reader for Android, Windows, Linux and (sideloaded) iPhone, with no unread counts. Home lists blogs, not posts, sorted by when each last published. Each blog sits at a level (Front, Shelf, a weekly or monthly Digest, or Quiet), and Rex may suggest a move, which happens only if you accept it. The reader remembers its place, opens footnotes in a sheet, turns embedded videos into cards, lets you zoom into images, and runs no scripts from posts. Filters hide what you never want to see, each hidden post still a tap away with its reason, and search finds any post by a word in its text. If you switch it on, Rex also reads posts aloud with your phone's own voices, offline, on Android and iPhone.
 
-Rex works on its own, fetching each blog itself, or with your [Miniflux](https://miniflux.app) server, which keeps several devices in step.
+Rex works on its own, fetching each blog itself, or with your [Miniflux](https://miniflux.app) server, which keeps several devices in step. Either way, it can keep a weekly copy of your settings in a folder you choose, and share your levels and rules with your other devices through it, when your own sync app keeps that folder in step.
 
 <p>
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-home.png" width="200" alt="Home: blogs, not posts">
@@ -15,7 +15,7 @@ Rex works on its own, fetching each blog itself, or with your [Miniflux](https:/
 
 Rex doesn't update itself. To be told of new versions and install them in a tap, add it to [Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/reo-sam/rex-rss), which follows this repository's releases.
 
-On Windows and Linux, Rex shows Home, levels, the Digest and posts like the phone app, with or without Miniflux. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
+On Windows and Linux, Rex shows Home, levels, the Digest and posts like the phone app, with or without Miniflux, and draws posts itself, with no browser inside it. The Windows installer isn't signed: on first run SmartScreen says "Windows protected your PC"; choose **More info**, then **Run anyway**. Your sign-in and data stay in `%APPDATA%\Rex` across upgrades.
 
 CI also builds every push; its runs carry a debug APK (`rex-android-debug-apk`), the `.msi` and the `.deb` as artifacts, and the iPhone `.ipa` (`rex-ios-ipa`) when shared or iOS code changed. Test builds carry the next release's version with `-dev.<run>`, and install over the last release.
 
