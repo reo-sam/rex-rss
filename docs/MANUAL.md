@@ -56,12 +56,13 @@ Sharing a page fetches only that page and the feeds it points to; with Miniflux,
 **Unsubscribe** is on each blog's page. The blog goes from Rex at once, and Undo brings it back for a few seconds, as it was.
 
 - **On this phone,** the blog's posts and level are deleted from the phone when Undo has run out.
-- **With Miniflux,** Rex first says what will happen and asks. When Undo has run out, it tells your server, which deletes the blog and all its posts, read or unread, starred ones too. That can't be taken back, so Rex deletes its own copy as well. If you subscribe to the blog again, only the posts its feed still lists come back, unread and without their stars.
+- **With Miniflux,** Rex tells your server only when Undo has run out. The server then deletes the blog and all its posts, read or unread, saved (starred) ones too, and that can't be taken back. So if the blog has saved posts, Rex first says how many would go and asks. Rex deletes its own copy last, once the server has deleted the blog. If you subscribe to the blog again later, only the posts its feed still lists come back, unread and without their stars.
 
-With Miniflux, three things can come between:
+With Miniflux, a few things can come between:
 
-- **You close Rex while Undo is showing.** Your server hasn't been told anything. The blog stays out of sight, and Rex offers Undo again when you next open it. No sync in the background tells the server in the meantime.
-- **Your server can't be reached, or refuses.** The blog is back in Rex, with its level and posts, and a message says why. Rex doesn't try again by itself; unsubscribe again when you're online.
+- **You close Rex while Undo is showing.** Your server hasn't been told anything. The blog stays out of sight, and Rex offers Undo again when you next open it.
+- **You're offline, or your server is in trouble.** The blog and its posts stay out of sight, in Search and Everything too, and Rex asks the server again at every sync until it's done. To keep the blog after all, add it again before that.
+- **Your server refuses,** because the API key was revoked, say. The blog is back in Rex, with its level and posts, and a message says why. Rex doesn't ask again by itself.
 - **You remove the blog on Miniflux's own pages instead.** It leaves Home and Levels with the next sync, but Search and Everything still find the posts Rex had kept.
 
 ## On this phone, without Miniflux
