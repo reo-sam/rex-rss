@@ -38,6 +38,7 @@ import io.github.reosam.rex.data.RuleSuggestion
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import io.github.reosam.rex.data.ageLabel
 import io.github.reosam.rex.data.readingTimeLabel
@@ -55,7 +56,10 @@ fun BlogScreen(
     feedId: Long,
     onOpenPost: (Long) -> Unit,
     onOpenSite: (String) -> Unit,
-    /** Phone-only mode: unsubscribes, with Undo offered by the caller. Null hides it. */
+    /**
+     * Unsubscribes, with Undo offered by the caller. With Miniflux the page first says what the server will delete
+     * and asks. Null hides it.
+     */
     onUnsubscribe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** "Hide posts like this…" from a post's menu; null: no menu. */
@@ -164,8 +168,25 @@ fun BlogScreen(
                     }
                 }
                 if (onUnsubscribe != null) {
-                    TextButton(onClick = onUnsubscribe, modifier = Modifier.testTag("unsubscribe")) {
+                    var asking by remember(feedId) { mutableStateOf(false) }
+                    TextButton(onClick = { if (rex.isPhoneOnly) onUnsubscribe() else asking = true }, modifier = Modifier.testTag("unsubscribe")) {
                         Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (asking) {
+                        AlertDialog(
+                            onDismissRequest = { asking = false },
+                            title = { Text("Unsubscribe from ${feed?.title.orEmpty()}?") },
+                            text = {
+                                Text("Your Miniflux server deletes the blog and all its posts, starred ones too, and Rex " +
+                                    "deletes its copy. You can undo it for a few seconds. After that the posts can't be brought back.")
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { asking = false; onUnsubscribe() }, modifier = Modifier.testTag("confirmUnsubscribe")) {
+                                    Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+                                }
+                            },
+                            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+                        )
                     }
                 }
                 suggestion?.let { s ->

@@ -18,6 +18,7 @@ import io.github.reosam.rex.local.FeedFetchException
 import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.local.FeedResponse
 import io.github.reosam.rex.local.parseOpml
+import io.github.reosam.rex.sync.FakeFeedSource
 import io.github.reosam.rex.testApp
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -142,6 +143,84 @@ class SubscriptionsUiTest {
         onNodeWithText("Undo").performClick()
         waitUntil(timeoutMillis = 5_000) { rex.repo.home(3).any { it.title == "Dogs daily" } }
         assertEquals(dogs, rex.subscribedAt("https://dogs.example/feed"))
+    }
+
+    private val server = FakeFeedSource().apply {
+        addFeed(1, "Dogs daily"); addEntry(1, 1, published = 1_799_000_000_000L, starred = true)
+        addFeed(2, "Cats weekly"); addEntry(2, 2, published = 1_799_000_000_000L)
+    }
+
+    private fun withMiniflux(): RexApp = testApp(server).also { rex ->
+        runBlocking { rex.signIn("http://100.64.0.1", GOOD_KEY); rex.sync() }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.waitForText(text: String) =
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(androidx.compose.ui.test.hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.unsubscribeFromDogs() {
+        onNodeWithTag("unsubscribe").performClick()
+        onNodeWithText("Your Miniflux server deletes the blog and all its posts, starred ones too", substring = true).assertExists()
+        onNodeWithTag("confirmUnsubscribe").performClick()
+        waitForText("Unsubscribing from Dogs daily")
+    }
+
+    @Test
+    fun withMinifluxUnsubscribeSaysWhatTheServerDeletesAndOffersUndo() = runComposeUiTest {
+        val rex = withMiniflux()
+        setContent { App(rex, RecordingPlatform()) }
+        waitForText("Dogs daily")
+        onNodeWithText("Dogs daily").performClick()
+        // Cancelled: nothing happens
+        onNodeWithTag("unsubscribe").performClick()
+        onNodeWithText("Cancel").performClick()
+        onNodeWithTag("confirmUnsubscribe").assertDoesNotExist()
+        assertTrue(rex.repo.home(3).any { it.title == "Dogs daily" })
+
+        unsubscribeFromDogs()
+        assertTrue(rex.repo.home(3).none { it.title == "Dogs daily" })
+        assertEquals(emptyList(), server.deletions)
+        onNodeWithText("Undo").performClick()
+        waitUntil(timeoutMillis = 5_000) { rex.repo.home(3).any { it.title == "Dogs daily" } }
+        mainClock.advanceTimeBy(60_000)
+        waitForIdle()
+        assertEquals(emptyList(), server.deletions)
+    }
+
+    @Test
+    fun withMinifluxTheServerIsToldWhenUndoHasRunOutAndAFailureIsSaid() = runComposeUiTest {
+        val rex = withMiniflux()
+        setContent { App(rex, RecordingPlatform()) }
+        waitForText("Dogs daily")
+        // From one of its posts: with the blog leaving, Back would have nothing to show, so Home is next
+        onNodeWithText("Post 1").performClick()
+        onNodeWithTag("readerBlogName").performClick()
+        server.offline = true
+        unsubscribeFromDogs()
+        onNodeWithTag("tabHome").assertExists()
+        mainClock.advanceTimeBy(11_000)
+        waitForText("Couldn't unsubscribe from Dogs daily, so it's back in Rex. Couldn't reach the server.")
+        assertTrue(rex.repo.home(3).any { it.title == "Dogs daily" })
+
+        server.offline = false
+        mainClock.advanceTimeBy(11_000)
+        waitForText("Dogs daily")
+        onNodeWithText("Dogs daily").performClick()
+        unsubscribeFromDogs()
+        mainClock.advanceTimeBy(11_000)
+        waitUntil(timeoutMillis = 5_000) { server.deletions == listOf(1L) && rex.repo.feed(1) == null }
+        onNodeWithText("Cats weekly").assertExists()
+    }
+
+    @Test
+    fun withMinifluxARexClosedBeforeUndoRanOutOffersItAgain() = runComposeUiTest {
+        val rex = withMiniflux()
+        rex.startUnsubscribing(1)
+        setContent { App(rex, RecordingPlatform()) }
+        waitForText("Unsubscribing from Dogs daily")
+        assertEquals(emptyList(), server.deletions)
+        onNodeWithText("Undo").performClick()
+        waitForText("Dogs daily")
+        assertEquals(emptyList(), server.deletions)
     }
 
     @Test
