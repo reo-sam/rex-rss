@@ -78,7 +78,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     // The space under the byline is the first block's (readerCss: header)
     val lines = remember(state) { readerLines(readerBlocks(state.article.body, state.post.url), above = 1.6f) }
     val places = remember(lines) { ReaderPlaces(listOf(HEADER_EMS) + lines.map(::roughHeight) + END_EMS) }
-    val list = rememberLazyListState(remember(state) { state.initialFraction?.let { places.at(it).first } ?: 0 })
+    val list = rememberLazyListState(remember(state) { state.initialFraction?.let { places.itemAt(it) } ?: 0 })
     // The place the post opens at, and the one it keeps while its text is set anew
     val keeper = remember(state) { PlaceKeeper(places, list, state.initialFraction) }
     val clock = remember(state) { TimeSource.Monotonic.markNow() }

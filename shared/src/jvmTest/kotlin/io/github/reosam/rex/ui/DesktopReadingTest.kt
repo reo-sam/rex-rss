@@ -37,4 +37,20 @@ class DesktopReadingTest {
             }
         }
     }
+
+    /** The window's top or bottom then stands in the space above the title or under the last line, where no words tell one place from another. */
+    @Test
+    fun aPostHardlyLongerThanTheWindowIsFoundAgainToo() = DesktopReading().use { reading ->
+        var scrolled = 0
+        for (length in 9..14) for (place in listOf(0.1, 0.5, 0.9)) {
+            val p = post(1, 0).copy(content = "<p>A line.</p>".repeat(length))
+            reading.open(p, place)
+            val before = reading.picture()
+            val left = reading.leave()
+            if (left > 0.0) scrolled++
+            reading.open(p, left)
+            assertTrue(DesktopReading.same(before, reading.picture()), "$length lines at $place, left at $left, open elsewhere")
+        }
+        assertTrue(scrolled in 1..17, "some of them fit and some don't: $scrolled")
+    }
 }

@@ -1,7 +1,7 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -22,30 +22,54 @@ import kotlin.time.Duration.Companion.milliseconds
 // words and pictures alone. So the place is found again exactly, whatever the window's size and the text's are
 // by then.
 
-/** The share of the post each item of its list takes up, from [heights], reckoned in ems. */
-internal class ReaderPlaces(heights: List<Float>) {
-    private val above = DoubleArray(heights.size + 1).also { a -> heights.forEachIndexed { i, h -> a[i + 1] = a[i] + if (h.isFinite()) maxOf(h, 0.1f) else 1f } }
+/**
+ * The share of the post each item of its list takes up, from [heights], reckoned in ems. The space above the first
+ * item and under the last, [top] and [bottom], counts as well: a post hardly longer than the window scrolls through
+ * little else.
+ */
+internal class ReaderPlaces(heights: List<Float>, top: Float = READER_TOP_PADDING_PX / PIXELS, bottom: Float = READER_BOTTOM_PADDING_PX / PIXELS) {
+    /** How much of the post is above each part of it: the space above, every item, the space below. */
+    private val above = (listOf(top) + heights + bottom).let { parts ->
+        DoubleArray(parts.size + 1).also { a -> parts.forEachIndexed { i, h -> a[i + 1] = a[i] + if (h.isFinite()) maxOf(h, 0.1f) else 1f } }
+    }
     private val total get() = above.last()
 
-    /** The item that is [fraction] of the way through the post, and how far down that item, 0 to 1. */
-    fun at(fraction: Double): Pair<Int, Double> {
+    /** The part that is [fraction] of the way through the post, and how far down that part, 0 to 1. */
+    private fun at(fraction: Double): Pair<Int, Double> {
         val place = fraction.coerceIn(0.0, 1.0) * total
-        val item = (above.indexOfLast { it <= place }).coerceIn(0, above.size - 2)
-        return item to ((place - above[item]) / (above[item + 1] - above[item])).coerceIn(0.0, 1.0)
+        val part = above.indexOfLast { it <= place }.coerceIn(0, above.size - 2)
+        return part to ((place - above[part]) / (above[part + 1] - above[part])).coerceIn(0.0, 1.0)
+    }
+
+    /** The item to begin with for [fraction]: the one there, or the nearest. */
+    fun itemAt(fraction: Double): Int = (at(fraction).first - 1).coerceIn(0, above.size - 4)
+
+    /** A part of the post now laid out: where it begins, in pixels below the window's top, and its height. */
+    private class Shown(val part: Int, val y: Int, val size: Int)
+
+    private fun shown(info: LazyListLayoutInfo): List<Shown> {
+        val items = info.visibleItemsInfo.map { Shown(it.index + 1, it.offset - info.viewportStartOffset, it.size) }
+        val first = items.firstOrNull() ?: return emptyList()
+        val last = items.last()
+        return buildList {
+            if (first.part == 1) add(Shown(0, first.y - info.beforeContentPadding, info.beforeContentPadding))
+            addAll(items)
+            if (last.part == info.totalItemsCount) add(Shown(last.part + 1, last.y + last.size, info.afterContentPadding))
+        }
     }
 
     /** How far through the post the place [y] pixels below the window's top is, 0 to 1. */
-    private fun through(y: Double, items: List<LazyListItemInfo>, windowTop: Int): Double {
-        val item = items.lastOrNull { it.offset - windowTop <= y } ?: return above[items.first().index] / total
-        val down = if (item.size <= 0) 1.0 else ((y - (item.offset - windowTop)) / item.size).coerceIn(0.0, 1.0)
-        return (above[item.index] + down * (above[item.index + 1] - above[item.index])) / total
+    private fun through(y: Double, parts: List<Shown>): Double {
+        val part = parts.lastOrNull { it.y <= y } ?: return above[parts.first().part] / total
+        val down = if (part.size <= 0) 1.0 else ((y - part.y) / part.size).coerceIn(0.0, 1.0)
+        return (above[part.part] + down * (above[part.part + 1] - above[part.part])) / total
     }
 
     /** Where [list] is, 0 to 1; null before it has been laid out. A post that fits the window is at 0. */
     fun fraction(list: LazyListState): Double? {
         val info = list.layoutInfo
-        val items = info.visibleItemsInfo
-        if (items.isEmpty()) return null
+        val parts = shown(info)
+        if (parts.isEmpty()) return null
         if (!list.canScrollBackward) return 0.0
         if (!list.canScrollForward) return 1.0
         val height = info.viewportEndOffset - info.viewportStartOffset
@@ -53,7 +77,7 @@ internal class ReaderPlaces(heights: List<Float>) {
         var high = 1.0
         repeat(HALVINGS) {
             val middle = (low + high) / 2
-            if (through(middle * height, items, info.viewportStartOffset) > middle) low = middle else high = middle
+            if (through(middle * height, parts) > middle) low = middle else high = middle
         }
         return (low + high) / 2
     }
@@ -65,13 +89,13 @@ internal class ReaderPlaces(heights: List<Float>) {
         if (fraction <= 0.0) return list.scrollToItem(0)
         if (fraction >= 1.0) return list.scrollToItem(last, PAST_THE_END)
         val (index, down) = at(fraction)
-        if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
+        if (shown(list.layoutInfo).none { it.part == index }) list.scrollToItem(itemAt(fraction))
         // Again if what came into the window on the way changed anything
         repeat(3) {
             val info = list.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-            val wanted = fraction * (info.viewportEndOffset - info.viewportStartOffset) - down * item.size
-            val off = (item.offset - info.viewportStartOffset - wanted).toFloat()
+            val part = shown(info).firstOrNull { it.part == index } ?: return
+            val wanted = fraction * (info.viewportEndOffset - info.viewportStartOffset) - down * part.size
+            val off = (part.y - wanted).toFloat()
             if (abs(off) < 0.5f || list.scrollBy(off) == 0f) return
         }
     }
