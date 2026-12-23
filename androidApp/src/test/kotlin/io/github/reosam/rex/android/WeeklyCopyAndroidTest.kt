@@ -13,6 +13,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.reosam.rex.data.WeeklyCopy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -35,6 +36,9 @@ class WeeklyCopyAndroidTest {
     private val app: RexApplication get() = ApplicationProvider.getApplicationContext()
     private val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "Rex")
     private val folder get() = File(app.cacheDir, "lent/Rex")
+
+    @Before
+    fun startWorkManager() = WorkManagerTestInitHelper.initializeTestWorkManager(app)
 
     @Before
     fun lendAFolder() {

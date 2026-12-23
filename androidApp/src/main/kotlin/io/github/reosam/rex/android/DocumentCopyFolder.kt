@@ -20,7 +20,7 @@ class DocumentCopyFolder(context: Context, private val tree: Uri) : CopyFolder {
     val name: String
         get() = runCatching {
             val folder = DocumentsContract.buildDocumentUriUsingTree(tree, folderId)
-            resolver.query(folder, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
+            resolver.query(folder, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull().orEmpty()
 
@@ -28,7 +28,7 @@ class DocumentCopyFolder(context: Context, private val tree: Uri) : CopyFolder {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
         // No answer at all is how a folder that's gone shows
-        val found = resolver.query(children, columns, null, null, null) ?: throw IOException("No such folder")
+        val found = resolver.query(children, columns, null, null) ?: throw IOException("No such folder")
         return found.use {
             while (it.moveToNext()) {
                 if (it.getString(1) == name) return@use DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
