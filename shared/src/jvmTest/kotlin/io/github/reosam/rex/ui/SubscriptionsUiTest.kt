@@ -18,8 +18,10 @@ import io.github.reosam.rex.local.FeedFetchException
 import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.local.FeedResponse
 import io.github.reosam.rex.local.parseOpml
+import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.sync.FakeFeedSource
 import io.github.reosam.rex.testApp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -159,19 +161,20 @@ class SubscriptionsUiTest {
 
     private fun androidx.compose.ui.test.ComposeUiTest.unsubscribeFromDogs() {
         onNodeWithTag("unsubscribe").performClick()
-        onNodeWithText("Your Miniflux server deletes the blog and all its posts, starred ones too", substring = true).assertExists()
+        waitForText("Its 1 saved post goes too, on your server as well.")
         onNodeWithTag("confirmUnsubscribe").performClick()
         waitForText("Unsubscribing from Dogs daily")
     }
 
     @Test
-    fun withMinifluxUnsubscribeSaysWhatTheServerDeletesAndOffersUndo() = runComposeUiTest {
+    fun withMinifluxUnsubscribeAsksWhenSavedPostsWouldGoAndOffersUndo() = runComposeUiTest {
         val rex = withMiniflux()
         setContent { App(rex, RecordingPlatform()) }
         waitForText("Dogs daily")
         onNodeWithText("Dogs daily").performClick()
         // Cancelled: nothing happens
         onNodeWithTag("unsubscribe").performClick()
+        waitForText("Its 1 saved post goes too")
         onNodeWithText("Cancel").performClick()
         onNodeWithTag("confirmUnsubscribe").assertDoesNotExist()
         assertTrue(rex.repo.home(3).any { it.title == "Dogs daily" })
@@ -187,7 +190,21 @@ class SubscriptionsUiTest {
     }
 
     @Test
-    fun withMinifluxTheServerIsToldWhenUndoHasRunOutAndAFailureIsSaid() = runComposeUiTest {
+    fun withMinifluxAndNoSavedPostsThereIsNoQuestion() = runComposeUiTest {
+        val rex = withMiniflux()
+        setContent { App(rex, RecordingPlatform()) }
+        waitForText("Cats weekly")
+        onNodeWithText("Cats weekly").performClick()
+        onNodeWithTag("unsubscribe").performClick()
+        waitForText("Unsubscribing from Cats weekly")
+        onNodeWithTag("confirmUnsubscribe").assertDoesNotExist()
+        mainClock.advanceTimeBy(11_000)
+        waitUntil(timeoutMillis = 5_000) { server.deletions == listOf(2L) && rex.repo.feed(2) == null }
+        onNodeWithText("Dogs daily").assertExists()
+    }
+
+    @Test
+    fun withMinifluxOfflineTheBlogStaysHiddenAndTheScreenSaysSo() = runComposeUiTest {
         val rex = withMiniflux()
         setContent { App(rex, RecordingPlatform()) }
         waitForText("Dogs daily")
@@ -198,17 +215,25 @@ class SubscriptionsUiTest {
         unsubscribeFromDogs()
         onNodeWithTag("tabHome").assertExists()
         mainClock.advanceTimeBy(11_000)
-        waitForText("Couldn't unsubscribe from Dogs daily, so it's back in Rex. Couldn't reach the server.")
-        assertTrue(rex.repo.home(3).any { it.title == "Dogs daily" })
-
+        waitForText("Your server hasn't deleted Dogs daily yet. Rex tries again at every sync.")
+        onNodeWithText("Dogs daily").assertDoesNotExist()
         server.offline = false
+        runBlocking { rex.sync() }
+        assertEquals(listOf(1L), server.deletions)
+    }
+
+    @Test
+    fun withMinifluxARefusalIsSaidOnceAndTheBlogIsBack() = runComposeUiTest {
+        val rex = withMiniflux()
+        server.refusal = SourceException.Unauthorized()
+        rex.startUnsubscribing(1)
+        // As in a sync nobody watched
+        runBlocking { rex.finishUnsubscribing(1) }
+        setContent { App(rex, RecordingPlatform()) }
+        waitForText("Couldn't unsubscribe from Dogs daily, so it's back in Rex. The server refused the API key.")
+        onNodeWithText("Dogs daily").assertExists()
         mainClock.advanceTimeBy(11_000)
-        waitForText("Dogs daily")
-        onNodeWithText("Dogs daily").performClick()
-        unsubscribeFromDogs()
-        mainClock.advanceTimeBy(11_000)
-        waitUntil(timeoutMillis = 5_000) { server.deletions == listOf(1L) && rex.repo.feed(1) == null }
-        onNodeWithText("Cats weekly").assertExists()
+        waitUntil(timeoutMillis = 5_000) { runBlocking { rex.notUnsubscribed.first() }.isEmpty() }
     }
 
     @Test

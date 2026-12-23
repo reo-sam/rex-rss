@@ -12,7 +12,12 @@ import io.github.reosam.rex.data.forgetRemoved
 import io.github.reosam.rex.data.rememberRemoved
 import io.github.reosam.rex.data.removedAt
 import io.github.reosam.rex.data.idsIn
+import io.github.reosam.rex.data.notDeleted
+import io.github.reosam.rex.data.refusalsIn
+import io.github.reosam.rex.data.setNotDeleted
+import io.github.reosam.rex.data.setToDelete
 import io.github.reosam.rex.data.setUnsubscribing
+import io.github.reosam.rex.data.toDelete
 import io.github.reosam.rex.data.unsubscribing
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
@@ -35,6 +40,7 @@ import io.github.reosam.rex.data.NoCrashReports
 import io.github.reosam.rex.data.RexRepository
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SERVER_URL
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_SHARED_ADDRESS
+import io.github.reosam.rex.data.RexRepository.Companion.KEY_NOT_DELETED
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_UNSUBSCRIBING
 import io.github.reosam.rex.data.RexRepository.Companion.KEY_USERNAME
 import io.github.reosam.rex.data.SecretStore
@@ -84,6 +90,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -408,16 +415,23 @@ class RexApp(
      */
     suspend fun addBlog(found: FoundFeed, categoryId: Long? = null): Long = tracked {
         if (isPhoneOnly) addBlogNow(found) else unsubscribeLock.withLock {
-            // Unsubscribed from a moment ago, and the server not told: it only has to stay
-            leavingAt(found.url)?.let { undoUnsubscribe(it); return@withLock it }
             val source = source() ?: throw SourceException.Unreachable(null)
+            // Unsubscribed from, and the server not told: it only has to stay. One it has been asked to delete can be
+            // gone all the same, when its answer was lost
+            leavingAt(found.url)?.let { id ->
+                if (id in db.rexQueries.unsubscribing() || source.feeds().any { it.id == id }) {
+                    undoUnsubscribe(id)
+                    return@withLock id
+                }
+                goneFromServer(id)
+            }
             source.createFeed(found.url, categoryId)
         }.also { runCatching { sync() } }
     }
 
     private fun leavingAt(feedUrl: String): Long? {
         val key = addressKey(feedUrl) ?: return null
-        return db.rexQueries.unsubscribing().firstOrNull { id -> db.rexQueries.feedById(id).executeAsOneOrNull()?.let { addressKey(it.feedUrl) } == key }
+        return db.rexQueries.run { unsubscribing() + toDelete() }.firstOrNull { id -> db.rexQueries.feedById(id).executeAsOneOrNull()?.let { addressKey(it.feedUrl) } == key }
     }
 
     private suspend fun addBlogNow(found: FoundFeed): Long {
@@ -528,7 +542,8 @@ class RexApp(
     }
 
     // Unsubscribing with Miniflux. The server can't take it back, so it is told only once Undo has run out in
-    // front of someone: a sync never tells it, and a Rex closed before that offers Undo again when it is opened.
+    // front of someone; a Rex closed before that offers Undo again when it is opened. From then on the blog stays
+    // hidden, and every sync asks until the server has deleted it, or has refused, which brings the blog back.
 
     /** Held while the server is being told, so a blog can't be subscribed to again halfway. */
     private val unsubscribeLock = Mutex()
@@ -538,56 +553,126 @@ class RexApp(
         .map { query -> idsIn(query.executeAsOneOrNull()) }.distinctUntilChanged()
         .map { ids -> ids.map { FollowedBlog(it, repo.feed(it)?.title.orEmpty()) } }
 
+    /** A blog the server refused to delete: it is back, and [why] is for the person to know. */
+    data class NotUnsubscribed(val blog: FollowedBlog, val why: String)
+
+    /** With Miniflux: what the server refused, perhaps during a sync nobody saw, until [toldNotUnsubscribed]. */
+    val notUnsubscribed: Flow<List<NotUnsubscribed>> = db.rexQueries.getValue(KEY_NOT_DELETED).asFlow()
+        .map { query -> refusalsIn(query.executeAsOneOrNull()) }.distinctUntilChanged()
+        .map { all -> all.map { (id, why) -> NotUnsubscribed(FollowedBlog(id, repo.feed(id)?.title.orEmpty()), why) } }
+
+    fun toldNotUnsubscribed(feedId: Long) {
+        db.transaction { db.rexQueries.run { setNotDeleted(notDeleted().filter { it.first != feedId }) } }
+    }
+
+    /**
+     * With Miniflux: how many saved (starred) posts go with the blog. The server is asked, since posts can have been
+     * starred there since the last sync; without an answer in two seconds it is as many as Rex knows of.
+     */
+    suspend fun savedPosts(feedId: Long): Int {
+        val q = db.rexQueries
+        val source = if (isPhoneOnly) null else source()
+        val onServer = if (source == null) null else {
+            // Stars given here and not sent yet; a sync under way sends them itself
+            if (q.pendingStars().executeAsList().isNotEmpty()) answerSoon { engine.pushOutbox(source) }
+            answerSoon { source.starredCount(feedId) }
+        }
+        val here = q.starredOf(feedId).executeAsOne().toInt()
+        if (onServer == null) return here
+        val all = onServer + q.starredGoneOf(feedId).executeAsOne().toInt()
+        return if (q.pendingStars().executeAsList().isEmpty()) all else maxOf(all, here)
+    }
+
+    private suspend fun <T> answerSoon(ask: suspend () -> T): T? = withTimeoutOrNull(2_000) {
+        try {
+            ask()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** With Miniflux: hides the blog at once. The server is told by [finishUnsubscribing], or never after [undoUnsubscribe]. */
     fun startUnsubscribing(feedId: Long) {
         db.transaction {
             val q = db.rexQueries
             q.setUnsubscribing(q.unsubscribing() - feedId + feedId)
-            q.setFeedRemoved(1, feedId)
+            q.setNotDeleted(q.notDeleted().filter { it.first != feedId })
+            q.setFeedRemoved(2, feedId)
         }
     }
 
+    /** The blog is on screen again as it was, and the server isn't asked, or asked no more, to delete it. */
     private fun stayOnServer(feedId: Long) {
         db.transaction {
             val q = db.rexQueries
-            val leaving = q.unsubscribing()
-            // Gone from the server by itself meanwhile (deleted on its own pages): there is nothing to bring back
-            if (feedId !in leaving) return@transaction
-            q.setUnsubscribing(leaving - feedId)
+            if (feedId !in q.unsubscribing() + q.toDelete()) return@transaction
+            q.setUnsubscribing(q.unsubscribing() - feedId)
+            q.setToDelete(q.toDelete() - feedId)
             q.setFeedRemoved(0, feedId)
         }
     }
 
     /**
-     * With Miniflux, once Undo has run out: the server deletes the blog and its posts, then Rex its copy, and the
-     * devices sharing this one's folder hear of it. Returns null when that is done. When the server can't be reached
-     * or refuses, the blog is back in Rex as it was, and the answer says why: hidden here and still on the server
-     * is nothing a blog may stay.
+     * With Miniflux, once Undo has run out: asks the server to delete the blog. False when it couldn't, because it
+     * can't be reached or is in trouble: the blog stays hidden, and every sync asks again. True when it is settled:
+     * deleted, or refused ([notUnsubscribed]).
      */
-    suspend fun finishUnsubscribing(feedId: Long): String? = tracked {
+    suspend fun finishUnsubscribing(feedId: Long): Boolean = tracked {
         unsubscribeLock.withLock {
             val q = db.rexQueries
-            if (isPhoneOnly || feedId !in q.unsubscribing()) return@withLock null
-            try {
-                engine.deleteFeed(source() ?: throw SourceException.Unreachable(null), feedId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                undoUnsubscribe(feedId)
-                return@withLock e.message ?: "The server didn't delete it."
-            }
+            if (isPhoneOnly || feedId !in q.unsubscribing()) return@withLock true
             db.transaction {
-                q.feedById(feedId).executeAsOneOrNull()?.let { feed ->
-                    val key = feedKey(feed.feedUrl)
-                    // The server can have one feed twice, by two spellings of its address; then it is still followed
-                    if (key.isNotEmpty() && followed().none { feedKey(it.feedUrl) == key }) {
-                        q.rememberRemoved(SharedKind.Blog, key, "", changeTime(now(), feed.addedAt, q.removedAt(SharedKind.Blog, key)))
-                    }
-                }
-                deleteBlog(feedId)
                 q.setUnsubscribing(q.unsubscribing() - feedId)
+                q.setToDelete(q.toDelete() - feedId + feedId)
             }
-            null
+            val source = source() ?: return@withLock false
+            deleteOnServer(source, feedId) == null
+        }
+    }
+
+    /** What every sync begins with: the blogs the server is still to delete. Throws when it can't be reached. */
+    private suspend fun sendDeletions(source: FeedSource) {
+        if (db.rexQueries.toDelete().isEmpty()) return
+        unsubscribeLock.withLock {
+            for (feedId in db.rexQueries.toDelete()) {
+                val problem = deleteOnServer(source, feedId)
+                if (problem is SourceException.Unreachable) throw problem
+            }
+        }
+    }
+
+    /** Null when it is settled: deleted, or refused and the blog back. Otherwise why it has to wait. */
+    private suspend fun deleteOnServer(source: FeedSource, feedId: Long): SourceException? {
+        try {
+            engine.deleteFeed(source, feedId)
+        } catch (e: SourceException) {
+            if (!e.isRefusal) return e
+            db.transaction {
+                val q = db.rexQueries
+                stayOnServer(feedId)
+                q.setNotDeleted(q.notDeleted().filter { it.first != feedId } + (feedId to e.message.orEmpty()))
+            }
+            return null
+        }
+        goneFromServer(feedId)
+        return null
+    }
+
+    /** The server has the blog no more: Rex deletes its copy, and the devices sharing this one's folder hear of it. */
+    private fun goneFromServer(feedId: Long) {
+        db.transaction {
+            val q = db.rexQueries
+            q.feedById(feedId).executeAsOneOrNull()?.let { feed ->
+                val key = feedKey(feed.feedUrl)
+                // The server can have one feed twice, by two spellings of its address; then it is still followed
+                if (key.isNotEmpty() && followed().none { feedKey(it.feedUrl) == key }) {
+                    q.rememberRemoved(SharedKind.Blog, key, "", changeTime(now(), feed.addedAt, q.removedAt(SharedKind.Blog, key)))
+                }
+            }
+            deleteBlog(feedId)
+            q.setToDelete(q.toDelete() - feedId)
         }
     }
 
@@ -601,7 +686,7 @@ class RexApp(
         val source = source() ?: return null
         _status.update { it.copy(running = true) }
         val report = try {
-            engine.sync(source, forceFull).also { _status.update { SyncStatus(ended = it.ended + 1) } }
+            engine.sync(source, forceFull) { sendDeletions(source) }.also { _status.update { SyncStatus(ended = it.ended + 1) } }
         } catch (e: CancellationException) {
             // Stopped (iPhone's background time ran out, say): not running any more, so the next sync starts
             _status.update { it.copy(running = false, ended = it.ended + 1) }

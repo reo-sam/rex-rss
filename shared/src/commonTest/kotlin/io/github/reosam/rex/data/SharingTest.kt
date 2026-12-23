@@ -213,14 +213,13 @@ class SharingTest {
         later(); m.share(); p.share()
         assertNotNull(p.followedFeed("https://one.example/feed"))
         server.offline = true
-        assertNotNull(runBlocking { m.finishUnsubscribing(one) })
-        later(); m.share(); p.share(); m.share()
+        assertFalse(runBlocking { m.finishUnsubscribing(one) })
+        repeat(2) { later(); m.share(); p.share() }
         assertNotNull(p.followedFeed("https://one.example/feed"))
-        assertNotNull(m.followedFeed("https://one.example/feed"))
+        assertNull(m.followedFeed("https://one.example/feed"))
 
         server.offline = false
-        m.startUnsubscribing(m.id("one"))
-        assertNull(runBlocking { m.finishUnsubscribing(one) })
+        runBlocking { m.sync() }
         repeat(3) { later(); m.share(); p.share() }
         for (rex in listOf(m, p)) {
             assertNull(rex.followedFeed("https://one.example/feed"))
@@ -245,7 +244,7 @@ class SharingTest {
         m.join(); later(); other.join()
         val one = m.id("one")
         m.startUnsubscribing(one)
-        assertNull(runBlocking { m.finishUnsubscribing(one) })
+        assertTrue(runBlocking { m.finishUnsubscribing(one) })
         repeat(3) { later(); m.share(); other.share() }
         assertNull(m.followedFeed("https://one.example/feed"))
         assertNotNull(other.followedFeed("https://one.example/feed"), "each server keeps its own subscriptions")

@@ -98,7 +98,7 @@ class AddBlogIntegrationTest {
             // Unsubscribed from in Rex: the server has everything until Undo has run out, then nothing of it
             val posts = rex.repo.blogPage(id, 50, 0).map { it.id }
             rex.repo.setStarred(posts.first(), true)
-            rex.sync()
+            assertEquals(1, rex.savedPosts(id)) // sends the star first
             assertTrue(get("entries/${posts.first()}").body().contains("\"starred\":true"))
             rex.startUnsubscribing(id)
             rex.sync(forceFull = true)
@@ -107,7 +107,7 @@ class AddBlogIntegrationTest {
             rex.undoUnsubscribe(id)
             assertEquals(id, rex.followedBlog("$site.xml")?.id)
             rex.startUnsubscribing(id)
-            assertNull(rex.finishUnsubscribing(id))
+            assertTrue(rex.finishUnsubscribing(id))
             added = null
             assertEquals(404, get("feeds/$id").statusCode())
             assertEquals(List(posts.size) { 404 }, posts.map { get("entries/$it").statusCode() }, "every post is gone, the starred one too")
@@ -127,7 +127,7 @@ class AddBlogIntegrationTest {
             rex.startUnsubscribing(back)
             deleteFeed(back)
             added = null
-            assertNull(rex.finishUnsubscribing(back))
+            assertTrue(rex.finishUnsubscribing(back))
             rex.sync()
             assertNull(rex.followedBlog("$site.xml"))
             println("AddBlogIntegrationTest: found, subscribed, synced and unsubscribed from again")

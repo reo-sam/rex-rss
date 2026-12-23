@@ -127,6 +127,14 @@ class FakeFeedSource : FeedSource {
     var afterListing: (suspend () -> Unit)? = null
     var afterPage: (suspend () -> Unit)? = null
 
+    override suspend fun starredCount(feedId: Long): Int {
+        check()
+        return entries.values.count { it.feedId == feedId && it.starred }
+    }
+
+    /** The answer to the next deletion is lost on its way, after the server did it. */
+    var loseNextDeletionAnswer = false
+
     /** Deletes the feed with all its posts, as Miniflux's database does; one it doesn't have is no error. */
     override suspend fun deleteFeed(feedId: Long) {
         check()
@@ -134,6 +142,7 @@ class FakeFeedSource : FeedSource {
         deletions += feedId
         feeds.removeAll { it.id == feedId }
         entries.values.filter { it.feedId == feedId }.forEach { entries.remove(it.id) }
+        if (loseNextDeletionAnswer) { loseNextDeletionAnswer = false; throw SourceException.Unreachable(null) }
     }
 
     /** A change made in the Miniflux web interface. */

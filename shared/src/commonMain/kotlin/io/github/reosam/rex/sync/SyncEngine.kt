@@ -10,7 +10,7 @@ import io.github.reosam.rex.data.RuleEngine
 import io.github.reosam.rex.data.SearchIndex
 import io.github.reosam.rex.data.SearchIndex.KEY_TAGS_BACKFILL
 import io.github.reosam.rex.data.setTags
-import io.github.reosam.rex.data.setUnsubscribing
+import io.github.reosam.rex.data.toDelete
 import io.github.reosam.rex.data.unsubscribing
 import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
@@ -65,9 +65,11 @@ class SyncEngine(
         deleted.update { it + feedId }
     }
 
-    suspend fun sync(source: FeedSource, forceFull: Boolean = false): SyncReport = lock.withLock {
+    /** [first] runs before anything else, as part of the sync: what it throws is why the sync failed. */
+    suspend fun sync(source: FeedSource, forceFull: Boolean = false, first: suspend () -> Unit = {}): SyncReport = lock.withLock {
         val start = now()
         try {
+            first()
             val report = doSync(source, start, forceFull)
             q.putValue(KEY_LAST_SYNC_START, start.toString())
             q.putValue(KEY_LAST_SYNC_END, now().toString())
@@ -173,8 +175,8 @@ class SyncEngine(
         db.transaction {
             val gone = deleted.value.drop(asked)
             val feeds = listed.filter { it.id !in gone }
-            // Unsubscribed from in Rex, with Undo still offered: the server hasn't been told, and they stay hidden
-            val leaving = q.unsubscribing().filter { id -> feeds.any { it.id == id } }
+            // Unsubscribed from in Rex, and still on the server until it has been told: they stay hidden
+            val leaving = q.unsubscribing() + q.toDelete()
             categories.forEach { q.upsertCategory(it.id, it.title) }
             // Blogs never seen before start on the chosen level for new blogs (Shelf unless changed)
             val before = q.allFeeds().executeAsList().associateBy { it.id }
@@ -199,8 +201,7 @@ class SyncEngine(
                 }
             }
             q.markFeedsRemovedExcept(feeds.map { it.id })
-            leaving.forEach { q.setFeedRemoved(1, it) }
-            q.setUnsubscribing(leaving)
+            leaving.forEach { q.setFeedRemoved(2, it) }
         }
         return categories
     }

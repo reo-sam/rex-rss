@@ -126,6 +126,15 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun starredPostsAreCountedWithoutFetchingThem() = runTest {
+        val s = source { respond("""{"total":7,"entries":[{"id":1,"feed_id":262,"starred":true}]}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals(7, s.starredCount(262))
+        assertEquals("/v1/feeds/262/entries", requests.last().url.encodedPath)
+        assertEquals("true", requests.last().url.parameters["starred"])
+        assertEquals("1", requests.last().url.parameters["limit"])
+    }
+
+    @Test
     fun discoveryTellsNoFeedFromAServersError() = runTest {
         val none = source { respond("""{"error_message":"Resource Not Found"}""", HttpStatusCode.NotFound, jsonHeaders) }
         assertEquals(emptyList(), none.discover("https://blog.example/"))

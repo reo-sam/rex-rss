@@ -171,6 +171,14 @@ class MinifluxSource(
         checkStatus(response)
     }
 
+    /** `GET /v1/feeds/{id}/entries?starred=true`, of which only the total is wanted. */
+    override suspend fun starredCount(feedId: Long): Int = call<EntriesJson> {
+        client.get("$base/v1/feeds/$feedId/entries") {
+            parameter("starred", true)
+            parameter("limit", 1)
+        }
+    }.total.toInt()
+
     private suspend inline fun <reified T> call(request: () -> HttpResponse): T {
         return decode(send(request))
     }

@@ -170,15 +170,23 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     rex.undoUnsubscribe(blog.id)
                     continue
                 }
-                val problem = try {
+                val settled = try {
                     rex.finishUnsubscribing(blog.id)
                 } catch (e: CancellationException) {
                     currentCoroutineContext().ensureActive() // only signing out stopped it, and this goes on
-                    null
+                    true
                 }
-                if (problem != null) scope.launch {
-                    snackbar.showSnackbar("Couldn't unsubscribe from ${blog.title}, so it's back in Rex. $problem", duration = SnackbarDuration.Long)
+                if (!settled) scope.launch {
+                    snackbar.showSnackbar("Your server hasn't deleted ${blog.title} yet. Rex tries again at every sync.", duration = SnackbarDuration.Long)
                 }
+            }
+        }
+        // What the server refused, now or in a sync nobody watched
+        LaunchedEffect(Unit) {
+            while (true) {
+                val (blog, why) = rex.notUnsubscribed.first { it.isNotEmpty() }.first()
+                snackbar.showSnackbar("Couldn't unsubscribe from ${blog.title}, so it's back in Rex. $why", duration = SnackbarDuration.Long)
+                rex.toldNotUnsubscribed(blog.id)
             }
         }
 
