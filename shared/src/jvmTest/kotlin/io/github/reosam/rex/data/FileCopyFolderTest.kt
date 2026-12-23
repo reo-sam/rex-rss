@@ -32,6 +32,7 @@ class FileCopyFolderTest {
         folder.write("a.json", "short")
         assertEquals("short", File(dir, "a.json").readText())
         assertEquals(listOf("a.json"), dir.list()!!.toList())
+        assertEquals(listOf(CopyFile("a.json", File(dir, "a.json").lastModified(), 5)), folder.list())
     }
 
     @Test

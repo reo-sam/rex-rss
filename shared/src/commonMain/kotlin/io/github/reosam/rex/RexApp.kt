@@ -4,6 +4,12 @@ import io.github.reosam.rex.data.SearchIndex
 import io.github.reosam.rex.data.ServerPost
 import io.github.reosam.rex.data.serverSearch
 import io.github.reosam.rex.data.SettingsTransfer
+import io.github.reosam.rex.data.SharedKind
+import io.github.reosam.rex.data.changeTime
+import io.github.reosam.rex.data.feedKey
+import io.github.reosam.rex.data.forgetRemoved
+import io.github.reosam.rex.data.rememberRemoved
+import io.github.reosam.rex.data.removedAt
 import io.github.reosam.rex.data.ImportPreview
 import io.github.reosam.rex.data.ImportResult
 import io.github.reosam.rex.data.Level
@@ -57,11 +63,15 @@ import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -142,6 +152,10 @@ class RexApp(
         _theme.value = choice
     }
 
+    private val _settingsTaken = MutableStateFlow(0)
+    /** Goes up when another device's changes were taken in, for open screens to read again what Settings holds. */
+    val settingsTaken: StateFlow<Int> = _settingsTaken.asStateFlow()
+
     private val _signedIn = MutableStateFlow(isSignedInNow())
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
@@ -181,7 +195,7 @@ class RexApp(
             clearAllHere()
         }
         repo.putValue(KEY_MODE, MODE_LOCAL)
-        if (newBlogLevel != null) repo.newBlogLevel = newBlogLevel
+        if (newBlogLevel != null) repo.startNewBlogsOn(newBlogLevel)
         _signedIn.value = true
     }
 
@@ -191,7 +205,41 @@ class RexApp(
     fun exportSettings(): String = transfer.export(serverUrl.orEmpty())
 
     /** "Keep a weekly copy": the same file, written by itself to a folder the user chose. */
-    val weeklyCopy = WeeklyCopy(db, repo, copyFolders, now, ::exportSettings)
+    val weeklyCopy = WeeklyCopy(db, repo, copyFolders, now, transfer, server = { serverUrl.orEmpty() }, onTaken = {
+        _theme.value = repo.theme
+        _settingsTaken.update { it + 1 }
+    })
+
+    /**
+     * Brings this device and the weekly copy's folder together, with "Share levels and rules through this folder"
+     * on: called as Rex opens or comes back to the front, soon after a change ([followSharing]) and by each sync.
+     * Blogs another device added are fetched at once.
+     */
+    suspend fun shareSettings() {
+        weeklyCopy.share()
+        if (hasUnfetchedBlogs() && !_status.value.running) runCatching { sync() }
+    }
+
+    /** Switches sharing on and shares at once. */
+    suspend fun startSharing() {
+        weeklyCopy.startSharing()
+        shareSettings()
+    }
+
+    /** Shares about 30 seconds after the last change here to anything shared, for as long as it runs. */
+    @OptIn(FlowPreview::class)
+    suspend fun followSharing() {
+        weeklyCopy.state.map { it?.sharing != null }.distinctUntilChanged().collectLatest { on ->
+            if (on) weeklyCopy.changes().debounce(WeeklyCopy.SHARE_AFTER_MS).conflate().collect { shareSettings() }
+        }
+    }
+
+    /** Phone-only mode: whether a blog was subscribed to that no sync has brought yet. */
+    private fun hasUnfetchedBlogs(): Boolean {
+        if (!isPhoneOnly || weeklyCopy.state.value?.sharing == null) return false
+        val synced = db.rexQueries.allFeeds().executeAsList().map { it.id }.toSet()
+        return db.rexQueries.localFeeds().executeAsList().any { it.id !in synced }
+    }
 
     /** A name for the exported file, such as rex-settings-2026-12-16.json, by the phone's date. */
     fun settingsFileName(): String {
@@ -419,16 +467,27 @@ class RexApp(
     fun unsubscribe(feedId: Long): Long {
         val at = now()
         db.transaction {
-            db.rexQueries.setLocalFeedRemoved(at, feedId)
-            db.rexQueries.setFeedRemoved(1, feedId)
+            val q = db.rexQueries
+            q.localFeedById(feedId).executeAsOneOrNull()?.let {
+                q.rememberRemoved(SharedKind.Blog, feedKey(it.feedUrl), "", changeTime(at, it.addedAt))
+            }
+            q.setLocalFeedRemoved(at, feedId)
+            q.setFeedRemoved(1, feedId)
         }
         return at
     }
 
     fun undoUnsubscribe(feedId: Long) {
         db.transaction {
-            db.rexQueries.setLocalFeedRemoved(null, feedId)
-            db.rexQueries.setFeedRemoved(0, feedId)
+            val q = db.rexQueries
+            q.setLocalFeedRemoved(null, feedId)
+            q.setFeedRemoved(0, feedId)
+            q.localFeedById(feedId).executeAsOneOrNull()?.let {
+                // The other devices may have been told already, so following it again is news too
+                val key = feedKey(it.feedUrl)
+                q.setLocalFeedAdded(changeTime(now(), it.addedAt, q.removedAt(SharedKind.Blog, key)), "", feedId)
+                q.forgetRemoved(SharedKind.Blog, key)
+            }
         }
     }
 
@@ -457,6 +516,8 @@ class RexApp(
     suspend fun sync(forceFull: Boolean = false): SyncReport? = tracked { syncNow(forceFull) }
 
     private suspend fun syncNow(forceFull: Boolean): SyncReport? {
+        // First, so blogs another device added are fetched in this sync, and those it removed aren't
+        weeklyCopy.share()
         if (isPhoneOnly) purgeUnsubscribed()
         val source = source() ?: return null
         _status.update { it.copy(running = true) }
@@ -640,6 +701,7 @@ class RexApp(
      * in and the last sync is over 15 minutes old.
      */
     suspend fun syncIfStale() {
+        shareSettings()
         // Right after an update, index the posts already stored, without waiting for the next sync
         runCatching { indexBackfill() }
         runCatching { repo.cleanStoredTitlesOnce() }

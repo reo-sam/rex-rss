@@ -15,6 +15,9 @@ class FileCopyFolder(private val dir: File) : CopyFolder {
         return File(dir, name)
     }
 
+    override fun list(): List<CopyFile> =
+        (dir.listFiles() ?: throw IOException("No such folder")).filter { it.isFile }.map { CopyFile(it.name, it.lastModified(), it.length()) }
+
     override fun read(name: String): String? = file(name).takeIf { it.exists() }?.readText()
 
     /** Written beside the file and then put in its place, so the file is always whole. */

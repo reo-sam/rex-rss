@@ -3,14 +3,19 @@ package io.github.reosam.rex.data
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSData
+import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSFileSize
+import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfFile
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 
 /**
@@ -21,6 +26,15 @@ import platform.Foundation.writeToFile
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class FilesAppFolder(private val dir: String = documentsDir()) : CopyFolder {
+    override fun list(): List<CopyFile> {
+        val files = NSFileManager.defaultManager
+        val names = files.contentsOfDirectoryAtPath(dir, null) ?: error("No such folder")
+        return names.filterIsInstance<String>().map { name ->
+            val about = files.attributesOfItemAtPath("$dir/$name", null)
+            CopyFile(name, milliseconds(about?.get(NSFileModificationDate) as? NSDate), (about?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0)
+        }
+    }
+
     override fun read(name: String): String? {
         val path = "$dir/$name"
         if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return null
@@ -35,6 +49,9 @@ class FilesAppFolder(private val dir: String = documentsDir()) : CopyFolder {
         check(written) { "Can't write $name" }
     }
 }
+
+/** [date] in milliseconds since 1970; 0 for none. */
+internal fun milliseconds(date: NSDate?): Long = date?.let { (it.timeIntervalSince1970 * 1000).toLong() } ?: 0
 
 private fun documentsDir(): String =
     NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String

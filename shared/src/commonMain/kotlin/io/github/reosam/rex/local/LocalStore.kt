@@ -2,6 +2,11 @@ package io.github.reosam.rex.local
 
 import io.github.reosam.rex.data.RuleEngine
 import io.github.reosam.rex.data.SearchIndex
+import io.github.reosam.rex.data.SharedKind
+import io.github.reosam.rex.data.changeTime
+import io.github.reosam.rex.data.feedKey
+import io.github.reosam.rex.data.forgetRemoved
+import io.github.reosam.rex.data.removedAt
 import io.github.reosam.rex.data.setTags
 import io.github.reosam.rex.data.wordCount
 import io.github.reosam.rex.db.RexDatabase
@@ -26,15 +31,19 @@ class LocalStore(
 
     /** Adds a blog by its feed address, or returns the id it already has. */
     fun subscribe(feedUrl: String, title: String, siteUrl: String = ""): Long = db.transactionWithResult {
+        // Later than its removal, here or on a device sharing with this one
+        val at = changeTime(now(), q.removedAt(SharedKind.Blog, feedKey(feedUrl)))
+        q.forgetRemoved(SharedKind.Blog, feedKey(feedUrl))
         q.localFeedByUrl(feedUrl).executeAsOneOrNull()?.let { existing ->
             // Unsubscribed but not yet deleted (Undo still offered): subscribing again brings it back
             if (existing.removedAt != null) {
                 q.setLocalFeedRemoved(null, existing.id)
                 q.setFeedRemoved(0, existing.id)
+                q.setLocalFeedAdded(at, "", existing.id)
             }
             existing.id
         } ?: run {
-            q.insertLocalFeed(feedUrl, title, siteUrl, now())
+            q.insertLocalFeed(feedUrl, title, siteUrl, at)
             q.lastInsertedId().executeAsOne()
         }
     }

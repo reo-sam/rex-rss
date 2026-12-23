@@ -81,6 +81,14 @@ interface WeeklyCopyControls {
     fun start()
 
     fun stop()
+
+    /** "Share levels and rules through this folder", offered while the copy is on. On iPhone it asks for a folder first. */
+    fun startSharing()
+
+    fun stopSharing()
+
+    /** Said under that switch: how other devices reach the folder. */
+    val sharedThrough: String get() = "It needs a folder that a sync tool of yours, such as Syncthing, keeps in step between them; Rex moves no file itself."
 }
 
 /** What a saved or opened file holds, for the file picker's type and title. */

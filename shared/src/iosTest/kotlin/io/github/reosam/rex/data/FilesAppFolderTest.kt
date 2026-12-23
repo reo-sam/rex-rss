@@ -38,6 +38,9 @@ class FilesAppFolderTest {
         assertEquals("A longer text, with हिन्दी, اردو and 🦖", folder.read("a.json"))
         folder.write("a.json", "short")
         assertEquals("short", folder.read("a.json"))
+        val listed = folder.list().single()
+        assertEquals("a.json" to 5L, listed.name to listed.size)
+        assertTrue(listed.modified > 1_700_000_000_000L, "${listed.modified}")
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.reosam.rex.data.RuleKind
 import io.github.reosam.rex.data.WeeklyCopy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -92,6 +93,9 @@ class WeeklyCopyAndroidTest {
         lent.write("x.json", "a longer text")
         lent.write("x.json", "short")
         assertEquals("short", lent.read("x.json"))
+        val listed = lent.list().single()
+        assertEquals("x.json" to 5L, listed.name to listed.size)
+        assertEquals(File(folder, "x.json").lastModified(), listed.modified)
     }
 
     @Test
@@ -106,6 +110,29 @@ class WeeklyCopyAndroidTest {
         // Switched off, there's nothing to do
         app.rex.weeklyCopy.stop()
         assertEquals(Result.success(), worker())
+    }
+
+    @Test
+    fun aRuleFromAnotherDeviceArrivesThroughAFolderFromThePicker() = runBlocking {
+        app.rex.startOnThisPhone()
+        assertTrue(app.rex.weeklyCopy.start(tree.toString(), "Rex"))
+        app.rex.startSharing()
+        app.rex.repo.addRule(null, RuleKind.Under, "50")
+        app.rex.shareSettings()
+        val file = File(folder, WeeklyCopy.FILE_NAME)
+        val mine = app.rex.repo.deviceId
+        val text = file.readText()
+        assertTrue("\"value\": \"50\"" in text)
+        // As a sync tool would leave it: written by another device, which made the limit 80 words
+        val later = System.currentTimeMillis() + 60_000
+        file.writeText(text.replace("\"device\": \"$mine\"", "\"device\": \"other\"")
+            .replace(Regex("\"value\": \"50\",(\\s*)\"createdAt\": \\d+,(\\s*)\"fromSuggestion\": false,(\\s*)\"at\": \\d+,(\\s*)\"by\": \"$mine\""),
+                "\"value\": \"80\", \"at\": $later, \"by\": \"other\""))
+        assertTrue("\"value\": \"80\"" in file.readText())
+        app.rex.shareSettings()
+        assertEquals(setOf("80", "50"), app.rex.repo.rules().map { it.value }.toSet())
+        assertNull(app.rex.weeklyCopy.state.value?.sharing?.trouble)
+        assertTrue(app.rex.weeklyCopy.state.value?.sharing?.taken != null)
     }
 
     private suspend fun worker(attempt: Int = 0) =
@@ -124,23 +151,30 @@ class FolderProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(arrayOf())
     override fun isChildDocument(parentDocumentId: String, documentId: String) = documentId.startsWith("$parentDocumentId/")
 
-    private fun rows(files: List<File>): Cursor = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME))
-        .apply { files.forEach { addRow(arrayOf(it.relativeTo(root).path, it.name)) } }
+    // Only what was asked for, in that order, as a real provider answers
+    private fun rows(files: List<File>, projection: Array<out String>?): Cursor {
+        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
+        return MatrixCursor(columns).apply {
+            for (file in files) addRow(columns.map { column ->
+                when (column) {
+                    Document.COLUMN_DOCUMENT_ID -> file.relativeTo(root).path
+                    Document.COLUMN_LAST_MODIFIED -> file.lastModified()
+                    Document.COLUMN_SIZE -> file.length()
+                    else -> file.name
+                }
+            })
+        }
+    }
 
     // DocumentsProvider answers a query with no cursor at all when the file isn't there
     private fun file(id: String) = File(root, id).also { if (!it.exists()) throw java.io.FileNotFoundException(id) }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        // Only what was asked for, in that order, as a real provider answers
-        val file = file(documentId)
-        val columns = projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
-        return MatrixCursor(columns).apply {
-            addRow(columns.map { if (it == Document.COLUMN_DOCUMENT_ID) documentId else file.name })
-        }
+        return rows(listOf(file(documentId)), projection)
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-        rows(file(parentDocumentId).listFiles()!!.toList())
+        rows(file(parentDocumentId).listFiles()!!.toList(), projection)
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
         val file = File(file(parentDocumentId), displayName)

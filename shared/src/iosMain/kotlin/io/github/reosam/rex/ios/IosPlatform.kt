@@ -1,6 +1,7 @@
 package io.github.reosam.rex.ios
 
 import io.github.reosam.rex.RexApp
+import io.github.reosam.rex.data.ChosenFolder
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
 import io.github.reosam.rex.ui.WeeklyCopyControls
@@ -25,6 +26,7 @@ import platform.UIKit.UIViewController
 import platform.UIKit.popoverPresentationController
 import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeData
+import platform.UniformTypeIdentifiers.UTTypeFolder
 import platform.UniformTypeIdentifiers.UTTypeJSON
 import platform.UniformTypeIdentifiers.UTTypePlainText
 import platform.UniformTypeIdentifiers.UTTypeXML
@@ -77,17 +79,56 @@ internal class IosPlatform(
 
     override val canUseFiles: Boolean get() = true
 
-    /** The weekly copy goes to Rex's own folder, so there's no folder to ask for and none to choose again. */
+    /**
+     * The weekly copy goes to Rex's own folder in the Files app, with nothing to ask. No other device reaches that
+     * one, so sharing asks for a folder, and the copy goes there from then on.
+     */
     override val weeklyCopy = object : WeeklyCopyControls {
-        override val choosesFolder: Boolean get() = false
+        private val folder get() = rex.weeklyCopy.state.value?.folder
+        override val choosesFolder: Boolean get() = folder?.let(ChosenFolder::isAt) ?: false
         override val where: String get() = "the Files app, under On My ${UIDevice.currentDevice.model} → Rex"
 
         override fun start() {
+            // Asked again, after sharing's folder failed
+            if (choosesFolder) return chooseFolder(share = rex.weeklyCopy.state.value?.sharing != null)
             val name = where
             background.launchFinishingInBackground("Weekly copy") { rex.weeklyCopy.start(FILES_APP, name) }
         }
 
         override fun stop() = rex.weeklyCopy.stop()
+
+        override fun startSharing() {
+            // Off and on again: the folder is still there
+            if (choosesFolder) background.launchFinishingInBackground("Share settings") { rex.startSharing() }
+            else chooseFolder(share = true)
+        }
+
+        override fun stopSharing() = rex.weeklyCopy.stopSharing()
+
+        override val sharedThrough: String get() = "Rex asks for a folder that they reach too, such as one in iCloud Drive, " +
+            "and the weekly copy then goes there; Rex moves no file itself."
+    }
+
+    /** Asks for the folder to share through, or only to keep the copy in; nothing changes if none is chosen. */
+    private fun chooseFolder(share: Boolean) {
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeFolder), asCopy = false)
+        picking = PickerDelegate(
+            picked = { urls ->
+                picking = null
+                val folder = urls.firstOrNull()
+                val address = folder?.let(ChosenFolder::keep)
+                if (address != null) {
+                    background.launchFinishingInBackground("Share settings") {
+                        rex.weeklyCopy.start(address, folder.lastPathComponent.orEmpty(), share)
+                        rex.shareSettings()
+                    }
+                }
+            },
+            cancelled = { picking = null },
+        )
+        picker.delegate = picking
+        picker.allowsMultipleSelection = false
+        present(picker)
     }
 
     /** Keeps the picker's delegate alive while it's open: the picker holds it only weakly. */
@@ -144,7 +185,7 @@ internal class IosPlatform(
 }
 
 /** What stands for Rex's folder in the Files app where a chosen folder's address is kept (see FilesAppFolder). */
-private const val FILES_APP = "files-app"
+internal const val FILES_APP = "files-app"
 
 private class PickerDelegate(
     private val picked: (List<NSURL>) -> Unit,

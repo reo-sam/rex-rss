@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import io.github.reosam.rex.data.CopyFile
 import io.github.reosam.rex.data.CopyFolder
 import java.io.IOException
 
@@ -34,6 +35,23 @@ class DocumentCopyFolder(context: Context, private val tree: Uri) : CopyFolder {
                 if (it.getString(1) == name) return@use DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
             }
             null
+        }
+    }
+
+    override fun list(): List<CopyFile> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+        val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE)
+        val found = resolver.query(children, columns, null, null) ?: throw IOException("No such folder")
+        return found.use {
+            // An app may leave out what it doesn't know: 0 then, which says so
+            fun number(column: String): Long {
+                val at = it.getColumnIndex(column)
+                return if (at < 0 || it.isNull(at)) 0 else it.getLong(at)
+            }
+            val name = it.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+            buildList {
+                while (it.moveToNext()) add(CopyFile(it.getString(name).orEmpty(), number(Document.COLUMN_LAST_MODIFIED), number(Document.COLUMN_SIZE)))
+            }
         }
     }
 

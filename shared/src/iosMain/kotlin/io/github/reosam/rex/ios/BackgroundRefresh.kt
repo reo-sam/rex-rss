@@ -82,6 +82,7 @@ internal class BackgroundRefresh(
         val job = scope.launch {
             // First, and whatever the network: the weekly copy of the settings, when it is on and a week old
             runCatching { rex.weeklyCopy.writeIfDue() }
+            rex.weeklyCopy.share()
             val result = try {
                 networkReady()
                 rex.backgroundSync()

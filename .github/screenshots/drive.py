@@ -42,6 +42,8 @@ class Node:
         self.text = e.get("text", "")
         self.desc = e.get("content-desc", "")
         self.cls = e.get("class", "")
+        # A radio button or segment that is the chosen one
+        self.on = e.get("checked") == "true" or e.get("selected") == "true"
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", e.get("bounds", "[0,0][0,0]")))
         self.box = (x1, y1, x2, y2)
         self.cx, self.cy = (x1 + x2) // 2, (y1 + y2) // 2
@@ -121,6 +123,31 @@ def scroll_to(t, exact=True, tries=8):
             return n
         swipe_up()
     return None
+
+
+def shot_to(name):
+    """The screen as it is, saved under [name] beside the tour's pictures."""
+    subprocess.run(["sh", "-c", "adb exec-out screencap -p > '%s/%s.png'" % (OUT, name)], timeout=60)
+
+
+def near(t, up=False, tries=10):
+    """The text's node once it is well inside the screen, scrolling a little at a time, [up] or down."""
+    for _ in range(tries):
+        n = find(by_text(t), timeout=3)
+        if n is not None and 300 < n.cy < 1700:
+            return n
+        shell("input swipe 540 900 540 1300 400" if up else "input swipe 540 1300 540 900 400"); time.sleep(1)
+    return None
+
+
+def settings_end():
+    """Opens Settings, waits until its rows show, and goes to its end."""
+    home()
+    tap_text("Settings")
+    find(by_text("Posts per blog on Home"), timeout=20)
+    for _ in range(5):
+        shell("input swipe 540 1900 540 400 150"); time.sleep(0.4)
+    time.sleep(1.5)
 
 
 def back():
@@ -372,16 +399,13 @@ def copy_check():
             return None
 
     def to_switch():
-        home()
-        tap_text("Settings")
-        for _ in range(4):
-            shell("input swipe 540 1900 540 400 150")
-        time.sleep(1.5)
-        for _ in range(8):
-            n = find(by_text("Keep a weekly copy"), timeout=3)
-            if n is not None and 300 < n.cy < 1700:
+        """The weekly copy's switch, near the end of Settings. Tried again when Settings was slow to open."""
+        for _ in range(3):
+            settings_end()
+            n = near("Keep a weekly copy", up=True)
+            if n:
                 return n
-            shell("input swipe 540 900 540 1300 400"); time.sleep(1)
+            note("copy: the switch wasn't found; on screen %s" % labels()[:12])
         return None
 
     def use_folder():
@@ -450,7 +474,9 @@ def copy_check():
                 if d:
                     d.tap(); time.sleep(3)
         check("the picker lists the copy", tap_text("rex-settings.json"))
-    check("the blogs are back", find(by_text("Added %d blogs" % len(PLAN["blogs"]), exact=False), timeout=20) is not None)
+    # "Added 5 blogs" passes in a few seconds, sooner than a slow emulator may look: Home with the blogs on it counts too
+    added, titles = "Added %d blogs" % len(PLAN["blogs"]), [b["title"].lower() for b in PLAN["blogs"]]
+    check("the blogs are back", find(lambda n: added in n.label() or n.label().lower() in titles, timeout=40) is not None)
     n = to_switch()
     check("and the weekly copy is off on the new phone", n is not None and find(by_text("Last copy", exact=False), timeout=3) is None)
     if n is not None:
@@ -458,6 +484,113 @@ def copy_check():
         use_folder()
         time.sleep(2)
         check("a copy of the restored Rex lists the same blogs", wanted is not None and feeds(read(current)) == wanted)
+        sharing_check(current, read)
+
+
+def sharing_check(current, read):
+    """Levels and rules shared through the copy's folder (M8 Part 3), with the copy just switched on. Another device
+    is played by this script: it changes the file as a sync tool would bring it. Lines start with "sharing:"."""
+    def check(what, ok):
+        note("sharing: %s: %s%s" % (what, "ok" if ok else "FAILED", "" if ok else "; on screen %s" % labels()[:25]))
+        return ok
+
+    def data():
+        try:
+            return json.loads(read(current))
+        except ValueError:
+            return {}
+
+    def level(title):
+        return next((b["level"] for b in data().get("blogs", []) if b["title"] == title), None)
+
+    n = near("Share levels and rules through this folder")
+    if not check("the switch is under the weekly copy", n is not None):
+        return
+    n.tap()
+    check("it says it shared", find(by_text("Shared ", exact=False), timeout=20) is not None)
+    shell("input swipe 540 1500 540 1100 400"); time.sleep(1)
+    shot_to("10-sharing")
+
+    # A level changed here is in the file about 30 seconds later
+    mine, theirs = PLAN["readerBlog"], next(b["title"] for b in PLAN["blogs"] if b["title"] != PLAN["readerBlog"])
+    before = {t: level(t) for t in (mine, theirs)}
+    home()
+    tap_text("Levels"); time.sleep(2)
+    b = find(by_text(mine), timeout=10)
+    if not check("the blog is on Levels", b is not None):
+        return
+    min((x for x in nodes() if x.label() == mine), key=lambda x: (x.box[2] - x.box[0]) * (x.box[3] - x.box[1])).tap()
+    time.sleep(3); to_top()
+    tap_text("Level"); tap_text("Quiet" if before[mine] != "quiet" else "Shelf")
+    want = "quiet" if before[mine] != "quiet" else "shelf"
+    end = time.time() + 60
+    while time.time() < end and level(mine) != want:
+        time.sleep(3)
+    check("a level changed here reaches the file (%s, from %s)" % (level(mine), before[mine]), level(mine) == want)
+
+    # Left with a change just made, Rex writes it on the way out
+    tap_text("Always load full article")
+    shell("input keyevent 3"); time.sleep(6)
+    full = next((x for x in data().get("blogs", []) if x["title"] == mine), {})
+    check("leaving Rex writes what changed a moment ago", full.get("fullAt") is not None)
+
+    # The theme, tapped in Settings, goes the same way
+    shell("am start -n %s/.android.MainActivity" % PKG); time.sleep(5)
+    settings_end()
+    n = near("Sepia", up=True, tries=16)
+    if n is not None:
+        n.tap(); time.sleep(2)
+    shell("input keyevent 3"); time.sleep(6)
+    display = data().get("display", {})
+    check("a theme chosen here is in the file (%s)" % display.get("theme"),
+          display.get("theme") == "sepia" and "theme" in display.get("changed", {}))
+
+    # Another device moves the other blog, adds a rule and chooses a theme and three posts per blog
+    d = data()
+    now = int(shell("date +%s").strip() or 0) * 1000
+    moved = "digest" if before[theirs] != "digest" else "quiet"
+    for x in d["blogs"]:
+        if x["title"] == theirs:
+            x.update(level=moved, setByHand=True, levelAt=now, levelBy="f" * 16)
+    d["rules"].append({"kind": "title", "value": "zzz from another device", "createdAt": now, "at": now, "by": "f" * 16})
+    d["display"].update(theme="gruvbox-dark", postsPerBlog=3)
+    d["display"].setdefault("changed", {}).update({k: {"at": now, "by": "f" * 16} for k in ("theme", "postsPerBlog")})
+    d["device"] = "f" * 16
+    changed = os.path.join(OUT, "changed.json")
+    with open(changed, "w") as f:
+        json.dump(d, f)
+    adb("push", changed, current)
+    os.remove(changed)
+    shell("am start -n %s/.android.MainActivity" % PKG); time.sleep(8)
+    home(); time.sleep(3)
+    shot_to("11-shared-home")
+    tap_text("Settings"); time.sleep(1)
+    three = near("3", tries=6)
+    check("its three posts per blog are here", three is not None and
+          any(x.on and x.box[0] <= three.cx <= x.box[2] and x.box[1] <= three.cy <= x.box[3] for x in nodes()))
+    theme = near("Gruvbox Dark", tries=16)
+    check("its theme is here", theme is not None and
+          any(x.on and x.box[0] <= theme.cx <= x.box[2] and x.box[1] <= theme.cy <= x.box[3] for x in nodes()))
+    shot_to("12-shared-theme")
+    to_top()
+    if scroll_to("Filters"):
+        max((x for x in nodes() if x.label() == "Filters"), key=lambda x: x.cy).tap(); time.sleep(3)
+    check("its rule is here", find(by_text("zzz from another device", exact=False), timeout=10) is not None)
+    home()
+    tap_text("Levels"); time.sleep(2)
+    row = [x.label() for x in nodes() if x.label()]
+    note("sharing: Levels shows %s" % row[:30])
+    b = find(by_text(theirs), timeout=10)
+    if b is not None:
+        min((x for x in nodes() if x.label() == theirs), key=lambda x: (x.box[2] - x.box[0]) * (x.box[3] - x.box[1])).tap()
+        time.sleep(3); to_top()
+    check("its level is here (%s)" % moved, find(by_text(moved.capitalize()), timeout=10) is not None)
+    n = find(by_text("Unsubscribe"), timeout=5)
+    check("on the right blog's page", n is not None and any(x.label() == theirs for x in nodes()))
+    settings_end()
+    near("Share levels and rules through this folder", up=True)
+    check("and Settings says changes were taken", find(by_text("Changes from another device taken", exact=False), timeout=10) is not None)
+    check("the file holds no key", "apiKey" not in read(current))
 
 
 def main():

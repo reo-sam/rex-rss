@@ -1,5 +1,11 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.data.SharedKind
+import io.github.reosam.rex.data.changeTime
+import io.github.reosam.rex.data.feedKey
+import io.github.reosam.rex.data.forgetRemoved
+import io.github.reosam.rex.data.rememberRemoved
+import io.github.reosam.rex.data.removedAt
 import io.github.reosam.rex.db.RexDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -182,7 +188,17 @@ class LocalFetch(
         if (to == null) return
         val current = q.localFeedById(feedId).executeAsOneOrNull() ?: return
         // Moving onto a blog already subscribed under the new address would make two of one; keep the old address
-        if (to != current.feedUrl && q.localFeedByUrl(to).executeAsOneOrNull() == null) q.moveLocalFeed(to, feedId)
+        if (to == current.feedUrl || q.localFeedByUrl(to).executeAsOneOrNull() != null) return
+        db.transaction {
+            q.moveLocalFeed(to, feedId)
+            // The devices sharing with this one know blogs by address: they are told that this one moved
+            val from = feedKey(current.feedUrl)
+            if (from == feedKey(to)) return@transaction
+            val at = changeTime(now(), current.addedAt, q.removedAt(SharedKind.Blog, feedKey(to)))
+            q.rememberRemoved(SharedKind.Blog, from, "", at, movedTo = to)
+            q.forgetRemoved(SharedKind.Blog, feedKey(to))
+            q.setLocalFeedAdded(at, "", feedId)
+        }
     }
 
     companion object {

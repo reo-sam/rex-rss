@@ -1,5 +1,6 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.CopyFile
 import io.github.reosam.rex.data.CopyFolder
 import io.github.reosam.rex.data.CopyFolders
 import io.github.reosam.rex.data.CrashReports
@@ -57,6 +58,17 @@ class MemoryFolders : CopyFolders {
     /** As if the storage filled up while the copy itself was being written, after this many characters. */
     var cutShortAfter: Int? = null
     var writes = 0
+    var reads = 0
+    /** When each file last changed, as "folder/name"; each write is a second after the one before. */
+    val modified = mutableMapOf<String, Long>()
+    private var clock = 1_000L
+
+    /** Puts a file there as a sync tool would: changed, but not by the Rex under test. */
+    fun put(address: String, name: String, text: String) {
+        files.getOrPut(address) { mutableMapOf() }[name] = text
+        clock += 1_000
+        modified["$address/$name"] = clock
+    }
 
     override fun open(address: String) = object : CopyFolder {
         private fun folder(): MutableMap<String, String> {
@@ -64,16 +76,20 @@ class MemoryFolders : CopyFolders {
             return files.getOrPut(address) { mutableMapOf() }
         }
 
-        override fun read(name: String): String? = folder()[name]
+        override fun list(): List<CopyFile> = folder().map { (name, text) ->
+            CopyFile(name, modified["$address/$name"] ?: 1L, text.encodeToByteArray().size.toLong())
+        }
+
+        override fun read(name: String): String? = folder()[name].also { reads++ }
 
         override fun write(name: String, text: String) {
-            val folder = folder()
+            folder()
             val cut = cutShortAfter?.takeIf { name == WeeklyCopy.FILE_NAME }
             if (cut != null) {
-                folder[name] = text.take(cut)
+                put(address, name, text.take(cut))
                 error("No space left")
             }
-            folder[name] = text
+            put(address, name, text)
             writes++
         }
     }

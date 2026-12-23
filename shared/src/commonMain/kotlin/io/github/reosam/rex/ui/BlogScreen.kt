@@ -86,6 +86,9 @@ fun BlogScreen(
             val loaded = withContext(Dispatchers.IO) { rex.repo.blogPage(feedId, wanted, 0) }
             exhausted = loaded.size < wanted
             posts = loaded
+            // Another device can change these while the page is open
+            level = withContext(Dispatchers.IO) { rex.repo.level(feedId) }
+            alwaysFull = withContext(Dispatchers.IO) { rex.repo.alwaysFull(feedId) }
             fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
             filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
             ownRules = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }

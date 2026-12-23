@@ -16,6 +16,9 @@ import kotlinx.serialization.json.jsonPrimitive
  * opened in Rex, and (from 0.4) rules, thumbs-downs and answered rule suggestions. It never holds the API
  * key, and nothing in it is sent to Miniflux. Version 1 throughout: the newer fields are optional, so
  * files from 0.3 still import.
+ *
+ * What devices share through the weekly copy's folder (M8 Part 3; see SharedItems.kt) carries when it last
+ * changed, in milliseconds since 1970, and the [device] that changed it, in fields named after `at` and `by`.
  */
 @Serializable
 data class SettingsFile(
@@ -40,6 +43,10 @@ data class SettingsFile(
     val rules: List<FileRule> = emptyList(),
     val dislikes: List<FileDislike> = emptyList(),
     val ruleSuggestions: List<FileRuleSuggestion> = emptyList(),
+    /** The Rex that wrote the file: a random id made once on each device. Empty from a Rex that kept no times. */
+    val device: String = "",
+    /** What was removed, so it goes from the other devices and doesn't come back from them; kept 90 days. */
+    val removed: List<FileRemoved> = emptyList(),
 ) {
     @Serializable
     data class Display(
@@ -54,7 +61,15 @@ data class SettingsFile(
         val newBlogLevel: String = "shelf",
         /** How often a Digest issue comes out: "weekly", "fortnightly" or "monthly". */
         val digestPeriod: String = "weekly",
+        /**
+         * When "theme", "postsPerBlog", "newBlogLevel" and "digestPeriod" were chosen, for those that were: one
+         * missing here is only the value Rex starts with. 0: chosen, but nobody knows when.
+         */
+        val changed: Map<String, Changed> = emptyMap(),
     )
+
+    @Serializable
+    data class Changed(val at: Long, val by: String = "")
 
     /**
      * Listening: [voice] is the installed voice's name, null for the system's default; a phone without
@@ -71,9 +86,9 @@ data class SettingsFile(
         val pause: String = "medium",
     )
 
-    /** A blog subscribed to in phone-only mode. */
+    /** A blog subscribed to; [at] is when, 0 for those already there on Rex's first sync with Miniflux. */
     @Serializable
-    data class Subscription(val feedUrl: String, val title: String = "")
+    data class Subscription(val feedUrl: String, val title: String = "", val at: Long? = null, val by: String = "")
 
     /** A blog's choices, found again on import by its feed address. */
     @Serializable
@@ -86,6 +101,15 @@ data class SettingsFile(
         val setByHand: Boolean = false,
         val frontOrder: Long = 0,
         val alwaysFullArticle: Boolean = false,
+        /** For [level] and [setByHand]; 0 for the level new blogs start on, null when the blog has none of its own. */
+        val levelAt: Long? = null,
+        val levelBy: String = "",
+        /** For [frontOrder]; null for a blog that was never on Front. */
+        val orderAt: Long? = null,
+        val orderBy: String = "",
+        /** For [alwaysFullArticle]; null when the switch was never used. */
+        val fullAt: Long? = null,
+        val fullBy: String = "",
     )
 
     /** A suggestion already decided: accepted, dismissed or undone. Waiting ones are worked out afresh. */
@@ -98,6 +122,7 @@ data class SettingsFile(
         /** "accepted", "dismissed" or "undone". */
         val state: String,
         val decidedAt: Long? = null,
+        val by: String = "",
     )
 
     /** A post opened in Rex, found again by its link within its blog. */
@@ -121,11 +146,14 @@ data class SettingsFile(
         val value: String,
         val createdAt: Long = 0,
         val fromSuggestion: Boolean = false,
+        /** When it was made or last edited. */
+        val at: Long? = null,
+        val by: String = "",
     )
 
     /** A post given a thumbs-down, found again by its link within its blog. */
     @Serializable
-    data class FileDislike(val feedUrl: String, val postUrl: String, val at: Long)
+    data class FileDislike(val feedUrl: String, val postUrl: String, val at: Long, val by: String = "")
 
     /** A rule suggestion already answered, so it isn't offered again. */
     @Serializable
@@ -137,6 +165,23 @@ data class SettingsFile(
         /** "accepted" or "declined". */
         val state: String,
         val decidedAt: Long? = null,
+        val by: String = "",
+    )
+
+    /**
+     * Something removed: a "blog" unsubscribed without Miniflux, a "rule" deleted or a "dislike" taken back.
+     * [feed] is the blog's address without scheme, www. or closing slash, in lower case; empty for a rule for
+     * every blog. [detail] is the rule (such as "title:open thread") or the post's link.
+     */
+    @Serializable
+    data class FileRemoved(
+        val kind: String,
+        val feed: String = "",
+        val detail: String = "",
+        val at: Long,
+        val by: String = "",
+        /** For a blog whose feed only moved: its new address. */
+        val movedTo: String? = null,
     )
 
     companion object {
@@ -178,17 +223,26 @@ class SettingsFileException(message: String) : Exception(message)
 
 private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
 
-private val LEVEL_NAMES = mapOf(Level.Front to "front", Level.Shelf to "shelf", Level.Digest to "digest", Level.Quiet to "quiet")
-private val STATE_NAMES = mapOf(1L to "accepted", 2L to "dismissed", 3L to "undone")
+internal val LEVEL_NAMES = mapOf(Level.Front to "front", Level.Shelf to "shelf", Level.Digest to "digest", Level.Quiet to "quiet")
+internal val STATE_NAMES = mapOf(1L to "accepted", 2L to "dismissed", 3L to "undone")
 private val SPACING = listOf("tight", "normal", "loose")
 
-private val RULE_KINDS = mapOf(RuleKind.TitleContains to "title", RuleKind.Under to "under", RuleKind.Over to "over", RuleKind.Tagged to "tag")
-private val RULE_SUGGESTION_STATES = mapOf(1L to "accepted", 2L to "declined")
+internal val RULE_KINDS = mapOf(RuleKind.TitleContains to "title", RuleKind.Under to "under", RuleKind.Over to "over", RuleKind.Tagged to "tag")
+internal val RULE_SUGGESTION_STATES = mapOf(1L to "accepted", 2L to "declined")
 
-private fun ruleKindFrom(name: String): RuleKind? = RULE_KINDS.entries.firstOrNull { it.value == name }?.key
+internal fun ruleKindFrom(name: String): RuleKind? = RULE_KINDS.entries.firstOrNull { it.value == name }?.key
 
-private fun levelName(code: Long) = LEVEL_NAMES.getValue(Level.fromCode(code))
-private fun levelFrom(name: String): Level? = LEVEL_NAMES.entries.firstOrNull { it.value == name }?.key
+internal fun levelName(level: Level) = LEVEL_NAMES.getValue(level)
+internal fun levelFrom(name: String): Level? = LEVEL_NAMES.entries.firstOrNull { it.value == name }?.key
+
+internal fun stateFrom(name: String): Long? = STATE_NAMES.entries.firstOrNull { it.value == name }?.key
+internal fun ruleStateFrom(name: String): Long? = RULE_SUGGESTION_STATES.entries.firstOrNull { it.value == name }?.key
+
+/** A rule with something to match on: words, a tag, or a number of words above 0. */
+internal fun validRule(kind: RuleKind, value: String): Boolean = when (kind) {
+    RuleKind.Under, RuleKind.Over -> (value.trim().toLongOrNull() ?: 0) > 0
+    else -> value.isNotBlank()
+}
 
 /** Feed addresses compared without scheme, case or trailing slash: http/https and "/feed" vs "/feed/" match. */
 internal fun feedKey(url: String): String =
@@ -198,46 +252,58 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
     private val q get() = db.rexQueries
     private val phoneOnly get() = repo.value(RexRepository.KEY_MODE) == RexRepository.MODE_LOCAL
 
-    /** The settings file for this device, as pretty-printed JSON. */
-    fun export(server: String): String {
-        val full = q.exportAlwaysFull().executeAsList().toSet()
-        val levels = q.exportLevels().executeAsList()
-        val withLevel = levels.map { it.feedUrl }.toSet()
-        val blogs = levels.map {
-            SettingsFile.Blog(it.feedUrl, it.title, levelName(it.level), it.byHand != 0L, it.frontOrder, it.feedUrl in full)
-        } + (full - withLevel).map { SettingsFile.Blog(it, alwaysFullArticle = true) }
+    internal val shared = SharedStore(db, repo, now)
+
+    /**
+     * The settings file for this device, as pretty-printed JSON. [merged]: what the shared parts hold instead of
+     * this device's own, when other devices' changes go into the file too.
+     */
+    fun export(server: String): String = export(server, null)
+
+    internal fun export(server: String, merged: SharedSet?): String {
         val text = repo.textOptions
         val file = SettingsFile(
             exportedAt = now(),
             server = server,
             mode = if (phoneOnly) SettingsFile.MODE_PHONE else SettingsFile.MODE_MINIFLUX,
-            // Both modes list the subscriptions, so one file can set up Rex again with or without Miniflux
-            subscriptions = if (phoneOnly) q.localFeeds().executeAsList().map { SettingsFile.Subscription(it.feedUrl, it.title) }
-                else q.allFeeds().executeAsList().filter { it.removed == 0L }.map { SettingsFile.Subscription(it.feedUrl, it.title) },
-            display = SettingsFile.Display(repo.theme.key, text.font.key, text.size, SPACING[text.spacing.coerceIn(SPACING.indices)],
-                repo.postsPerBlog, LEVEL_NAMES.getValue(repo.newBlogLevel), repo.digestPeriod.key),
+            display = repo.display().copy(font = text.font.key, textSize = text.size, lineSpacing = SPACING[text.spacing.coerceIn(SPACING.indices)]),
             listening = repo.listenSettings.let { SettingsFile.Listening(it.voice, it.speed.toDouble(), it.readFootnotes, repo.listenButton, it.pause.key) },
             recordingSince = repo.value(RexRepository.KEY_IN_USE_SINCE)?.toLongOrNull(),
-            blogs = blogs,
-            suggestions = q.exportDecidedSuggestions().executeAsList().mapNotNull { s ->
-                STATE_NAMES[s.state]?.let { SettingsFile.Suggestion(s.feedUrl, levelName(s.fromLevel), levelName(s.toLevel), s.createdAt, it, s.decidedAt) }
-            },
             opens = q.exportOpens().executeAsList().map { SettingsFile.Open(it.feedUrl, it.url, it.opened, it.furthest, it.timeSpent) },
-            rules = q.exportRules().executeAsList().mapNotNull { r ->
-                // A blog rule whose blog is gone has nowhere to go
-                if (r.feedId != null && r.feedUrl == null) return@mapNotNull null
-                SettingsFile.FileRule(r.feedUrl, r.title.orEmpty(), RULE_KINDS.getValue(RuleKind.fromCode(r.kind)), r.value_,
-                    r.createdAt, r.fromSuggestion != 0L)
-            },
-            dislikes = q.exportDislikes().executeAsList().map { SettingsFile.FileDislike(it.feedUrl, it.url, it.at) },
-            ruleSuggestions = q.exportRuleSuggestions().executeAsList().mapNotNull { s ->
-                RULE_SUGGESTION_STATES[s.state]?.let {
-                    SettingsFile.FileRuleSuggestion(s.feedUrl, RULE_KINDS.getValue(RuleKind.fromCode(s.kind)), s.value_, s.createdAt, it, s.decidedAt)
-                }
-            },
-        )
+        ).withShared(merged ?: db.transactionWithResult { shared.own() })
         return json.encodeToString(SettingsFile.serializer(), file)
     }
+
+    /** A file in the weekly copy's folder, as far as sharing goes. */
+    internal sealed interface FolderFile {
+        class Shared(val set: SharedSet) : FolderFile
+
+        /** A settings file from a Rex that kept no times, so there's no telling what in it is newer. */
+        data object WithoutTimes : FolderFile
+
+        /** From a newer Rex: read and written again by this one it could lose what it can't hold. */
+        data object Newer : FolderFile
+
+        /** Not a whole settings file: cut short, or not Rex's. */
+        data object Damaged : FolderFile
+    }
+
+    internal fun readFolderFile(text: String): FolderFile {
+        val file = try {
+            json.decodeFromString(SettingsFile.serializer(), text)
+        } catch (e: Exception) {
+            // A newer Rex's may not even read as this one's
+            return if (isSettingsFile(text) && version(text) > SettingsFile.VERSION) FolderFile.Newer else FolderFile.Damaged
+        }
+        return when {
+            file.format != SettingsFile.FORMAT || !isSettingsFile(text) -> FolderFile.Damaged
+            file.version > SettingsFile.VERSION -> FolderFile.Newer
+            else -> file.shared()?.let { FolderFile.Shared(it) } ?: FolderFile.WithoutTimes
+        }
+    }
+
+    private fun version(text: String): Int =
+        runCatching { json.parseToJsonElement(text).jsonObject["version"]?.jsonPrimitive?.content?.toInt() }.getOrNull() ?: 0
 
     /** Reads a settings file and counts what it would change, without changing anything. */
     fun preview(text: String): ImportPreview {
@@ -268,8 +334,7 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         val out = mutableListOf<Triple<Long?, RuleKind, SettingsFile.FileRule>>()
         for (r in file.rules) {
             val kind = ruleKindFrom(r.kind) ?: continue
-            if (r.value.isBlank()) continue
-            if (kind == RuleKind.Under || kind == RuleKind.Over) { if (r.value.trim().toLongOrNull()?.takeIf { it > 0 } == null) continue }
+            if (!validRule(kind, r.value)) continue
             val feedId = if (r.feedUrl == null) null else (here[feedKey(r.feedUrl)] ?: continue)
             if (existing.add(Triple(feedId, kind, r.value.trim().lowercase()))) out += Triple(feedId, kind, r)
         }
@@ -281,6 +346,9 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
      * subscribed here takes the file's level and choices, and any waiting suggestion for it goes; blogs not
      * in the file keep theirs. Suggestion history and opened posts are added to what is here, without
      * duplicates. The earlier of the two recording dates is kept.
+     *
+     * What is new here keeps the time it has in the file, so setting up a device from an older copy never undoes
+     * what other devices changed since; what replaces something else here is a change made here, now.
      */
     fun apply(preview: ImportPreview, subscribeMissing: Boolean = true): ImportResult {
         val file = preview.file
@@ -291,7 +359,9 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             db.transaction {
                 for (s in preview.toSubscribe) {
                     if (feedKey(s.feedUrl) in here) continue
-                    store.subscribe(s.feedUrl, s.title.ifBlank { s.feedUrl }, "")
+                    val before = q.removedAt(SharedKind.Blog, feedKey(s.feedUrl))
+                    val id = store.subscribe(s.feedUrl, s.title.ifBlank { s.feedUrl }, "")
+                    if (before == null && s.at != null) q.setLocalFeedAdded(s.at, s.by, id)
                     subscribedCount++
                 }
             }
@@ -305,10 +375,19 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
             font = ReaderFont.decode(d.font),
             spacing = SPACING.indexOf(d.lineSpacing).takeIf { it >= 0 } ?: TextOptions.DEFAULT_SPACING,
         )
-        repo.theme = ThemeChoice.decode(d.theme)
-        repo.postsPerBlog = d.postsPerBlog
-        repo.newBlogLevel = levelFrom(d.newBlogLevel) ?: Level.Shelf
-        repo.digestPeriod = DigestPeriod.decode(d.digestPeriod)
+        val shown = repo.display()
+        for (s in SharedSetting.entries) {
+            val written = d.of(s)
+            val chosen = d.changed[s.key]
+            val stampHere = repo.settingStamp(s)
+            if (written == shown.of(s)) {
+                if ((stampHere?.at ?: 0) == 0L && chosen != null) repo.putSetting(s, written, Stamp(chosen.at, chosen.by))
+                continue
+            }
+            // A value this Rex doesn't know becomes the one it starts with, as it always has
+            val known = written.takeIf { s.stored(it) != null } ?: SettingsFile.Display().of(s)
+            repo.putSetting(s, known, importStamp(stampHere?.at, chosen?.at ?: file.exportedAt, chosen?.by.orEmpty()))
+        }
         file.listening?.let {
             repo.listenSettings = io.github.reosam.rex.listen.ListenSettings(
                 voice = it.voice?.takeIf { v -> v.isNotBlank() },
@@ -321,10 +400,13 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         db.transaction {
             for (b in file.blogs) {
                 val id = here[feedKey(b.feedUrl)] ?: continue
-                val level = levelFrom(b.level) ?: Level.Shelf
-                q.setLevel(id, level.code, if (b.setByHand) 1L else 0L, b.frontOrder, now())
+                importLevel(file, id, b)
                 q.dropWaitingSuggestionsFor(id)
-                q.setAlwaysFull(id, if (b.alwaysFullArticle) 1L else 0L)
+                val full = q.feedSetting(id).executeAsOneOrNull()
+                if ((full?.alwaysFull == 1L) != b.alwaysFullArticle) {
+                    val at = importStamp(full?.changedAt, b.fullAt ?: file.exportedAt, b.fullBy)
+                    q.setAlwaysFull(id, if (b.alwaysFullArticle) 1L else 0L, at.at, at.by)
+                }
                 applied++
             }
             for (s in file.suggestions) {
@@ -333,7 +415,7 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 val from = levelFrom(s.from) ?: continue
                 val to = levelFrom(s.to) ?: continue
                 if (q.suggestionExists(id, s.createdAt).executeAsOne() == 0L) {
-                    q.importSuggestion(id, from.code, to.code, s.createdAt, state, s.decidedAt)
+                    q.importSuggestion(id, from.code, to.code, s.createdAt, state, s.decidedAt, s.by)
                 }
             }
             for (o in file.opens) {
@@ -352,7 +434,10 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
         // Rules are added, never deleted or changed; each hides its posts as it arrives
         var rulesAdded = 0
         for ((feedId, kind, r) in newRules(file, here)) {
-            RuleEngine.add(db, feedId, kind, r.value, r.createdAt.takeIf { it > 0 } ?: now(), r.fromSuggestion)
+            val feed = q.feedKeyOf(feedId)
+            val stamp = importStamp(feed?.let { q.removedAt(SharedKind.Rule, it, ruleDetail(kind, r.value)) }, r.at ?: r.createdAt.takeIf { it > 0 } ?: now(), r.by)
+            RuleEngine.insert(db, feedId, kind, r.value, r.createdAt.takeIf { it > 0 } ?: now(), r.fromSuggestion, stamp)
+            if (feed != null) q.forgetRemoved(SharedKind.Rule, feed, ruleDetail(kind, r.value))
             rulesAdded++
         }
         var dislikesAdded = 0
@@ -361,7 +446,10 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 val feedId = here[feedKey(d.feedUrl)] ?: continue
                 val entryId = q.entryIdByUrl(feedId, d.postUrl).executeAsOneOrNull() ?: continue
                 if (q.isDisliked(entryId).executeAsOne() == 0L) {
-                    q.addDislike(entryId, d.at)
+                    val feed = feedKey(d.feedUrl)
+                    val stamp = importStamp(q.removedAt(SharedKind.Dislike, feed, d.postUrl), d.at, d.by)
+                    q.addDislike(entryId, stamp.at, stamp.by)
+                    q.forgetRemoved(SharedKind.Dislike, feed, d.postUrl)
                     dislikesAdded++
                 }
             }
@@ -370,11 +458,31 @@ class SettingsTransfer(private val db: RexDatabase, private val repo: RexReposit
                 val kind = ruleKindFrom(s.kind) ?: continue
                 val state = RULE_SUGGESTION_STATES.entries.firstOrNull { it.value == s.state }?.key ?: continue
                 if (q.ruleSuggestionExists(feedId, kind.code, s.value).executeAsOne() == 0L) {
-                    q.importRuleSuggestion(feedId, kind.code, s.value, s.createdAt, state, s.decidedAt)
+                    q.importRuleSuggestion(feedId, kind.code, s.value, s.createdAt, state, s.decidedAt, s.by)
                 }
             }
         }
         return ImportResult(applied, file.blogs.size - applied, opensAdded, subscribedCount, rulesAdded, dislikesAdded)
+    }
+
+    /** The stamp of something an import brings: as in the file ([at], [by]), or a change made now to what is [here] already (its time, null or 0 when there's nothing anyone chose). */
+    private fun importStamp(here: Long?, at: Long, by: String): Stamp =
+        if (here == null || here == 0L) Stamp(at, by) else Stamp(changeTime(now(), here), "")
+
+    /** Gives blog [id] the level and place on Front that [b] has in [file]. */
+    private fun importLevel(file: SettingsFile, id: Long, b: SettingsFile.Blog) {
+        // Listed for another choice only, by a Rex that says so
+        if (b.levelAt == null && file.device.isNotEmpty()) return
+        val row = q.feedLevel(id).executeAsOneOrNull()
+        val level = levelFrom(b.level) ?: Level.Shelf
+        val byHand = if (b.setByHand) 1L else 0L
+        var changed = Stamp(row?.changedAt ?: 0, row?.changedBy.orEmpty())
+        if (row == null || row.level != level.code || row.byHand != byHand) changed = importStamp(row?.changedAt, b.levelAt ?: file.exportedAt, b.levelBy)
+        var order = Stamp(row?.orderAt ?: 0, row?.orderBy.orEmpty())
+        if (level == Level.Front && (row?.level != level.code || row.frontOrder != b.frontOrder)) {
+            order = importStamp(row?.orderAt, b.orderAt ?: file.exportedAt, b.orderBy)
+        }
+        q.setLevel(id, level.code, byHand, b.frontOrder, changed.at, changed.by, order.at, order.by)
     }
 
     /** Blogs subscribed here by feed address: the synced ones, and in phone-only mode those not yet fetched. */

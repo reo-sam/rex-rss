@@ -190,9 +190,18 @@ sqldelight {
     }
 }
 
-// The iOS tests run on the simulator CI picks (REX_IOS_SIMULATOR, a device id), or Kotlin's default one
+// The iOS tests run on the simulator CI picks (REX_IOS_SIMULATOR, a device id), or Kotlin's default one. They
+// need no started iPhone, all but one: the file coordinator, which ChosenFolderTest writes through, uses services
+// of a running iOS. So CI runs that class by itself once it has started the simulator (REX_IOS_STARTED=true),
+// and the rest before, when nothing else keeps the machine busy and the timed tests measure Rex alone.
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let { device.set(it) }
+    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let {
+        device.set(it)
+        val started = providers.environmentVariable("REX_IOS_STARTED").orNull == "true"
+        standalone.set(!started)
+        val needsStarted = "io.github.reosam.rex.data.ChosenFolderTest"
+        if (started) filter.includeTestsMatching(needsStarted) else filter.excludeTestsMatching(needsStarted)
+    }
 }
 
 // The tests over real posts run only when the test server or test data is there (CI's test-server job)

@@ -45,6 +45,18 @@ fun ageLabel(nowMillis: Long, thenMillis: Long): String {
     }
 }
 
+/** How long ago, in words: just now, 2 minutes ago, 1 hour ago, 3 days ago. */
+fun agoInWords(nowMillis: Long, thenMillis: Long): String {
+    val age = (nowMillis - thenMillis).coerceAtLeast(0)
+    fun said(n: Long, unit: String) = if (n == 1L) "1 $unit ago" else "$n ${unit}s ago"
+    return when {
+        age < MINUTE -> "just now"
+        age < HOUR -> said(age / MINUTE, "minute")
+        age < DAY -> said(age / HOUR, "hour")
+        else -> said(age / DAY, "day")
+    }
+}
+
 private val inlineTag = Regex(
     """</?(a|abbr|b|big|br|cite|del|em|font|i|ins|mark|q|s|small|span|strike|strong|sub|sup|u|wbr)\b[^<>]*>""",
     RegexOption.IGNORE_CASE,
