@@ -74,6 +74,9 @@ interface WeeklyCopyControls {
     /** False on iPhone, where the copy goes to Rex's own folder in the Files app. */
     val choosesFolder: Boolean get() = true
 
+    /** Where the copy would go, said while it is off. */
+    val where: String get() = "a folder you choose"
+
     /** Asks for the folder and starts there; nothing changes if none is chosen. Also chooses another later. */
     fun start()
 

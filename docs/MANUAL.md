@@ -363,7 +363,8 @@ Rex can save that file by itself, so there is always a recent one to restore fro
 
 - The copy is `rex-settings.json`, the same file Export writes, and like it never holds your API key. Each week's replaces the last, and the one before it is kept as `rex-settings-previous.json`.
 - On Android, Rex writes it about once a week, when the phone has been lying unused for a while, such as overnight.
-- Under the switch, Settings says when the last copy was made. If Rex can't write one, because the folder was deleted or the memory card taken out, that line says so and offers to choose the folder again. Nothing else tells you: Rex sends no notifications.
+- On iPhone there is no folder to choose: the copy is in the Files app, under On My iPhone → Rex. Rex writes it when you open Rex, or when iOS lets it fetch in the background, once the last copy is a week old. Deleting Rex deletes that folder too, so copy the file to iCloud Drive or a computer now and then; Rex doesn't use iCloud itself.
+- Under the switch, Settings says when the last copy was made. If Rex can't write one, because the folder was deleted or the memory card taken out, that line says so and offers to choose the folder again (on iPhone, to try again). Nothing else tells you: Rex sends no notifications.
 - Switching it off forgets the folder; the copies already there stay. So does signing out, starting over or changing to another server, which empties Rex.
 
 **Which folder:** a folder on the phone itself is lost with the phone, or when the phone is reset. Choose one on a memory card, or one that another app, such as Syncthing or Nextcloud, copies somewhere else, or copy the file off the phone yourself now and then. Android doesn't let an app use the whole of its storage or the Downloads folder itself, so choose or make a folder inside, such as Rex in Documents. Give each device a folder of its own: two devices writing to one folder replace each other's copy.

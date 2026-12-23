@@ -156,10 +156,8 @@ private fun WeeklyCopySwitch(rex: RexApp, copies: WeeklyCopyControls) {
         Column(Modifier.weight(1f)) {
             Text("Keep a weekly copy", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "The same settings file, saved by itself once a week as ${WeeklyCopy.FILE_NAME} in " + when {
-                    s != null && s.folderName.isNotEmpty() -> "${s.folderName}."
-                    else -> "a folder you choose."
-                } + " The copy before it is kept too.",
+                "The same settings file, saved by itself once a week as ${WeeklyCopy.FILE_NAME} in " +
+                    (s?.folderName?.ifEmpty { null } ?: copies.where) + ". The copy before it is kept too.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

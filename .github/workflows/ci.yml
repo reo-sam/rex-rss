@@ -328,6 +328,10 @@ jobs:
           [ "$modes" = "audio fetch " ] || { echo "Info.plist must list the fetch and audio background modes"; exit 1; }
           grep -q "REFRESH_TASK_ID = \"$task\"" shared/src/iosMain/kotlin/io/github/reosam/rex/ios/BackgroundRefresh.kt \
             || { echo "Info.plist permits $task, which isn't the refresh task the code registers"; exit 1; }
+          # The two keys that show Rex's folder, with the weekly copy of the settings, in the Files app (M8)
+          for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")" = true ] || { echo "Info.plist lacks $key"; exit 1; }
+          done
           xcrun simctl boot "$REX_IOS_SIMULATOR" 2>/dev/null || true
           xcrun simctl bootstatus "$REX_IOS_SIMULATOR" -b
           xcrun simctl install "$REX_IOS_SIMULATOR" "$app"
@@ -364,6 +368,23 @@ jobs:
           kill -0 "${back##*: }" 2>/dev/null || stopped "coming back from the background"
           if [ -d "$crashes" ] && [ -n "$(ls -A "$crashes")" ]; then cat "$crashes"/*; echo "Rex wrote a crash report going to the background"; exit 1; fi
           echo "Rex went to the background and came back without stopping"
+          # The weekly copy (M8): the folder the Files app shows holds nothing of Rex's own. With the switch on, as
+          # its row in the database says, opening Rex puts the copy there, and opening it again within the week
+          # writes no second one. The files' names and format are printed, nothing more.
+          files="$data/Documents"
+          [ -z "$(ls -A "$files" 2>/dev/null)" ] || { ls -A "$files"; echo "Rex keeps files of its own where the Files app shows them"; exit 1; }
+          xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle"
+          sqlite3 "$db" "INSERT OR REPLACE INTO KeyValue(key, value) VALUES ('weeklyCopyFolder', 'files-app')"
+          for again in 1 2; do
+            xcrun simctl launch "$REX_IOS_SIMULATOR" "$bundle"
+            sleep 10
+            xcrun simctl terminate "$REX_IOS_SIMULATOR" "$bundle"
+          done
+          ls "$files"
+          [ "$(ls "$files")" = rex-settings.json ] || { echo "Opening Rex twice should leave one copy of the settings"; exit 1; }
+          grep -m1 '"format": "rex-settings"' "$files/rex-settings.json" || { echo "The copy isn't a settings file"; exit 1; }
+          xcrun simctl launch "$REX_IOS_SIMULATOR" "$bundle"
+          echo "The weekly copy is in Rex's folder in the Files app"
 
       # The reader on the simulator: the debug app started with REX_READER_CHECK=1 shows a sample post made
       # up in the app (ReaderCheck.kt; it fetches nothing) in the real reader, opened at its middle, and
@@ -472,7 +493,8 @@ jobs:
           (cd build/ipa && zip -qry ../../rex-ios.ipa Payload)
           plist=build/ipa/Payload/Rex.app/Info.plist
           for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion RexVersionName MinimumOSVersion \
-            UIBackgroundModes:0 UIBackgroundModes:1 BGTaskSchedulerPermittedIdentifiers:0; do
+            UIBackgroundModes:0 UIBackgroundModes:1 BGTaskSchedulerPermittedIdentifiers:0 \
+            UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
             echo "$key: $(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")"
           done
           lipo -info build/ipa/Payload/Rex.app/Rex

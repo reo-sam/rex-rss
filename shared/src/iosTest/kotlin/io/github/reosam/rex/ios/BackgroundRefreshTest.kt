@@ -1,8 +1,10 @@
 package io.github.reosam.rex.ios
 
 import io.github.reosam.rex.GOOD_KEY
+import io.github.reosam.rex.MemoryFolders
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.MemorySecretStore
+import io.github.reosam.rex.data.WeeklyCopy
 import io.github.reosam.rex.data.testDatabase
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.RemoteFeed
@@ -73,6 +75,29 @@ class BackgroundRefreshTest {
         assertTrue(withTimeout(10_000) { task.done.await() })
         assertEquals(listOf("withdraw"), scheduler.asked)
         assertTrue(server.queries.isEmpty())
+    }
+
+    /** The weekly copy (M8 Part 2) needs no network, and waits its week however often iOS runs the refresh. */
+    @Test
+    fun aRunWritesTheWeeklyCopyOnlyWhenAWeekHasPassed() = runBlocking {
+        var now = 1_800_000_000_000L
+        val folders = MemoryFolders()
+        val rex = testApp(server, now = { now }, folders = folders)
+        rex.signIn("http://100.64.0.1", GOOD_KEY)
+        rex.weeklyCopy.start("files", "the Files app")
+        server.offline = true
+        suspend fun run() {
+            val task = Task()
+            BackgroundRefresh(rex, scope, Scheduler()).run(task)
+            withTimeout(10_000) { task.done.await() }
+        }
+        now += WeeklyCopy.WEEK_MS - 1
+        run()
+        assertEquals(1, folders.writes, "only the first, from switching on")
+        now += 1
+        run()
+        assertEquals(now, rex.weeklyCopy.state.value?.last)
+        assertEquals(setOf(WeeklyCopy.FILE_NAME, WeeklyCopy.PREVIOUS_NAME), folders.files.getValue("files").keys.toSet())
     }
 
     @Test

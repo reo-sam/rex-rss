@@ -4,6 +4,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.reosam.rex.App
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.CrashInfo
+import io.github.reosam.rex.data.FilesAppFolder
 import io.github.reosam.rex.data.IosCrashLog
 import io.github.reosam.rex.data.KeychainSecretStore
 import io.github.reosam.rex.data.installCrashHandler
@@ -46,6 +47,8 @@ fun MainViewController(): UIViewController {
     NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidBecomeActiveNotification, null,
         NSOperationQueue.mainQueue) { _ ->
         IosApp.background.launch {
+            // The weekly copy of the settings, when it is on and a week old: iOS has nothing that would run it by date
+            runCatching { rex.weeklyCopy.writeIfDue() }
             NetworkWatch.awaitFirstAnswer()
             runCatching { rex.syncIfStale() }
         }
@@ -75,7 +78,7 @@ internal object IosApp {
         ))
         NetworkWatch.start()
         RexApp(iosDatabase(), KeychainSecretStore(), crashReports = crashes, appVersion = version,
-            onMobileData = { NetworkWatch.expensive })
+            onMobileData = { NetworkWatch.expensive }, copyFolders = { FilesAppFolder() })
     }
 
     /**
