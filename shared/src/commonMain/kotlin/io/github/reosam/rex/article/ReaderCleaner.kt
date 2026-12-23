@@ -82,6 +82,7 @@ internal fun cleanReaderHtml(html: String, baseUrl: String): String =
 /** The same, on a parsed document; returns a new document with the same base address. */
 internal fun cleanReaderDocument(dirty: Document): Document {
     playersToFrames(dirty.body())
+    dropKatexDrawings(dirty.body())
     dirty.select(REMOVED_WITH_CONTENT).remove()
     val clean = Cleaner(readerSafelist).clean(dirty)
     clean.outputSettings().prettyPrint(false)
@@ -178,4 +179,42 @@ internal fun allowedProtocol(base: String, value: String, protocols: Collection<
     if ("#" in protocols && value.startsWith('#') && value.none { it.isWhitespace() }) return true
     val scheme = WebAddress.schemeOf(base, value) ?: return false
     return scheme in protocols
+}
+
+/**
+ * KaTeX writes each formula twice: as MathML, which the reader draws, and as spans styled by KaTeX's own
+ * stylesheet, which the reader doesn't have, so that copy shows as a second, garbled line ("F = 25EF=25E").
+ * The spans go. With KaTeX's classes they're `.katex-html`; once Miniflux or Readability has removed classes,
+ * they're the span beside the MathML's own span inside one more span, hidden from screen readers or holding
+ * the same characters.
+ */
+internal fun dropKatexDrawings(root: Element) {
+    root.select(".katex-html").remove()
+    // A formula's TeX source isn't shown; dropped, so neither Listen nor the desktop reader meets it
+    root.select("math annotation, math annotation-xml").remove()
+    for (math in root.select("math")) {
+        val own = math.parent() ?: continue
+        val pair = own.parent() ?: continue
+        if (own.tagName() != "span" || pair.tagName() != "span" || own.children().size != 1) continue
+        val kids = pair.children()
+        if (kids.size != 2 || kids[0] !== own || kids[1].tagName() != "span") continue
+        val drawn = kids[1]
+        if (drawn.select("math, img, a").isNotEmpty()) continue
+        if (drawn.attr("aria-hidden") == "true" || sameCharacters(mathText(math), drawn.text())) drawn.remove()
+    }
+}
+
+/** A formula's characters, leaving out its TeX source. */
+private fun mathText(math: Element): String {
+    val copy = math.clone()
+    copy.select("annotation, annotation-xml").remove()
+    return copy.text()
+}
+
+/** Whether two texts hold the same characters in any order, spaces and invisible characters aside. */
+private fun sameCharacters(a: String, b: String): Boolean {
+    fun key(s: String) = s.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u2061' || it == '\u2062' || it == '\u2063' }
+        .toList().sorted()
+    val ka = key(a)
+    return ka.isNotEmpty() && ka == key(b)
 }
