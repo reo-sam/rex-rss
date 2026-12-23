@@ -17,6 +17,8 @@ private val articleSafelist: Safelist = Safelist.relaxed()
     .addAttributes(":all", "id")
     // A player on the page keeps its address, which the reader turns into a card that opens it elsewhere
     .addTags("iframe").addAttributes("iframe", "src").addProtocols("iframe", "src", "http", "https")
+    // Formulas, as the reader keeps them; the reader's own cleaning checks them again
+    .addTags(*MATHML_TAGS).addAttributes("math", "xmlns", "display")
 
 actual fun extractArticle(html: String, pageUrl: String): PageArticle? {
     val page = Jsoup.parse(html, pageUrl)
@@ -27,6 +29,8 @@ actual fun extractArticle(html: String, pageUrl: String): PageArticle? {
     val article = Readability4JExtended(pageUrl, html).parse()
     val content = article.articleContent ?: return null
     lazyImagesToSrc(content)
+    // KaTeX's drawn copy of each formula, before the classes that mark it are cleaned away
+    content.select(".katex-html").remove()
 
     val dirty = Jsoup.parseBodyFragment(content.outerHtml(), pageUrl)
     val clean = Cleaner(articleSafelist).clean(dirty)

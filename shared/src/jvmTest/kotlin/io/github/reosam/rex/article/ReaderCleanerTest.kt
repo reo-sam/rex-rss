@@ -152,7 +152,7 @@ class ReaderCleanerTest {
         val math = assertNotNull(Jsoup.parseBodyFragment(html, page).selectFirst("math"))
         assertTrue(math.attributes().isEmpty)
         assertNotNull(math.selectFirst("semantics > mrow > mi"))
-        assertEquals("x+y", math.selectFirst("annotation")!!.text())
+        assertNull(math.selectFirst("annotation"), "a formula's TeX source is dropped")
     }
 
     @Test

@@ -232,7 +232,8 @@ private const val BACK_CHIP_MS = 6_000L
 
 /** Listening's finds: when the last one was made, so the scrolling it causes isn't taken for the reader's. */
 private class FindScrolls {
-    private var at = Long.MIN_VALUE
+    /** When the last find was made; null before the first (Long.MIN_VALUE overflowed: always "recent"). */
+    private var at: Long? = null
     var highlighting = false
 
     /** A find of Rex's is showing on the page. */
@@ -257,8 +258,11 @@ private class FindScrolls {
     }
 
     /** A find was made in the last moment: the page may still be scrolling to it. */
-    fun recent(): Boolean = SystemClock.elapsedRealtime() - at < FIND_SCROLL_MS
+    fun recent(): Boolean = madeWithin(SystemClock.elapsedRealtime(), at, FIND_SCROLL_MS)
 }
+
+/** True when a find made at [at] (null: none yet) is less than [ms] before [now]. */
+internal fun madeWithin(now: Long, at: Long?, ms: Long): Boolean = at != null && now - at in 0 until ms
 
 private const val FIND_SCROLL_MS = 1_500L
 

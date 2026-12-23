@@ -187,7 +187,27 @@ fun bylineFor(post: ReaderPost): String {
 }
 
 /** Scrolling down this far hides the bar; scrolling up this far brings it back. In pixels. */
-private const val BAR_SCROLL_SLOP = 12
+private const val BAR_SCROLL_SLOP = 24
+
+/**
+ * The scroll the bar follows, added up while it goes one way. A slow scroll comes as many small steps,
+ * each a few pixels on a fast screen, so judged one step at a time it never hid the bar.
+ */
+internal class BarTravel(private val slop: Int = BAR_SCROLL_SLOP) {
+    private var travel = 0
+
+    /** True to hide the bar, false to show it, null to leave it; [end] is the post's last lines on screen. */
+    fun step(dy: Int, end: Boolean): Boolean? {
+        if (end) { travel = 0; return false }
+        if (dy == 0) return null
+        travel = if ((dy > 0) == (travel > 0) || travel == 0) travel + dy else dy
+        return when {
+            travel > slop -> { travel = 0; true }
+            travel < -slop -> { travel = 0; false }
+            else -> null
+        }
+    }
+}
 
 @Composable
 fun ReaderScreen(
@@ -214,6 +234,7 @@ fun ReaderScreen(
     var read by remember(entryId) { mutableStateOf(true) }
     var starred by remember(entryId) { mutableStateOf(post.starred) }
     var barVisible by remember(entryId) { mutableStateOf(true) }
+    val barTravel = remember(entryId) { BarTravel() }
     val next = remember(entryId, origin) { rex.repo.nextPost(entryId, origin) }
     // Opening a post marks it read; the change goes through the outbox
     LaunchedEffect(entryId) {
@@ -317,11 +338,7 @@ fun ReaderScreen(
             openLink = platform::openUrl,
             onScroll = { dy, end ->
                 atEnd = end
-                when {
-                    end -> barVisible = true
-                    dy > BAR_SCROLL_SLOP -> barVisible = false
-                    dy < -BAR_SCROLL_SLOP -> barVisible = true
-                }
+                barTravel.step(dy, end)?.let { hide -> barVisible = !hide }
             },
             openNote = { id -> notes[id]?.let { openNote = id to it } },
             openImage = { url -> viewImage = url },

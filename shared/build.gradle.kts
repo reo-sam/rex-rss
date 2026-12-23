@@ -206,3 +206,11 @@ tasks.withType<Test>().configureEach {
     // Writing or comparing the output snapshot always runs the test again
     if (System.getenv("REX_SNAPSHOT") != null) outputs.upToDateWhen { false }
 }
+
+// A failing test prints its message, not only the line it failed at
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
