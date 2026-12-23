@@ -18,6 +18,7 @@ class KatexTest {
     private fun stripped(html: String): String {
         val doc = Ksoup.parseBodyFragment(html)
         for (el in doc.select("[class]")) el.removeAttr("class")
+        doc.outputSettings().prettyPrint(false)
         return doc.body().html()
     }
 
@@ -26,6 +27,7 @@ class KatexTest {
         val doc = Ksoup.parseBodyFragment(html)
         for (el in doc.select("span").reversed()) el.unwrap()
         for (el in doc.select("[class], [aria-hidden]")) { el.removeAttr("class"); el.removeAttr("aria-hidden") }
+        doc.outputSettings().prettyPrint(false)
         return doc.body().html()
     }
 

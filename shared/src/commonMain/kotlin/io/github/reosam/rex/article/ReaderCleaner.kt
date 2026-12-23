@@ -234,7 +234,7 @@ private fun textsAfter(math: Element): List<TextNode> {
     }
     // KaTeX's own spans with their classes gone: the copy is beside the span the MathML sits in
     var from: Node = math
-    while (from.nextSibling() == null) {
+    while (onlySpaceAfter(from)) {
         val up = from.parent() as? Element ?: break
         if (up.tagName() != "span") break
         from = up
@@ -242,6 +242,16 @@ private fun textsAfter(math: Element): List<TextNode> {
     var next = from.nextSibling()
     while (next != null && walk(next)) next = next.nextSibling()
     return out
+}
+
+/** True when nothing but spaces follows [node] in its parent. */
+private fun onlySpaceAfter(node: Node): Boolean {
+    var next = node.nextSibling()
+    while (next != null) {
+        if (next !is TextNode || !next.isBlank()) return false
+        next = next.nextSibling()
+    }
+    return true
 }
 
 /** A formula's characters in order of code, leaving out spaces and invisible operators. */
