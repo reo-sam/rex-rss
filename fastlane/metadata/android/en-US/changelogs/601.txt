@@ -1,0 +1,3 @@
+The reader's bar hides again when you scroll down. Formulas no longer show a jumbled second copy.
+
+Share a page from your browser to Rex to subscribe to its blog. Add a blog now works with Miniflux too.
