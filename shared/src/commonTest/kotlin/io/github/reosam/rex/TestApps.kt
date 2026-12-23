@@ -1,8 +1,12 @@
 package io.github.reosam.rex
 
+import io.github.reosam.rex.data.CopyFolder
+import io.github.reosam.rex.data.CopyFolders
 import io.github.reosam.rex.data.CrashReports
 import io.github.reosam.rex.data.MemorySecretStore
+import io.github.reosam.rex.data.NoCopyFolders
 import io.github.reosam.rex.data.NoCrashReports
+import io.github.reosam.rex.data.WeeklyCopy
 import io.github.reosam.rex.data.testDatabase
 import io.github.reosam.rex.local.FeedFetcher
 import io.github.reosam.rex.source.FeedSource
@@ -12,6 +16,7 @@ import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.sync.FakeFeedSource
 import io.github.reosam.rex.ui.FileKind
 import io.github.reosam.rex.ui.RexPlatform
+import io.github.reosam.rex.ui.WeeklyCopyControls
 
 const val GOOD_KEY = "good-key"
 
@@ -29,9 +34,10 @@ fun testApp(
     crashes: CrashReports = NoCrashReports,
     onMobileData: () -> Boolean = { false },
     feeds: FeedFetcher? = null,
+    folders: CopyFolders = NoCopyFolders,
 ): RexApp =
     RexApp(testDatabase(), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes,
-        onMobileData = onMobileData, feedFetcher = feeds, sourceFactory = { url, key ->
+        onMobileData = onMobileData, feedFetcher = feeds, copyFolders = folders, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)
@@ -42,6 +48,36 @@ fun testApp(
             else -> server
         }
     })
+
+/** Folders for the weekly copy, in memory: address to file name to text. */
+class MemoryFolders : CopyFolders {
+    val files = mutableMapOf<String, MutableMap<String, String>>()
+    /** The folders that can't be used now: deleted, or no longer lent to Rex. */
+    val gone = mutableSetOf<String>()
+    /** As if the storage filled up while the copy itself was being written, after this many characters. */
+    var cutShortAfter: Int? = null
+    var writes = 0
+
+    override fun open(address: String) = object : CopyFolder {
+        private fun folder(): MutableMap<String, String> {
+            check(address !in gone) { "No such folder" }
+            return files.getOrPut(address) { mutableMapOf() }
+        }
+
+        override fun read(name: String): String? = folder()[name]
+
+        override fun write(name: String, text: String) {
+            val folder = folder()
+            val cut = cutShortAfter?.takeIf { name == WeeklyCopy.FILE_NAME }
+            if (cut != null) {
+                folder[name] = text.take(cut)
+                error("No space left")
+            }
+            folder[name] = text
+            writes++
+        }
+    }
+}
 
 /** [desktop] makes it answer as the Windows and Linux app's platform does (see desktopApp's Main.kt). */
 class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
@@ -72,6 +108,8 @@ class RecordingPlatform(private val desktop: Boolean = false) : RexPlatform {
     var fileToOpen: String? = null
     override val canUseFiles: Boolean get() = true
     override val takesSharedPages: Boolean get() = !desktop
+    var copies: WeeklyCopyControls? = null
+    override val weeklyCopy: WeeklyCopyControls? get() = copies
     override fun saveFile(fileName: String, text: String, kind: FileKind, done: (Boolean) -> Unit) { savedFiles += fileName to text; done(true) }
     override fun openFile(kind: FileKind, done: (String?) -> Unit) = done(fileToOpen)
 }

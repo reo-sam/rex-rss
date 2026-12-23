@@ -36,6 +36,16 @@ fun localDate(epochMillis: Long, zoneId: String?): Triple<Int, Int, Int> {
     return Triple(d.year, d.month.ordinal + 1, d.day)
 }
 
+/** "today", "yesterday" or "3 days ago", by the calendar in the zone. */
+fun daysAgo(nowMillis: Long, thenMillis: Long, zoneId: String?): String {
+    fun day(millis: Long) = localDate(millis, zoneId).let { (y, m, d) -> daysFromCivil(y, m, d) }
+    return when (val days = day(nowMillis) - day(thenMillis)) {
+        0L -> "today"
+        1L -> "yesterday"
+        else -> if (days < 0) "today" else "$days days ago"
+    }
+}
+
 /** The 1st of the month at 00:00 for the month holding [epochMillis], in the zone. */
 fun monthStartOf(epochMillis: Long, zoneId: String?): Long {
     val z = zone(zoneId)
