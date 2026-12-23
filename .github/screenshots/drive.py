@@ -123,6 +123,26 @@ def scroll_to(t, exact=True, tries=8):
     return None
 
 
+def near(t, up=False, tries=10):
+    """The text's node once it is well inside the screen, scrolling a little at a time, [up] or down."""
+    for _ in range(tries):
+        n = find(by_text(t), timeout=3)
+        if n is not None and 300 < n.cy < 1700:
+            return n
+        shell("input swipe 540 900 540 1300 400" if up else "input swipe 540 1300 540 900 400"); time.sleep(1)
+    return None
+
+
+def settings_end():
+    """Opens Settings, waits until its rows show, and goes to its end."""
+    home()
+    tap_text("Settings")
+    find(by_text("Posts per blog on Home"), timeout=20)
+    for _ in range(5):
+        shell("input swipe 540 1900 540 400 150"); time.sleep(0.4)
+    time.sleep(1.5)
+
+
 def back():
     shell("input keyevent 4")
     time.sleep(2)
@@ -372,16 +392,13 @@ def copy_check():
             return None
 
     def to_switch():
-        home()
-        tap_text("Settings")
-        for _ in range(4):
-            shell("input swipe 540 1900 540 400 150")
-        time.sleep(1.5)
-        for _ in range(8):
-            n = find(by_text("Keep a weekly copy"), timeout=3)
-            if n is not None and 300 < n.cy < 1700:
+        """The weekly copy's switch, near the end of Settings. Tried again when Settings was slow to open."""
+        for _ in range(3):
+            settings_end()
+            n = near("Keep a weekly copy", up=True)
+            if n:
                 return n
-            shell("input swipe 540 900 540 1300 400"); time.sleep(1)
+            note("copy: the switch wasn't found; on screen %s" % labels()[:12])
         return None
 
     def use_folder():
@@ -477,15 +494,7 @@ def sharing_check(current, read):
     def level(title):
         return next((b["level"] for b in data().get("blogs", []) if b["title"] == title), None)
 
-    def sharing_switch():
-        for _ in range(10):
-            n = find(by_text("Share levels and rules through this folder"), timeout=3)
-            if n is not None and 300 < n.cy < 1700:
-                return n
-            shell("input swipe 540 1300 540 900 400"); time.sleep(1)
-        return None
-
-    n = sharing_switch()
+    n = near("Share levels and rules through this folder")
     if not check("the switch is under the weekly copy", n is not None):
         return
     n.tap()
@@ -547,11 +556,8 @@ def sharing_check(current, read):
     check("its level is here (%s)" % moved, find(by_text(moved.capitalize()), timeout=10) is not None)
     n = find(by_text("Unsubscribe"), timeout=5)
     check("on the right blog's page", n is not None and any(x.label() == theirs for x in nodes()))
-    home(); tap_text("Settings")
-    for _ in range(4):
-        shell("input swipe 540 1900 540 400 150")
-    time.sleep(1.5)
-    sharing_switch()
+    settings_end()
+    near("Share levels and rules through this folder", up=True)
     check("and Settings says changes were taken", find(by_text("Changes from another device taken", exact=False), timeout=10) is not None)
     check("the file holds no key", "apiKey" not in read(current))
 

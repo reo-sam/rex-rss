@@ -192,7 +192,11 @@ sqldelight {
 
 // The iOS tests run on the simulator CI picks (REX_IOS_SIMULATOR, a device id), or Kotlin's default one
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let { device.set(it) }
+    providers.environmentVariable("REX_IOS_SIMULATOR").orNull?.let {
+        device.set(it)
+        // CI has started that simulator, so the tests have the services of a running iPhone, the file coordinator's among them
+        standalone.set(false)
+    }
 }
 
 // The tests over real posts run only when the test server or test data is there (CI's test-server job)

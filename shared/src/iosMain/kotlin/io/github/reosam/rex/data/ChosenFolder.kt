@@ -2,13 +2,16 @@ package io.github.reosam.rex.data
 
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.BooleanVar
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
+import platform.Foundation.NSError
 import platform.Foundation.NSFileCoordinator
 import platform.Foundation.NSFileCoordinatorWritingForReplacing
 import platform.Foundation.NSFileManager
@@ -21,7 +24,7 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfURL
-import platform.Foundation.writeToURL
+import platform.Foundation.writeToFile
 import kotlin.random.Random
 
 /**
@@ -56,8 +59,8 @@ class ChosenFolder : CopyFolder {
         if (list().none { it.name == name }) return null
         return inFolder { folder ->
             var data: NSData? = null
-            NSFileCoordinator(filePresenter = null).coordinateReadingItemAtURL(file(folder, name), 0u, null) { at ->
-                data = at?.let { NSData.dataWithContentsOfURL(it) }
+            coordinated("read $name") { files, error ->
+                files.coordinateReadingItemAtURL(file(folder, name), 0u, error) { at -> data = at?.let { NSData.dataWithContentsOfURL(it) } }
             }
             // Not text at all: nothing worth keeping, which an empty file says too
             NSString.create(data ?: error("Can't read $name"), NSUTF8StringEncoding)?.toString().orEmpty()
@@ -66,10 +69,21 @@ class ChosenFolder : CopyFolder {
 
     override fun write(name: String, text: String) = inFolder { folder ->
         var written = false
-        NSFileCoordinator(filePresenter = null).coordinateWritingItemAtURL(file(folder, name), NSFileCoordinatorWritingForReplacing, null) { at ->
-            written = at != null && NSString.create(string = text).writeToURL(at, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        coordinated("write $name") { files, error ->
+            files.coordinateWritingItemAtURL(file(folder, name), NSFileCoordinatorWritingForReplacing, error) { at ->
+                written = at?.path?.let {
+                    NSString.create(string = text).writeToFile(it, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+                } ?: false
+            }
         }
         check(written) { "Can't write $name" }
+    }
+
+    /** Runs [use] with a file coordinator; fails with iOS's own reason when the coordinator wouldn't let it at the file. */
+    private fun coordinated(what: String, use: (NSFileCoordinator, CPointer<ObjCObjectVar<NSError?>>) -> Unit) = memScoped {
+        val reason = alloc<ObjCObjectVar<NSError?>>()
+        use(NSFileCoordinator(filePresenter = null), reason.ptr)
+        reason.value?.let { error("Can't $what: ${it.domain} ${it.code}") }
     }
 
     private fun file(folder: NSURL, name: String): NSURL = folder.URLByAppendingPathComponent(name) ?: error("Can't name $name")

@@ -285,7 +285,7 @@ jobs:
           restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
       # The first available iPhone simulator, whichever this runner's Xcode has
-      - name: Pick an iPhone simulator
+      - name: Pick an iPhone simulator and start it
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
@@ -294,6 +294,7 @@ jobs:
                     for d in ds if d["name"].startswith("iPhone")]
           print(phones[0]["udid"])')
           xcrun simctl list devices available | grep "$id"
+          xcrun simctl bootstatus "$id" -b
           echo "REX_IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
 
       - name: Shared code for iPhone, its framework, and its tests on the simulator
