@@ -1,6 +1,7 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextContains
@@ -73,7 +74,7 @@ class LevelsUiTest {
         openLevels(rex)
         onNodeWithTag("levelRow-2").performClick()
         onNodeWithTag("levelOption-Digest").performClick()
-        waitForIdle()
+        awaitShown(2, Level.Digest)
         assertEquals(Level.Digest, rex.repo.level(2))
         assertTrue(rex.repo.levels().single { it.feedId == 2L }.byHand)
         val row = onNodeWithTag("levelRow-2").getBoundsInRoot()
@@ -100,6 +101,18 @@ class LevelsUiTest {
         waitForIdle()
     }
 
+    /**
+     * Waits until the list shows blog [id] on [level]. Rex reads the levels again in the background after a
+     * move, and rows that move up while the next one is being pressed would put the finger on another blog.
+     */
+    private fun ComposeUiTest.awaitShown(id: Long, level: Level) {
+        waitUntil {
+            onAllNodesWithTag("levelLabel-$id", useUnmergedTree = true).fetchSemanticsNodes()
+                .any { node -> node.config[SemanticsProperties.Text].any { it.text.endsWith(level.label) } }
+        }
+        waitForIdle()
+    }
+
     @Test
     fun longPressAndDragMovesABlogToAnotherBand() = runComposeUiTest {
         val rex = app()
@@ -107,6 +120,7 @@ class LevelsUiTest {
         val front = onNodeWithTag("band-Front").getBoundsInRoot()
         drag("levelRow-3", (front.top + front.bottom).value / 2 * density.density)
         assertEquals(Level.Front, rex.repo.level(3))
+        awaitShown(3, Level.Front)
         // and down to Quiet
         val quiet = onNodeWithTag("band-Quiet").getBoundsInRoot()
         drag("levelRow-4", (quiet.top.value + 20) * density.density)
@@ -133,6 +147,7 @@ class LevelsUiTest {
         val front = onNodeWithTag("band-Front").getBoundsInRoot()
         drag("levelRow-2", (front.top + front.bottom).value / 2 * density.density)
         assertEquals(Level.Front, rex.repo.level(2))
+        awaitShown(2, Level.Front)
         drag("levelRow-3", (front.top + front.bottom).value / 2 * density.density)
         assertEquals(Level.Front, rex.repo.level(3))
         assertEquals(0, rex.repo.levels().count { it.level == Level.Quiet })
