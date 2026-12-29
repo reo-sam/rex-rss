@@ -219,6 +219,7 @@ jobs:
           --tests io.github.reosam.rex.ui.DesktopPicturesTest
           --tests io.github.reosam.rex.ui.DesktopTableTest
           --tests io.github.reosam.rex.ui.PictureStoreTest
+          --tests io.github.reosam.rex.ui.MovingPictureTest
           --tests io.github.reosam.rex.ui.WindowShapeTest
           --tests io.github.reosam.rex.data.FileCopyFolderTest
 

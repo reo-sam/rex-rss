@@ -1,7 +1,10 @@
 package io.github.reosam.rex.ui
 
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -18,9 +21,9 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.svg.SVGDOM
 import kotlin.math.roundToInt
 
-/** What is known of a picture: its own size once it's here, or that it can't be shown. */
+/** What is known of a picture: its own size once it's here, and whether it may be one that moves, or that it can't be shown. */
 internal sealed interface PictureState {
-    data class Here(val size: Size) : PictureState
+    data class Here(val size: Size, val mayMove: Boolean) : PictureState
     data object Missing : PictureState
 }
 
@@ -39,6 +42,9 @@ internal class PostPictures(
 ) {
     private val states = mutableStateMapOf<String, PictureState>()
 
+    /** Whether something is over the post, a note or the viewer: its moving pictures stop meanwhile. */
+    var covered by mutableStateOf(false)
+
     /** Those drawn lately, the newest last. */
     private val drawn = LinkedHashMap<Pair<String, Int>, ImageBitmap>(16, 0.75f, true)
 
@@ -53,7 +59,7 @@ internal class PostPictures(
         if (url.isEmpty() || url in states) return
         states[url] = try {
             val bytes = store?.bytes(url, referer) ?: throw ImageProblem("no pictures here")
-            PictureState.Here(withContext(Dispatchers.Default) { pictureSize(bytes, url) })
+            PictureState.Here(withContext(Dispatchers.Default) { pictureSize(bytes, url) }, MovingPicture.mayMove(bytes))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -75,6 +81,22 @@ internal class PostPictures(
         } catch (e: Exception) {
             states[url] = PictureState.Missing
             null
+        }
+    }
+
+    /**
+     * Plays the picture, if it's one that moves, in frames [widthPx] wide, while [seen] lets it; [bitmap] has given
+     * its first. One that can't be played stays on that.
+     */
+    suspend fun play(url: String, widthPx: Int, seen: suspend () -> Unit, show: (ImageBitmap) -> Unit) {
+        seen()
+        try {
+            val bytes = store?.bytes(url, referer) ?: return
+            withContext(Dispatchers.Default) { MovingPicture.of(bytes, widthPx) }?.use { it.play(seen, show = show) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
         }
     }
 

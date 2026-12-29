@@ -16,12 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -31,11 +34,15 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.reosam.rex.article.Inline
 import io.github.reosam.rex.article.PictureSource
 import io.github.reosam.rex.article.ReaderBlock
 import io.github.reosam.rex.article.RichText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 /** A picture on its own line, centred, with its caption. A click opens it in the viewer, or the page it links to. */
@@ -72,22 +79,32 @@ private fun Picture(image: ReaderBlock.Image, source: PictureSource, width: Dp, 
     Bitmap(source.url, box.width.dp, look, Modifier.size(box.width.dp, box.height.dp), image.alt)
 }
 
-/** The picture at [url], decoded to be drawn [width] wide, filling [modifier]'s size. */
+/** The picture at [url], decoded to be drawn [width] wide, filling [modifier]'s size. One that moves plays while it can be seen. */
 @Composable
 internal fun Bitmap(url: String, width: Dp, look: ReaderLook, modifier: Modifier, alt: String, scale: ContentScale = ContentScale.Fit) {
     val pictures = LocalPostPictures.current
     val px = with(LocalDensity.current) { width.toPx() }.roundToInt().coerceAtLeast(1)
     var bitmap by remember(pictures, url) { mutableStateOf(pictures.ready(url, px)) }
-    val here = pictures.state(url) is PictureState.Here
+    val state = pictures.state(url)
+    val here = state is PictureState.Here
+    val lifecycle = if (state is PictureState.Here && state.mayMove) LocalLifecycleOwner.current.lifecycle else null
+    var inWindow by remember(pictures, url) { mutableStateOf(false) }
     LaunchedEffect(pictures, url, px, here) {
         if (!here) return@LaunchedEffect
         // While the window is being made wider or narrower, the one there is will do
         if (bitmap != null && pictures.ready(url, px) == null) delay(150)
-        pictures.bitmap(url, px)?.let { bitmap = it }
+        bitmap = pictures.bitmap(url, px) ?: return@LaunchedEffect
+        if (lifecycle == null) return@LaunchedEffect
+        pictures.play(url, px, seen = {
+            combine(snapshotFlow { inWindow && !pictures.covered }, lifecycle.currentStateFlow) { seen, window ->
+                seen && window.isAtLeast(Lifecycle.State.STARTED)
+            }.first { it }
+        }) { bitmap = it }
     }
     val drawn = bitmap
-    if (drawn == null) Box(modifier.background(look.rule.copy(alpha = 0.5f)).semantics { contentDescription = alt }.testTag("pictureComing"))
-    else Image(drawn, alt, modifier.testTag("pictureDrawn"), contentScale = scale)
+    val place = if (lifecycle == null) modifier else modifier.onGloballyPositioned { inWindow = !it.boundsInWindow().isEmpty }
+    if (drawn == null) Box(place.background(look.rule.copy(alpha = 0.5f)).semantics { contentDescription = alt }.testTag("pictureComing"))
+    else Image(drawn, alt, place.testTag("pictureDrawn"), contentScale = scale)
 }
 
 /** What a picture that can't be had or drawn leaves: its description, and the way to it in the browser. */
