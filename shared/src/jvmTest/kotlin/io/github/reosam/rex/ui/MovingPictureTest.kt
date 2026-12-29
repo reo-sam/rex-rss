@@ -166,9 +166,10 @@ class MovingPictureTest {
         val shown = mutableListOf<Pair<Long, Char>>()
         val enough = CompletableDeferred<Unit>()
         val m = assertNotNull(MovingPicture.of(gif))
+        val start = currentTime
         val job = launch {
             m.play(seen = {}, now = { currentTime * 1_000_000 }) {
-                shown += currentTime to it.middle()
+                shown += currentTime - start to it.middle()
                 if (shown.size == atMost) enough.complete(Unit)
             }
             enough.complete(Unit)
@@ -247,8 +248,13 @@ class MovingPictureTest {
         Thread.sleep(10)
     }
 
-    /** Red for two seconds, and then blue for good. */
-    private val once = flashing("rb", 200, again = null)
+    /** Red and then green for two seconds each, and then blue for good. */
+    private val once = flashing("rgb", 200, again = null)
+
+    /** That [once] was stopped on its red: what was due comes, and then the rest in its own time, not all at once. */
+    private fun ComposeUiTest.goesOn() {
+        for (c in "gb") waitUntil("it goes on to $c", 10_000) { onNodeWithTag("pictureDrawn").colour() == c }
+    }
 
     @Test
     fun itPlaysWhereItIsShown() = sight(flashing("rgb", 10)) { _, _, _ ->
@@ -259,14 +265,11 @@ class MovingPictureTest {
 
     @Test
     fun itStopsWhileScrolledOutOfSightAndGoesOnFromThere() = sight(once) { _, _, scrollTo ->
-        val picture = onNodeWithTag("pictureDrawn")
         scrollTo(500)
         waitForIdle()
         aLongWhile()
         scrollTo(0)
-        waitForIdle()
-        assertEquals('r', picture.colour())
-        waitUntil("it goes on", 10_000) { picture.colour() == 'b' }
+        goesOn()
     }
 
     @Test
@@ -276,13 +279,12 @@ class MovingPictureTest {
             { _, pictures, hidden -> pictures.covered = hidden },
         )
         for (way in hide) sight(once) { window, pictures, _ ->
-            val picture = onNodeWithTag("pictureDrawn")
             runOnUiThread { way(window, pictures, true) }
             waitForIdle()
             aLongWhile()
-            assertEquals('r', picture.colour())
+            assertEquals('r', onNodeWithTag("pictureDrawn").colour())
             runOnUiThread { way(window, pictures, false) }
-            waitUntil("it goes on", 10_000) { picture.colour() == 'b' }
+            goesOn()
         }
     }
 
