@@ -19,6 +19,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,7 +27,7 @@ import kotlinx.coroutines.withContext
 /**
  * The image over the post on the desktop, from the pictures already here or else the web, decoded by
  * Skia as on the iPhone, or drawn by JSVG if it's an SVG. The mouse wheel zooms where the pointer is and dragging looks around; a double click
- * zooms in and out, and a click or Esc closes it.
+ * zooms in and out, and a click or Esc closes it. A picture that moves plays here too.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -42,10 +43,18 @@ actual fun ImageViewer(
     val window = LocalWindowInfo.current.containerSize
     val screenPx = maxOf(window.width, window.height).coerceAtLeast(1)
     val store = LocalPictureStore.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val result by produceState<ViewerImage>(ViewerImage.Loading, url, store) {
         value = try {
             val bytes = store?.bytes(url, baseUrl) ?: throw ImageProblem("no pictures here")
-            withContext(Dispatchers.Default) { decodeImage(bytes, "", url, screenPx * 2, ::drawSvg) }
+            val image = withContext(Dispatchers.Default) { decodeImage(bytes, "", url, screenPx * 2, ::drawSvg) }
+            value = image
+            if (image is ViewerImage.Shown) withContext(Dispatchers.Default) { MovingPicture.of(bytes) }?.use { moving ->
+                moving.play(seen = { lifecycle.awaitWindow() }) {
+                    value = ViewerImage.Shown(it, image.width, image.height, image.onCard, image.report)
+                }
+            }
+            value
         } catch (e: CancellationException) {
             throw e
         } catch (e: ImageProblem) {

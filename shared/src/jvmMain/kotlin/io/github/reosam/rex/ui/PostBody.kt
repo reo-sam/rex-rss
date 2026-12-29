@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ actual fun PostBody(state: PostBodyState, html: String, background: Color, modif
     }
 
     val pictures = rememberPostPictures(state.post.url, look, state)
+    SideEffect { pictures.covered = state.covered }
     // Pictures are fetched a few ahead of the reader and, for the way back up, behind: each has its right height
     // by the time it's on screen, and a long gallery isn't fetched whole for its first page
     LaunchedEffect(pictures, lines) {

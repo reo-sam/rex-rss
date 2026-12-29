@@ -65,7 +65,7 @@ class PictureStoreTest {
             assertEquals(Size(60f, 40f), pictureSize(testPicture(60, 40, format), "https://i.example/a"), "$format")
             assertIs<ViewerImage.Shown>(decodeImage(testPicture(60, 40, format), "", "https://i.example/a", 500))
         }
-        // Two frames of 2×1, the first red: only that one is shown
+        // Two frames of 2×1, the first red: decoded as a still picture, it is that one. MovingPicture plays the rest
         val gif = Base64.getDecoder().decode(TWO_FRAMES)
         assertEquals(Size(2f, 1f), pictureSize(gif, "https://i.example/a.gif"))
         val shown = assertIs<ViewerImage.Shown>(decodeImage(gif, "", "https://i.example/a.gif", 500))

@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -154,6 +155,27 @@ class DesktopPicturesTest {
         waitForIdle()
         onNodeWithTag("reader").performKeyInput { pressKey(Key.PageDown) }
         waitUntil { onAllNodesWithTag("pictureDrawn").fetchSemanticsNodes().isEmpty() || bounds("pictureDrawn").top < before.top - 100 }
+    }
+
+    @Test
+    fun aGifPlaysInThePostAndInTheViewer() = runComposeUiTest {
+        open("<p>Before.</p><img src=\"https://i.example/a.gif\" alt=\"\"><p>After.</p>", store("a.gif" to flashing("rgb", 10)))
+        waitUntil { count("pictureDrawn") == 1 }
+        val place = bounds("pictureDrawn")
+        for (c in "gbrg") waitUntil("the post's is $c", 10_000) { onNodeWithTag("pictureDrawn", useUnmergedTree = true).captureToImage().middle() == c }
+        assertEquals(place, bounds("pictureDrawn"))
+        onNodeWithTag("picture").performClick()
+        waitUntil { count("imageViewerImage") == 1 }
+        val screen = onNodeWithTag("imageViewer")
+        screen.performMouseInput { moveTo(center); scroll(-2f) }
+        waitForIdle()
+        val zoomed = onNodeWithTag("imageViewerImage").fetchSemanticsNode().boundsInRoot
+        for (c in "gbrg") waitUntil("the viewer's is $c", 10_000) { screen.captureToImage().middle() == c }
+        // Each frame takes the place of the last, zoomed as it was
+        assertEquals(zoomed, onNodeWithTag("imageViewerImage").fetchSemanticsNode().boundsInRoot)
+        screen.performClick()
+        waitUntil { count("imageViewer") == 0 }
+        for (c in "gbr") waitUntil("the post's is $c again", 10_000) { onNodeWithTag("pictureDrawn", useUnmergedTree = true).captureToImage().middle() == c }
     }
 
     @Test
