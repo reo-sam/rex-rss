@@ -297,9 +297,15 @@ def marks(titles):
         if not same:
             continue
         n = min(same, key=lambda n: (n.box[2] - n.box[0]) * (n.box[3] - n.box[1]))
-        ground = dot(6 * dp, n.cy)
-        dots = [dot(x, y) for y in range(int(n.cy - 8 * dp), int(n.cy + 8 * dp)) for x in range(int(16 * dp), int(32 * dp))]
+        # The middle of the name's line, 20 sp high, from its top: the post's row under it takes taps a little
+        # above itself, and Android then reports the name's box as cut short there
+        cy = int(n.box[1] + 10 * dp)
+        ground = dot(6 * dp, cy)
+        dots = [dot(x, y) for y in range(int(cy - 8 * dp), int(cy + 8 * dp)) for x in range(int(16 * dp), int(32 * dp))]
         off = [d for d in dots if max(abs(a - b) for a, b in zip(d, ground)) > 6]
+        # Where the mark really is: the dots around there that aren't the background, from the name's middle
+        near = [(x, y - cy) for y in range(int(cy - 12 * dp), int(cy + 12 * dp)) for x in range(int(8 * dp), int(38 * dp))
+                if max(abs(a - b) for a, b in zip(dot(x, y), ground)) > 6] or [(0, 0)]
         mean = [sum(d[i] for d in off) // max(len(off), 1) for i in range(3)]
         found[title] = {
             "ink": round(len(off) / len(dots), 2),
@@ -307,6 +313,7 @@ def marks(titles):
             "tint": max([max(d) - min(d) for d in off] or [0]),
             "colour": "#%02x%02x%02x" % tuple(mean),
             "nameLeft": n.box[0],
+            "box": (min(x for x, _ in near), min(y for _, y in near), max(x for x, _ in near) + 1, max(y for _, y in near) + 1),
         }
     return found
 
@@ -705,6 +712,9 @@ def icons_check():
         if not check("%s: all six are on screen" % theme, len(seen) == 6):
             continue
         check("%s: the names start at one edge" % theme, len({m["nameLeft"] for m in seen.values()}) == 1)
+        check("%s: each mark is level with its name, and square" % theme, all(
+            abs(m["box"][1] + m["box"][3]) <= 4 and abs((m["box"][2] - m["box"][0]) - (m["box"][3] - m["box"][1])) <= 2
+            for m in seen.values()))
         for title in ("The Lantern Post", "Green Star"):
             check("%s: %s has its coloured icon" % (theme, title), seen[title]["tint"] > 90 and seen[title]["ink"] > 0.8)
         # A black drawing on nothing: seen on the dark theme too, and with nothing put behind it
