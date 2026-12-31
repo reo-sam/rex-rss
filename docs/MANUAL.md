@@ -82,6 +82,8 @@ Rex fetches each blog about once an hour in the background, when you open it aft
 - **When a blog can't be fetched**, its page says why and since when, such as "Couldn't fetch since 3 Mar: the site answered 404". Rex then tries it less often (after an hour, then six hours, then once a day) and goes back to hourly once it works. A blog that has moved for good is followed to its new address.
 - **Offline**, nothing is marked as failing; Rex tries again when the phone is back online.
 
+Rex takes a blog's icon from the blog's own site, right after you add it, and once for blogs you already had or imported, a few at a time after a fetch. It looks at the page you added the blog from, the icon the feed names, the site's front page and /favicon.ico, in that order. If the site has none, Rex asks again after 30 days; if the site couldn't be reached, after a day. Icons follow the mobile data setting too, and a missing one never holds up a blog or its posts.
+
 Read and starred stay on the phone. Full article goes straight to the post's page (see "Full article and paywalls").
 
 ## Home
@@ -89,6 +91,7 @@ Read and starred stay on the phone. Full article goes straight to the post's pag
 Home lists your blogs, most recently updated first. Under each blog are its latest two posts, with their ages (3h for three hours, 4d for four days, 2w for two weeks). You can show three posts per blog instead, in Settings.
 
 - Tap a post's title to read it. Tap a blog's name to open its page.
+- Before a blog's name is its own icon, the one a browser shows on its tab. A blog without one has a small tile with the first letter of its name. So has a blog whose icon isn't its own: when blogs on different sites use the same picture, as newsletters on one platform often do, Rex shows it on none of them, because it wouldn't tell them apart. If you follow only one blog from such a platform, Rex can't know that the picture is the platform's, and shows it until you follow a second. A dark icon that would vanish on a dark theme is drawn lighter, and a light one on a light theme darker. Icons are kept on the device and need no connection after the first time.
 - Posts you've opened are dimmed but stay where they are, so Home doesn't jump about as you read. Dimmed always means opened, here and on every other list; how old a post is, its age says.
 - Going back from a post or a blog's page finds Home where you left it. So it is with every list: the Digest, a blog's page, Levels, Search and Everything. A screen you open anew starts at its top.
 - Long posts show how long they take to read, before their age: "14 min · 3d". Only posts of 10 minutes or more show it, worked out at 238 words a minute (the average adult reading speed for non-fiction) from the post's whole text. A post whose feed sends only a summary shows no reading time, because the summary's length says nothing about the article's; once you load its full article, the full article's length counts and the time appears. The same reading times show on a blog's page, in the Digest, and in Search and Everything.
@@ -138,7 +141,7 @@ Rules that keep suggestions honest:
 
 ## Digest
 
-The Digest tab, beside Home, holds an issue of posts from your Digest blogs, grouped by blog. Issues come out weekly unless you choose every two weeks or monthly in Settings. A week runs from Monday to Sunday in your phone's time zone, two-week issues start every other Monday, and monthly ones on the 1st. The current issue fills in as posts arrive; the 12 issues before it are listed below. There is no notification and no count. In the reader, Next walks through the issue in order.
+The Digest tab, beside Home, holds an issue of posts from your Digest blogs, grouped by blog, each with its icon or letter as on Home. Issues come out weekly unless you choose every two weeks or monthly in Settings. A week runs from Monday to Sunday in your phone's time zone, two-week issues start every other Monday, and monthly ones on the 1st. The current issue fills in as posts arrive; the 12 issues before it are listed below. There is no notification and no count. In the reader, Next walks through the issue in order.
 
 ## A blog's page
 
@@ -297,7 +300,7 @@ Rex bundles its fonts so they look the same on every phone. They cover English a
 - **Crash reports:** see below.
 - **Help:** this manual.
 - **About Rex and its fonts:** the version you have, the licences of the fonts and code Rex includes, and a link to sponsor Rex on GitHub.
-- **Sign out** (Miniflux) or **Start over** (on this phone): Rex says what it will delete from the device and offers to export your settings first, then deletes it and goes back to the first screen. Signing out forgets the server and key and deletes Rex's copy of your posts, levels and reading positions; nothing changes on the server. Starting over also deletes the blogs you subscribe to.
+- **Sign out** (Miniflux) or **Start over** (on this phone): Rex says what it will delete from the device and offers to export your settings first, then deletes it and goes back to the first screen. Signing out forgets the server and key and deletes Rex's copy of your posts, icons, levels and reading positions; nothing changes on the server. Starting over also deletes the blogs you subscribe to and their icons.
 
 ## Listening
 
@@ -418,7 +421,7 @@ Nothing is ever sent automatically. Under Settings → Crash reports you can rea
 
 ## Privacy
 
-With Miniflux, Rex talks only to your Miniflux server, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself or the weekly copy, which goes only to the folder you chose. If you share levels and rules through that folder, whichever app syncs it carries the file: it lists your blogs, your rules and the posts you've opened.
+With Miniflux, Rex talks only to your Miniflux server, which also hands it the blogs' icons, and, when you ask for a full article that the server couldn't fetch, to that article's site. On this phone, without Miniflux, Rex talks to each blog's site directly, for its posts and once for its icon, so each site sees your phone's internet address; Rex sends nothing else about you, and names itself as Rex with a link to its source code. It has no accounts, no analytics and no advertising. Your levels, reading positions and text settings stay on the device; they aren't sent to Miniflux or anywhere else, except in a settings file you export yourself or the weekly copy, which goes only to the folder you chose. If you share levels and rules through that folder, whichever app syncs it carries the file: it lists your blogs, your rules and the posts you've opened.
 
 What Rex does to keep posts from doing harm, and how to report a security problem privately, is in [SECURITY.md](https://github.com/reo-sam/rex-rss/blob/main/SECURITY.md).
 

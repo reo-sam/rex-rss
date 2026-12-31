@@ -55,7 +55,9 @@ The app has four screens: Home, Blog, Reader and Levels, plus a Digest tab. No s
 
 ### Home
 
-Home lists blogs, sorted by when each last published. The blog’s name is a small label in the accent colour, tight above its posts, with a larger gap before the next blog; the Digest groups its posts the same way. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. A post that takes ten minutes or more to read shows its reading time before its age (14 min · 3d), at 238 words a minute, counted from the full article once one is loaded; shorter posts, and truncated excerpts, show none. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. Going back finds Home, like every other list, where it was left. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
+Home lists blogs, sorted by when each last published. The blog’s name is a small label in the accent colour, tight above its posts, with a larger gap before the next blog; the Digest groups its posts the same way. Before the name is the blog’s icon, about as high as the name’s text and with nothing behind it, or a quiet tile with the name’s first letter, so names keep one edge. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. A post that takes ten minutes or more to read shows its reading time before its age (14 min · 3d), at 238 words a minute, counted from the full article once one is loaded; shorter posts, and truncated excerpts, show none. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. Going back finds Home, like every other list, where it was left. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
+
+**Icons** are there to tell blogs apart, so one that doesn’t is not shown. Rex compares the pictures themselves: one used by blogs of different sites is shown on none of them. Blogs count as one site when they share a host and one blog’s address contains the others’ (a blog and its category feed), so two writers on one host don’t both get the platform’s picture. This is worked out from the blogs followed at the moment, with no list of platforms, so a platform’s picture on the only blog followed there can’t be recognised. An icon that can’t be seen on the theme’s background has its colours taken most of the way to the text’s. With Miniflux, icons come from the server (`/v1/icons/{id}`) after a sync; on its own, Rex looks at the page the blog was added from, the icon the feed names (an RSS image only if roughly square), the site’s page and `/favicon.ico`, by the same address, redirect and mobile data rules as feeds, once, and again after 30 days if there was none or one day if the site couldn’t be reached. Files are strangers’: at most 512 KB and 2048 dots on a side, no elaborate SVGs, and drawn from a copy of at most 96 dots. Fetching icons never delays or fails a sync or adding a blog. Search, Levels, a blog’s page and Older show no icons.
 
 ### Subscription levels
 
@@ -178,9 +180,10 @@ Every screen reads from the device’s database, so nothing waits on the network
 
 | Table | Key fields | Owned by |
 | --- | --- | --- |
-| Feed | source id, title, site URL, feed URL, last published | The source (Miniflux, or Rex on its own) |
+| Feed | source id, title, site URL, feed URL, last published, icon | The source (Miniflux, or Rex on its own) |
 | FeedLevel | feed, level, set by hand, Front order | App |
-| LocalFeed | feed address, ETag and Last-Modified, failures, next try, unsubscribed at | App, on its own only |
+| LocalFeed | feed address, ETag and Last-Modified, failures, next try, unsubscribed at, icon the feed names, when to look for an icon again | App, on its own only |
+| Icon | where it came from, the picture; empty when it can’t be used | The source |
 | Entry | source id, feed, title, URL, published, word count, content, read and starred | The source |
 | EntryTag | entry, tag | The source |
 | EntrySearch | title and plain text of each post (FTS4) | App |
