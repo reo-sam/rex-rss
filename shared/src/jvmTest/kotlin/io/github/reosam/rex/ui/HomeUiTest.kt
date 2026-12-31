@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.App
 import io.github.reosam.rex.GOOD_KEY
 import io.github.reosam.rex.RecordingPlatform
@@ -17,6 +18,7 @@ import io.github.reosam.rex.testApp
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class HomeUiTest {
@@ -76,6 +78,23 @@ class HomeUiTest {
         onNodeWithText("Quiet blog").performClick()
         onNodeWithTag("back").assertExists()
         onNodeWithTag("settings").assertDoesNotExist()
+    }
+
+    @Test
+    fun aBlogsPostsSitCloseUnderItsNameAndBlogsApart() = runComposeUiTest {
+        val rex = app()
+        setContent { App(rex, RecordingPlatform()) }
+        waitUntil { onAllNodesWithTag("blog-1").fetchSemanticsNodes().isNotEmpty() }
+        fun bounds(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val underName = bounds("post-20").top - bounds("blogName-2").bottom
+        val betweenBlogs = bounds("blogName-1").top - bounds("post-21").bottom
+        // Between titles, each post's own space comes on top of these: 5 dp above and below
+        val post = with(density) { GROUPED_POST_PADDING.toPx() }
+        assertTrue(underName + post < 2 * post, "a name is closer to its first post than the posts are to each other")
+        assertTrue(betweenBlogs + post >= 2 * (2 * post), "blogs are at least twice as far apart as posts: $betweenBlogs")
+        assertTrue(bounds("blogName-2").height < bounds("post-20").height - 2 * post, "the name is smaller than a title")
+        // A row stays tall enough for a finger
+        assertTrue(bounds("post-20").height >= with(density) { 34.dp.toPx() } - 1f)
     }
 
     private fun words(n: Int) = "<p>" + List(n) { "word" }.joinToString(" ") + "</p>"

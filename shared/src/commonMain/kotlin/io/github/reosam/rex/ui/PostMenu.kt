@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.Rule
@@ -67,17 +68,19 @@ fun PostWithMenu(
     /** A long post's reading time, before the age; see [PostRow]. */
     length: String? = null,
     onHideLikeThis: ((Long) -> Unit)?,
+    /** See [PostRow]. */
+    padding: Dp = 7.dp,
     onClick: () -> Unit,
 ) {
     val listenNext = LocalListenNext.current
     if (onHideLikeThis == null && listenNext == null) {
-        PostRow(title, age, dimmed, modifier, length = length, onClick = onClick)
+        PostRow(title, age, dimmed, modifier, length = length, padding = padding, onClick = onClick)
         return
     }
     var open by remember(entryId) { mutableStateOf(false) }
     val openMenu by rememberUpdatedState({ open = true })
     Box {
-        PostRow(title, age, dimmed, modifier, length = length, onMenu = { openMenu() }, onClick = onClick)
+        PostRow(title, age, dimmed, modifier, length = length, onMenu = { openMenu() }, padding = padding, onClick = onClick)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag("postMenu")) {
             if (listenNext != null) ListenNextItem { open = false; listenNext(entryId) }
             if (onHideLikeThis != null) DropdownMenuItem(
