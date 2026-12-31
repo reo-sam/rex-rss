@@ -13,15 +13,14 @@ import kotlin.random.Random
 import kotlin.time.Clock
 
 /**
- * A post on Home. [dimmed] when read, and on Shelf blogs once over a week old. [length] in words: the
- * longer of the feed's text and a stored full article (see [RexRepository.postLength]).
+ * A post on Home. [length] in words: the longer of the feed's text and a stored full article (see
+ * [RexRepository.postLength]).
  */
 data class HomePost(
     val id: Long,
     val title: String,
     val published: Long,
     val read: Boolean,
-    val dimmed: Boolean = read,
     val length: Long = 0,
 )
 
@@ -115,10 +114,9 @@ class RexRepository(
             val shelf = rows.filter { it.level == Level.Shelf.code }
             val (recent, older) = shelf.partition { it.lastShown != null && n - it.lastShown < OLDER_AFTER_MS }
 
-            fun latest(feedId: Long, count: Long, dimOld: Boolean) =
+            fun latest(feedId: Long, count: Long) =
                 q.latestPosts(feedId, count) { id, title, published, read, length ->
-                    HomePost(id, title, published, read != 0L, read != 0L || (dimOld && n - published > DIM_AFTER_MS),
-                        length ?: 0)
+                    HomePost(id, title, published, read != 0L, length ?: 0)
                 }.executeAsList()
 
             front.map { f ->
@@ -126,7 +124,7 @@ class RexRepository(
                     HomePost(id, title, published, read = false, length = length ?: 0)
                 }.executeAsList()
                 val pinnedIds = pinned.mapTo(HashSet()) { it.id }
-                val rest = latest(f.id, limit + pinned.size, dimOld = false)
+                val rest = latest(f.id, limit + pinned.size)
                     .filter { it.id !in pinnedIds }
                     .take((postsPerBlog - pinned.size).coerceAtLeast(0))
                 // Which posts: unopened ones of the last 30 days, then the newest, [postsPerBlog] in all.
@@ -134,9 +132,9 @@ class RexRepository(
                 // and read as a sorting error.
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, (pinned + rest).sortedByDescending { it.published }, HomeSection.Front)
             } + recent.map { f ->
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit, dimOld = true), HomeSection.Recent)
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit), HomeSection.Recent)
             } + older.map { f ->
-                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit, dimOld = true), HomeSection.Older)
+                HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit), HomeSection.Older)
             }
         }
     }

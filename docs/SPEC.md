@@ -64,7 +64,7 @@ Every blog sits at one of four levels. All four appear on one Levels screen as b
 | Level | On Home | New posts |
 | --- | --- | --- |
 | Front | Pinned above the recency list | Stay at the top of the card until opened |
-| Shelf (default for new subscriptions) | In the recency list | Dim after 7 days; after 30 days without a post, the blog moves to a collapsed Older section at the foot of Home |
+| Shelf (default for new subscriptions) | In the recency list | Dimmed only once opened, as on every level; after 30 days without a post, the blog moves to a collapsed Older section at the foot of Home |
 | Digest | No | Collected into a weekly Digest tab |
 | Quiet | No | Only on the blog's page; the blog acts as a bookmark |
 

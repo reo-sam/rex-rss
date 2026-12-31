@@ -189,7 +189,7 @@ private fun BlogCard(
             )
         }
         for (post in blog.posts) {
-            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}"),
+            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("post-${post.id}"),
                 length = readingTimeLabel(post.length), onHideLikeThis = onHideLikeThis) {
                 onOpenPost(post.id)
             }
@@ -198,8 +198,8 @@ private fun BlogCard(
 }
 
 /**
- * A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with
- * the blog page and Digest. [length], a long post's reading time ("14 min"), goes before the age.
+ * A post title with its age; [dimmed] once read, and only then, on every screen: the age already says how old a
+ * post is. Shared with the blog page and Digest. [length], a long post's reading time ("14 min"), goes before the age.
  */
 @Composable
 fun PostRow(

@@ -58,21 +58,23 @@ class LevelsTest {
     }
 
     @Test
-    fun shelfPostsDimAfterSevenDaysAndFrontPostsOnlyWhenRead() {
+    fun anOldPostIsReadOnHomeOnlyOnceOpened() {
         val t = LevelTestData()
         t.blog(1); t.blog(2)
-        val fresh = t.post(1, 6 * day)
-        val stale = t.post(1, 8 * day)
-        val frontOld = t.post(2, 20 * day)
-        val shelf = t.repo.home(2).single { it.feedId == 1L }.posts.associateBy { it.id }
-        assertFalse(shelf.getValue(fresh).dimmed)
-        assertTrue(shelf.getValue(stale).dimmed)
-        assertFalse(shelf.getValue(stale).read)
-
         t.repo.setLevel(2, Level.Front)
-        assertFalse(t.repo.home(2).single { it.feedId == 2L }.posts.single { it.id == frontOld }.dimmed)
-        t.repo.setRead(frontOld, true)
-        assertTrue(t.repo.home(2).single { it.feedId == 2L }.posts.single { it.id == frontOld }.dimmed)
+        t.post(1, 1 * day)
+        val shelfOld = t.post(1, 20 * day)
+        val frontOld = t.post(2, 20 * day)
+        fun onHome(feedId: Long, id: Long) = t.repo.home(2).single { it.feedId == feedId }.posts.single { it.id == id }.read
+        fun onItsPage(feedId: Long, id: Long) = t.repo.blogPage(feedId, 50, 0).single { it.id == id }.read
+        // Home and the blog's page dim by the same thing, so a post never looks read on one and unread on the other
+        for ((feedId, id) in listOf(1L to shelfOld, 2L to frontOld)) {
+            assertFalse(onHome(feedId, id))
+            assertFalse(onItsPage(feedId, id))
+            t.repo.setRead(id, true)
+            assertTrue(onHome(feedId, id))
+            assertTrue(onItsPage(feedId, id))
+        }
     }
 
     @Test
