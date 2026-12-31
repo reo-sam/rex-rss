@@ -1,5 +1,7 @@
 package io.github.reosam.rex.source
 
+import io.github.reosam.rex.data.MAX_ICON_BYTES
+import io.github.reosam.rex.data.base64Picture
 import io.github.reosam.rex.data.withoutInlineTags
 
 import io.ktor.client.HttpClient
@@ -10,13 +12,17 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readBuffer
+import kotlinx.io.readByteArray
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -26,7 +32,7 @@ import kotlin.time.Instant
 
 /**
  * [FeedSource] for the Miniflux REST API (checked against Miniflux 2.3.6), authenticated with an API key.
- * Uses `/v1/me`, `/v1/feeds`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
+ * Uses `/v1/me`, `/v1/feeds`, `/v1/icons/{id}`, `/v1/categories`, `GET /v1/entries`, `PUT /v1/entries`,
  * `POST /v1/discover`, `POST /v1/feeds`, `DELETE /v1/feeds/{id}`, `GET /v1/entries?search=`, `GET /v1/entries/{id}`, `PUT /v1/entries/{id}/bookmark` and `GET /v1/entries/{id}/fetch-content`.
  *
  * @param baseUrl the server address as the user typed it, e.g. `http://100.101.102.103:8080`
@@ -55,8 +61,30 @@ class MinifluxSource(
 
     override suspend fun feeds(): List<RemoteFeed> =
         call<List<FeedJson>> { client.get("$base/v1/feeds") }.map {
-            RemoteFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.category?.id)
+            RemoteFeed(it.id, it.title, it.siteUrl, it.feedUrl, it.category?.id, it.icon?.iconId?.takeIf { id -> id > 0 }?.let { id -> ICON_KEY + id })
         }
+
+    /**
+     * `GET /v1/icons/{id}`: `{"id": 7, "mime_type": "image/png", "data": "image/png;base64,iVBOR…"}`. Miniflux keeps
+     * each picture once, by a hash of it, so blogs with the same picture have the same icon id.
+     */
+    override suspend fun icon(key: String): ByteArray? {
+        val id = key.removePrefix(ICON_KEY).toLongOrNull() ?: return null
+        val most = MAX_ICON_BYTES * 3L / 2 // in base64, with room for the rest
+        val answer = send {
+            client.prepareGet("$base/v1/icons/$id").execute { response ->
+                if (response.status.value == 404 && response.headers["Content-Type"].orEmpty().contains("json")) return@execute null
+                checkStatus(response)
+                response.bodyAsChannel().readBuffer(most + 1).takeIf { it.size <= most }?.readByteArray()?.decodeToString()
+            }
+        } ?: return null
+        val data = try {
+            json.decodeFromString<IconJson>(answer).data
+        } catch (e: IllegalArgumentException) { // SerializationException is one
+            throw SourceException.NotMiniflux("unexpected answer")
+        }
+        return base64Picture(data)
+    }
 
     override suspend fun categories(): List<RemoteCategory> =
         call<List<CategoryJson>> { client.get("$base/v1/categories") }.map { RemoteCategory(it.id, it.title) }
@@ -195,7 +223,7 @@ class MinifluxSource(
         }
     }
 
-    private suspend inline fun send(request: () -> HttpResponse): HttpResponse = try {
+    private suspend inline fun <T> send(request: () -> T): T = try {
         request()
     } catch (e: CancellationException) {
         throw e
@@ -222,6 +250,9 @@ class MinifluxSource(
 
     companion object {
         internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+        /** What comes before the server's icon id in [RemoteFeed.icon]. */
+        private const val ICON_KEY = "miniflux-"
     }
 }
 
@@ -250,7 +281,14 @@ private data class FeedJson(
     @SerialName("site_url") val siteUrl: String = "",
     @SerialName("feed_url") val feedUrl: String = "",
     val category: CategoryJson? = null,
+    val icon: FeedIconJson? = null,
 )
+
+@Serializable
+private data class FeedIconJson(@SerialName("icon_id") val iconId: Long = 0)
+
+@Serializable
+private data class IconJson(val data: String = "")
 
 @Serializable
 private data class EntriesJson(val total: Long = 0, val entries: List<EntryJson> = emptyList())

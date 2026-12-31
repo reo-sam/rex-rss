@@ -14,7 +14,17 @@ CREATE TABLE Feed (
     categoryId INTEGER,
     lastPublished INTEGER,                    -- newest post, serverGone posts included
     removed INTEGER NOT NULL DEFAULT 0,       -- no longer on the server (unsubscribed)
-    addedAt INTEGER NOT NULL DEFAULT 0        -- when Rex first saw it; 0 for the blogs of the first sync
+    addedAt INTEGER NOT NULL DEFAULT 0,       -- when Rex first saw it; 0 for the blogs of the first sync
+    icon TEXT                                 -- the key of its picture in Icon; null when it has none
+);
+
+-- Blogs' icons, each picture once however many blogs have it, which is how one that several sites share is
+-- known. `key` is "miniflux-" and the server's icon id, or "site-" and a hash of the picture. `data` is the
+-- file as it came, empty for one Rex can't use, so it isn't asked for again. An `id` is never given twice.
+CREATE TABLE Icon (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    data BLOB NOT NULL
 );
 
 CREATE TABLE Entry (
@@ -161,7 +171,10 @@ CREATE TABLE LocalFeed (
     lastError TEXT,
     nextFetch INTEGER NOT NULL DEFAULT 0,
     removedAt INTEGER,                        -- unsubscribed; deleted once Undo is no longer offered
-    changedBy TEXT NOT NULL DEFAULT ''
+    changedBy TEXT NOT NULL DEFAULT '',
+    feedIcon TEXT NOT NULL DEFAULT '',        -- the address of the icon the feed itself names
+    icon TEXT,                                -- as Feed.icon, once found
+    iconNext INTEGER NOT NULL DEFAULT 0       -- when to look for one again, after finding none
 );
 
 -- Phone-only mode: every post ever seen in a blog's feed, by the key that recognises it (GUID, link or a
@@ -281,6 +294,10 @@ VALUES (?, ?, ?, ?, ?, (SELECT MAX(published) FROM Entry WHERE feedId = ?), 0);
 setFeedAddedAt:
 UPDATE Feed SET addedAt = ? WHERE id = ?;
 
+-- upsertFeed clears this too
+setFeedIcon:
+UPDATE Feed SET icon = ? WHERE id = ?;
+
 markFeedsRemovedExcept:
 UPDATE Feed SET removed = 1 WHERE id NOT IN ?;
 
@@ -289,6 +306,34 @@ SELECT * FROM Feed ORDER BY id;
 
 feedById:
 SELECT * FROM Feed WHERE id = ?;
+
+-- Icons
+
+-- Those of blogs on the server that Rex hasn't asked for yet
+iconsWanted:
+SELECT DISTINCT COALESCE(Feed.icon, '') AS key FROM Feed
+WHERE Feed.removed = 0 AND Feed.icon IS NOT NULL AND Feed.icon NOT IN (SELECT Icon.key FROM Icon);
+
+putIcon:
+INSERT OR IGNORE INTO Icon(key, data) VALUES (?, ?);
+
+iconData:
+SELECT data FROM Icon WHERE id = ?;
+
+-- Every followed blog with a picture Rex can use
+iconUses:
+SELECT Feed.id AS feedId, Icon.id AS iconId, Feed.siteUrl, Feed.feedUrl
+FROM Feed JOIN Icon ON Icon.key = Feed.icon
+WHERE Feed.removed = 0 AND LENGTH(Icon.data) > 0;
+
+-- A blog whose Undo is still offered keeps its own
+deleteUnusedIcons:
+DELETE FROM Icon
+WHERE Icon.key NOT IN (SELECT Feed.icon FROM Feed WHERE Feed.icon IS NOT NULL AND Feed.removed != 1)
+  AND Icon.key NOT IN (SELECT LocalFeed.icon FROM LocalFeed WHERE LocalFeed.icon IS NOT NULL);
+
+iconCount:
+SELECT COUNT(*) FROM Icon;
 
 refreshLastPublished:
 UPDATE Feed SET lastPublished = (SELECT MAX(published) FROM Entry WHERE Entry.feedId = Feed.id);
@@ -1018,6 +1063,8 @@ clearCategories:
 DELETE FROM Category;
 clearFeeds:
 DELETE FROM Feed;
+clearIcons:
+DELETE FROM Icon;
 clearEntries:
 DELETE FROM Entry;
 clearContent:

@@ -25,8 +25,23 @@ class FakeFeedSource : FeedSource {
     /** The posts in order of id, as Miniflux lists them. */
     private fun byId(): List<RemoteEntry> = entries.entries.sortedBy { it.key }.map { it.value }
 
-    fun addFeed(id: Long, title: String = "Blog $id", feedUrl: String = "https://blog$id.example/feed") {
-        feeds += RemoteFeed(id, title, "https://blog$id.example", feedUrl, 1)
+    fun addFeed(
+        id: Long, title: String = "Blog $id", feedUrl: String = "https://blog$id.example/feed",
+        siteUrl: String = "https://blog$id.example", icon: String? = null,
+    ) {
+        feeds += RemoteFeed(id, title, siteUrl, feedUrl, 1, icon)
+    }
+
+    /** The pictures the server keeps, by key; and each key it was asked for. */
+    val icons = mutableMapOf<String, ByteArray>()
+    val iconCalls = mutableListOf<String>()
+    var iconProblem: SourceException? = null
+
+    override suspend fun icon(key: String): ByteArray? {
+        check()
+        iconCalls += key
+        iconProblem?.let { throw it }
+        return icons[key]
     }
 
     fun addEntry(

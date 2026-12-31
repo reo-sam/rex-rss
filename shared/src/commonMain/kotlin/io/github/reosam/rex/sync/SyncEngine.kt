@@ -190,6 +190,7 @@ class SyncEngine(
                 val old = before[f.id]
                 val added = if (old != null && (old.removed == 0L || old.id in leaving)) old.addedAt else if (before.isEmpty()) 0L else now()
                 if (added != 0L) q.setFeedAddedAt(added, f.id)
+                if (f.icon != null) q.setFeedIcon(f.icon, f.id)
             }
             if (startLevel != Level.Shelf) {
                 var front = q.maxFrontOrder().executeAsOne().maxOrder ?: -1L

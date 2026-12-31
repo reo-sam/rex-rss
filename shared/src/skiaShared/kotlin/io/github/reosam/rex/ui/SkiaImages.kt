@@ -78,3 +78,16 @@ internal fun renderSvg(bytes: ByteArray, longSidePx: Int): Image {
 
 /** A length the SVG gives in pixels; null for a percentage or none. */
 internal fun SVGLength.px(): Float? = if (unit == SVGLengthUnit.NUMBER || unit == SVGLengthUnit.PX) value.takeIf { it > 0f } else null
+
+/** An icon decoded with Skia, .ico files too, or drawn with [drawSvg]. See [decodeIcon]. */
+internal fun decodeIconWithSkia(bytes: ByteArray, svg: Boolean, drawSvg: (ByteArray, Int) -> Image): DecodedIcon {
+    if (svg) return drawSvg(bytes, ICON_PX).let { DecodedIcon(it.toComposeImageBitmap(), it.width, it.height) }
+    val codec = Codec.makeFromData(Data.makeFromBytes(bytes))
+    val width = codec.width
+    val height = codec.height
+    val long = maxOf(width, height)
+    require(long <= MAX_ICON_SIDE) { "too large for an icon" }
+    var image = Image.makeFromEncoded(bytes)
+    if (long > ICON_PX) image = scaled(image, (width * ICON_PX / long).coerceAtLeast(1), (height * ICON_PX / long).coerceAtLeast(1))
+    return DecodedIcon(image.toComposeImageBitmap(), width, height)
+}

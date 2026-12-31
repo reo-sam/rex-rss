@@ -70,6 +70,7 @@ import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
+import io.github.reosam.rex.sync.IconSync
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
@@ -146,6 +147,7 @@ class RexApp(
     val repo = RexRepository(db, now = now)
     private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
+    private val icons = IconSync(db)
     private val fetcher by lazy { feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)) }
     private val localFetch by lazy { LocalFetch(db, fetcher, now) }
     private val discovery by lazy { FeedDiscovery(fetcher) }
@@ -539,6 +541,7 @@ class RexApp(
         q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
         q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
         q.deleteRulesOf(feedId); q.deleteRuleSuggestionsOf(feedId)
+        q.deleteUnusedIcons()
     }
 
     // Unsubscribing with Miniflux. The server can't take it back, so it is told only once Undo has run out in
@@ -697,7 +700,25 @@ class RexApp(
             throw e
         }
         indexBackfill()
+        fetchIcons(source)
         return report
+    }
+
+    private val iconLock = Mutex()
+
+    /**
+     * The icons of blogs that have none here yet, once a sync has ended and the screens show its posts. What
+     * isn't done in [ICONS_FOR_MS] is left to the next one, and nothing that goes wrong is the sync's concern.
+     */
+    private suspend fun fetchIcons(source: FeedSource) = iconLock.withLock {
+        try {
+            withTimeoutOrNull(ICONS_FOR_MS) { icons.fromServer(source) }
+            icons.tidy()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The next sync tries again
+        }
     }
 
     /**
@@ -906,6 +927,9 @@ class RexApp(
 
         /** Opening the app syncs when the last sync is older than this. */
         const val STALE_AFTER_MS = 15L * 60 * 1000
+
+        /** How long one sync goes on fetching icons after it. */
+        const val ICONS_FOR_MS = 60L * 1000
     }
 }
 

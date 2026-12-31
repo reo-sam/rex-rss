@@ -783,7 +783,7 @@ class RexRepository(
     /** Sign out: every local table emptied. */
     fun clearAll() {
         db.transaction {
-            q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
+            q.clearCategories(); q.clearFeeds(); q.clearIcons(); q.clearEntries(); q.clearContent()
             q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()
