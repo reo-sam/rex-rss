@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,7 +106,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
         val signedIn by rex.signedIn.collectAsState()
         val status by rex.syncStatus.collectAsState()
         val scope = rememberCoroutineScope()
-        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val screens = rememberOpenScreens()
         // Read again when another device's choices arrive
         val taken by rex.settingsTaken.collectAsState()
         var postsPerBlog by remember(taken) { mutableStateOf(rex.repo.postsPerBlog) }
@@ -118,14 +117,16 @@ fun App(rex: RexApp, platform: RexPlatform) {
         // The post "Hide posts like this…" was chosen from, while its sheet is open
         var hideFrom by remember { mutableStateOf<Long?>(null) }
         var homeMenuOpen by remember { mutableStateOf(false) }
-        val screen = stack.last()
+        // Read once: what is drawn and the place it is drawn at belong together
+        val top = screens.top
+        val screen = top.screen
 
-        fun go(s: Screen) { stack.add(s) }
+        fun go(s: Screen) = screens.go(s)
         fun back() {
-            if (stack.size > 1) stack.removeAt(stack.lastIndex)
+            screens.back()
             textOptionsOpen = false
         }
-        fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
+        fun replaceTop(s: Screen) = screens.replaceTop(s)
         fun syncNow() = scope.launch { runCatching { rex.sync() } }
         val snackbar = remember { SnackbarHostState() }
         // Listening (M7 Part 3): the Listen next queue's sheet, and Listen next in the post menus when the switch is on
@@ -151,12 +152,12 @@ fun App(rex: RexApp, platform: RexPlatform) {
             rex.sharedPageOpened()
             queueOpen = false; hideFrom = null; homeMenuOpen = false; textOptionsOpen = false
             if (address == null) {
-                if (signedIn) { stack.clear(); stack.add(Screen.Home) }
+                if (signedIn) screens.backToHome()
                 // Long: Rex has only just come to the front
                 scope.launch { snackbar.showSnackbar("What you shared has no web address in it.", duration = SnackbarDuration.Long) }
             } else {
                 val add = Screen.AddBlog(address, shared.nth)
-                if (stack.last() is Screen.AddBlog) replaceTop(add) else go(add)
+                if (screens.top.screen is Screen.AddBlog) replaceTop(add) else go(add)
             }
         }
 
@@ -197,7 +198,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     initialUrl = rex.serverUrl.orEmpty(),
                     onSignIn = { url, key ->
                         rex.signIn(url, key)
-                        stack.clear(); stack.add(Screen.Home)
+                        screens.startAfresh()
                         platform.onSignedIn()
                         syncNow()
                     },
@@ -208,7 +209,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         rex.startOnThisPhone(level)
                         newBlogLevel = level
                         fetchOnMobileData = rex.repo.fetchOnMobileData
-                        stack.clear(); stack.add(Screen.Home)
+                        screens.startAfresh()
                         when (start) {
                             is PhoneStart.Opml -> {
                                 val r = runCatching { rex.importOpml(start.text) }.getOrNull()
@@ -226,7 +227,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                                     )
                                 }
                             }
-                            PhoneStart.AddBlog -> stack.add(Screen.AddBlog())
+                            PhoneStart.AddBlog -> go(Screen.AddBlog())
                         }
                         platform.onSignedIn()
                         syncNow()
@@ -238,7 +239,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
             return@RexTheme
         }
 
-        PlatformBackHandler(enabled = stack.size > 1) { back() }
+        PlatformBackHandler(enabled = screens.size > 1) { back() }
 
         CompositionLocalProvider(LocalListenNext provides listenNext) {
         Scaffold(
@@ -271,7 +272,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         }
                     },
                     navigationIcon = {
-                        if (stack.size > 1) {
+                        if (screens.size > 1) {
                             IconButton(onClick = { back() }, modifier = Modifier.testTag("back")) {
                                 Icon(RexIcons.Back, contentDescription = "Back")
                             }
@@ -307,9 +308,12 @@ fun App(rex: RexApp, platform: RexPlatform) {
             },
         ) { padding ->
             val inner = Modifier.padding(padding)
-            when (screen) {
+            // Each screen is found where it was left on coming back to it. The two tabs are held below, under the row
+            // they share; the reader isn't, because a post's place is in the database
+            val tabs = screen == Screen.Home || screen == Screen.Digest
+            screens.Keeping(if (tabs || screen is Screen.Reader) null else top.place) { when (screen) {
                 Screen.Home, Screen.Digest -> Column(inner.fillMaxSize()) {
-                    // Home and Digest are the two tabs at the bottom of the stack
+                    // Home and Digest are the two tabs under every other screen
                     val tab = if (screen == Screen.Home) 0 else 1
                     PrimaryTabRow(selectedTabIndex = tab) {
                         Tab(selected = tab == 0, onClick = { replaceTop(Screen.Home) },
@@ -317,7 +321,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         Tab(selected = tab == 1, onClick = { replaceTop(Screen.Digest) },
                             text = { Text("Digest") }, modifier = Modifier.testTag("tabDigest"))
                     }
-                    if (screen == Screen.Home) {
+                    screens.Keeping(top.place) { if (screen == Screen.Home) {
                         HomeScreen(
                             rex = rex,
                             postsPerBlog = postsPerBlog,
@@ -336,7 +340,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             onOpenPost = { id, week -> go(Screen.Reader(id, ReaderOrigin.Digest(week))) },
                             onOpenBlog = { go(Screen.Blog(it)) },
                         )
-                    }
+                    } }
                 }
                 Screen.Settings -> SettingsScreen(
                     phoneOnly = rex.isPhoneOnly,
@@ -382,7 +386,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         platform.onSignedOut()
                         scope.launch {
                             rex.signOut()
-                            stack.clear(); stack.add(Screen.Home)
+                            screens.startAfresh()
                         }
                     },
                     modifier = inner,
@@ -404,6 +408,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                     initialUrl = rex.serverUrl.orEmpty(),
                     onSignIn = { url, key ->
                         rex.signIn(url, key)
+                        screens.forgetTabs() // another server, other blogs
                         back()
                         platform.onSignedIn()
                         syncNow()
@@ -435,7 +440,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                             rex.startUnsubscribing(feedId) // and then unsubscribing, above
                             back()
                             // A post of the blog it was opened from, say, has nothing to go back to
-                            while (stack.size > 1 && isOf(stack.last(), feedId, rex)) back()
+                            while (screens.size > 1 && isOf(screens.top.screen, feedId, rex)) back()
                         } else {
                             val title = rex.repo.feed(feedId)?.title.orEmpty()
                             val at = rex.unsubscribe(feedId)
@@ -475,7 +480,7 @@ fun App(rex: RexApp, platform: RexPlatform) {
                         sharingHint = platform.takesSharedPages && screen.address.isEmpty(),
                     )
                 }
-            }
+            } }
             if (queueOpen) ListenQueueSheet(rex, onDismiss = { queueOpen = false })
             hideFrom?.let { entryId ->
                 HidePostsLikeThis(

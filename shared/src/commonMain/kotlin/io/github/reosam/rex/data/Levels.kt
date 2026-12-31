@@ -57,9 +57,6 @@ data class LevelSuggestion(
 
 internal const val DAY_MS = 24L * 60 * 60 * 1000
 
-/** Shelf posts dim after this long, read or not. */
-const val DIM_AFTER_MS = 7 * DAY_MS
-
 /** A Shelf blog with no post for this long moves to Home's Older section. */
 const val OLDER_AFTER_MS = 30 * DAY_MS
 

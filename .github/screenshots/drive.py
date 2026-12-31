@@ -347,6 +347,43 @@ def share(text):
     time.sleep(1)
 
 
+def place_check():
+    """Home stays where it was behind a blog's page and a post. Its lines start with "place:"; no pictures. The five
+    blogs don't fill a phone's Home, so the screen is made short for it."""
+    def check(what, ok):
+        note("place: %s: %s%s" % (what, "ok" if ok else "FAILED", "" if ok else "; on screen %s" % labels()[:20]))
+
+    blog = next((b for b in PLAN["blogs"] if b["level"] == "shelf"), None)
+    if blog is None:
+        return note("place: no Shelf blog in this run")
+    shell("wm size 1080x1300")
+    time.sleep(6)
+    home()
+    n = find(by_text(blog["title"]), timeout=3)
+    for _ in range(6):
+        if n is not None and n.cy < 1000:
+            break
+        shell("input swipe 540 1000 540 700 600"); time.sleep(1.5)
+        n = find(by_text(blog["title"]), timeout=3)
+    first = next(b["title"] for b in PLAN["blogs"] if b["level"] == "front")
+    check("Home is scrolled", n is not None and find(by_text(first), timeout=1) is None)
+    if n is not None:
+        before = n.cy
+        n.tap()
+        check("the blog's page opens", find(by_text("Always load full article"), timeout=15) is not None)
+        back()
+        n = find(by_text(blog["title"]), timeout=10)
+        check("back from it, Home is where it was (%s, %s)" % (before, n and n.cy), n is not None and abs(n.cy - before) < 4)
+        # The post under the name, a little lower
+        shell("input tap 400 %d" % (before + 90)); time.sleep(5)
+        check("a post opens", not at_home())
+        back()
+        n = find(by_text(blog["title"]), timeout=10)
+        check("back from it too (%s, %s)" % (before, n and n.cy), n is not None and abs(n.cy - before) < 4)
+    shell("wm size reset")
+    time.sleep(6)
+
+
 def share_check():
     """Subscribing by sharing (M8), with the five blogs only. Its lines start with "share:"; no pictures."""
     def check(what, ok):
@@ -605,6 +642,7 @@ def main():
     time.sleep(10)
     demo_status_bar()
     tour("dark")
+    place_check()
     share_check()
     copy_check()
 

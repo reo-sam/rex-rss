@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -71,9 +72,11 @@ fun BlogScreen(
 ) {
     val feed = remember(feedId) { rex.repo.feed(feedId) }
     var posts by remember(feedId) { mutableStateOf<List<BlogPost>>(emptyList()) }
-    var wanted by remember(feedId) { mutableIntStateOf(BLOG_PAGE_SIZE) }
+    var wanted by rememberSaveable(feedId) { mutableIntStateOf(BLOG_PAGE_SIZE) }
+    var loadedOnce by remember(feedId) { mutableStateOf(false) }
     var exhausted by remember(feedId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val returning = listState.returns()
     val now = remember { rex.now() }
     var alwaysFull by remember(feedId) { mutableStateOf(rex.repo.alwaysFull(feedId)) }
     var level by remember(feedId) { mutableStateOf(rex.repo.level(feedId)) }
@@ -81,7 +84,7 @@ fun BlogScreen(
     // Phone-only mode: why the blog isn't being fetched, if it isn't; refreshed with its posts
     var fetchProblem by remember(feedId) { mutableStateOf(rex.repo.fetchProblem(feedId)) }
     var filtered by remember(feedId) { mutableStateOf<List<FilteredPost>>(emptyList()) }
-    var filteredOpen by remember(feedId) { mutableStateOf(false) }
+    var filteredOpen by rememberSaveable(feedId) { mutableStateOf(false) }
     var editing by remember(feedId) { mutableStateOf<Rule?>(null) }
     var ownRules by remember(feedId) { mutableStateOf(0) }
     var suggestion by remember(feedId) { mutableStateOf<RuleSuggestion?>(null) }
@@ -94,20 +97,28 @@ fun BlogScreen(
     LaunchedEffect(feedId, wanted) {
         rex.repo.blogChanges(feedId).collect {
             val loaded = withContext(Dispatchers.IO) { rex.repo.blogPage(feedId, wanted, 0) }
+            // Another device can change these while the page is open
+            val levelNow = withContext(Dispatchers.IO) { rex.repo.level(feedId) }
+            val alwaysFullNow = withContext(Dispatchers.IO) { rex.repo.alwaysFull(feedId) }
+            val problemNow = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
+            val filteredNow = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
+            val rulesNow = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }
+            val suggestionNow = withContext(Dispatchers.IO) { rex.repo.waitingSuggestion(feedId) }
+            // All at once: the place the page was left at is found only in the whole of it
             exhausted = loaded.size < wanted
             posts = loaded
-            // Another device can change these while the page is open
-            level = withContext(Dispatchers.IO) { rex.repo.level(feedId) }
-            alwaysFull = withContext(Dispatchers.IO) { rex.repo.alwaysFull(feedId) }
-            fetchProblem = withContext(Dispatchers.IO) { rex.repo.fetchProblem(feedId) }
-            filtered = withContext(Dispatchers.IO) { rex.repo.filteredPosts(feedId) }
-            ownRules = withContext(Dispatchers.IO) { rex.repo.rules().count { it.feedId == feedId } }
-            suggestion = withContext(Dispatchers.IO) { rex.repo.waitingSuggestion(feedId) }
+            level = levelNow
+            alwaysFull = alwaysFullNow
+            fetchProblem = problemNow
+            filtered = filteredNow
+            ownRules = rulesNow
+            suggestion = suggestionNow
+            loadedOnce = true
         }
     }
     val nearEnd by remember {
         derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
             last >= listState.layoutInfo.totalItemsCount - 10
         }
     }
@@ -115,6 +126,7 @@ fun BlogScreen(
         if (nearEnd && !exhausted && posts.size >= wanted) wanted += BLOG_PAGE_SIZE
     }
 
+    if (returning && !loadedOnce) return
     LazyColumn(modifier.fillMaxSize().testTag("blogList"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

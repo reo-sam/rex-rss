@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.HomeBlog
@@ -44,6 +45,15 @@ import kotlinx.coroutines.withContext
 
 /** How much a read title is dimmed. Dimmed, never hidden. */
 const val READ_ALPHA = 0.45f
+
+/**
+ * Space above and below a post's title under its blog's name, on Home and in the Digest: closer than on a blog's own
+ * page ([PostRow]'s own), so that a blog's posts read as one group, and still a row a finger finds.
+ */
+val GROUPED_POST_PADDING = 5.dp
+
+/** Space under a blog's last post on Home and in the Digest; with that above the next name, clearly more than inside. */
+val BLOG_GROUP_END = 4.dp
 
 /**
  * Home: Front blogs pinned first, then one card per Shelf blog, newest-publishing first, each with its latest
@@ -166,31 +176,19 @@ private fun BlogCard(
     onOpenBlog: (Long) -> Unit,
     onHideLikeThis: ((Long) -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("blog-${blog.feedId}")) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onOpenBlog(blog.feedId) }.padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                blog.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).testTag("blogName-${blog.feedId}"),
-            )
-        }
+    Column(Modifier.fillMaxWidth().padding(bottom = BLOG_GROUP_END).testTag("blog-${blog.feedId}")) {
+        BlogName(blog.title, Modifier.testTag("blogName-${blog.feedId}")) { onOpenBlog(blog.feedId) }
         if (blog.posts.isEmpty()) {
             Text(
                 "No posts yet",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = GROUPED_POST_PADDING),
             )
         }
         for (post in blog.posts) {
-            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.dimmed, Modifier.testTag("post-${post.id}"),
-                length = readingTimeLabel(post.length), onHideLikeThis = onHideLikeThis) {
+            PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("post-${post.id}"),
+                length = readingTimeLabel(post.length), onHideLikeThis = onHideLikeThis, padding = GROUPED_POST_PADDING) {
                 onOpenPost(post.id)
             }
         }
@@ -198,8 +196,31 @@ private fun BlogCard(
 }
 
 /**
- * A post title with its age; [dimmed] once read (and, on Home, once a Shelf post is a week old). Shared with
- * the blog page and Digest. [length], a long post's reading time ("14 min"), goes before the age.
+ * A blog's name over its posts, on Home and in the Digest: a label in the accent colour, smaller than the titles
+ * under it, with its space above and hardly any below, so it belongs to them. Tapping it, that space included,
+ * opens the blog's page.
+ */
+@Composable
+fun BlogName(title: String, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * A post title with its age; [dimmed] once read, and only then, on every screen: the age already says how old a
+ * post is. Shared with the blog page and Digest. [length], a long post's reading time ("14 min"), goes before the age.
  */
 @Composable
 fun PostRow(
@@ -210,13 +231,15 @@ fun PostRow(
     length: String? = null,
     /** The post's menu, by long press or right click; null: none. */
     onMenu: (() -> Unit)? = null,
+    /** Above and below the title; the whole of it can be tapped. */
+    padding: Dp = 7.dp,
     onClick: () -> Unit,
 ) {
     val alpha = if (dimmed) READ_ALPHA else 1f
     val clicks = if (onMenu == null) Modifier.clickable(onClick = onClick)
     else Modifier.combinedClickable(onClick = onClick, onLongClick = onMenu).onSecondaryClick(onMenu)
     Row(
-        modifier.fillMaxWidth().then(clicks).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.fillMaxWidth().then(clicks).padding(horizontal = 16.dp, vertical = padding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
     ) {

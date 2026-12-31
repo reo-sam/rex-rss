@@ -55,7 +55,7 @@ The app has four screens: Home, Blog, Reader and Levels, plus a Digest tab. No s
 
 ### Home
 
-Home lists blogs, sorted by when each last published. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. A post that takes ten minutes or more to read shows its reading time before its age (14 min · 3d), at 238 words a minute, counted from the full article once one is loaded; shorter posts, and truncated excerpts, show none. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
+Home lists blogs, sorted by when each last published. The blog’s name is a small label in the accent colour, tight above its posts, with a larger gap before the next blog; the Digest groups its posts the same way. Under each blog are its latest two post titles (three in settings) with their age (3h, 4d, 2w), however old they are. A post that takes ten minutes or more to read shows its reading time before its age (14 min · 3d), at 238 words a minute, counted from the full article once one is loaded; shorter posts, and truncated excerpts, show none. Posts already opened are dimmed but stay in place. Tapping a title opens the post; tapping the blog name opens its page. Going back finds Home, like every other list, where it was left. A blog that posts ten times a day still takes one card, so frequency cannot buy attention.
 
 ### Subscription levels
 
@@ -64,7 +64,7 @@ Every blog sits at one of four levels. All four appear on one Levels screen as b
 | Level | On Home | New posts |
 | --- | --- | --- |
 | Front | Pinned above the recency list | Stay at the top of the card until opened |
-| Shelf (default for new subscriptions) | In the recency list | Dim after 7 days; after 30 days without a post, the blog moves to a collapsed Older section at the foot of Home |
+| Shelf (default for new subscriptions) | In the recency list | Dimmed only once opened, as on every level; after 30 days without a post, the blog moves to a collapsed Older section at the foot of Home |
 | Digest | No | Collected into a weekly Digest tab |
 | Quiet | No | Only on the blog's page; the blog acts as a bookmark |
 

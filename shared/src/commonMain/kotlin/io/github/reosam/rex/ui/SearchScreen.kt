@@ -25,11 +25,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -93,15 +96,21 @@ fun SearchScreen(
     val indexing = remember(postsFor) { rex.searchStillIndexing }
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
+    // Back from a post: as many results as were loaded are found again at once, and the list waits for them. What the
+    // server found is asked for anew, so a place among those posts comes back as the end of Rex's own
+    var loadedPosts by rememberSaveable { mutableIntStateOf(PAGE) }
+    val awaiting = list.returns() && query.isNotBlank() && postsFor == null
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Posts from the index, once typing pauses
     LaunchedEffect(query, reload) {
         if (query.isBlank()) { posts = emptyList(); postsFor = null; exhausted = true; return@LaunchedEffect }
-        delay(150)
-        val found = withContext(Dispatchers.IO) { rex.repo.searchPosts(query, PAGE) }
+        if (!awaiting) delay(150)
+        val want = if (awaiting) loadedPosts else PAGE
+        val found = withContext(Dispatchers.IO) { rex.repo.searchPosts(query, want) }
         posts = found
-        exhausted = found.size < PAGE
+        exhausted = found.size < want
+        loadedPosts = maxOf(PAGE, found.size)
         postsFor = query
     }
     // The server's search, after a longer pause: each request costs the server a full-text query
@@ -122,6 +131,7 @@ fun SearchScreen(
         val more = withContext(Dispatchers.IO) { rex.repo.searchPosts(query, PAGE, posts.size) }
         posts = posts + more
         exhausted = more.size < PAGE
+        loadedPosts = posts.size
     }
 
     Column(modifier.fillMaxSize()) {
@@ -135,7 +145,7 @@ fun SearchScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 .focusRequester(focus).testTag("searchField"),
         )
-        LazyColumn(Modifier.fillMaxSize().testTag("searchResults"), state = list,
+        if (!awaiting) LazyColumn(Modifier.fillMaxSize().testTag("searchResults"), state = list,
             contentPadding = PaddingValues(bottom = 24.dp)) {
             if (blogs.isNotEmpty()) {
                 item(key = "blogsHeader") { SectionHeader("Blogs") }
@@ -190,10 +200,12 @@ fun EverythingScreen(rex: RexApp, onOpenPost: (Long) -> Unit, modifier: Modifier
     var exhausted by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Rule?>(null) }
     val list = rememberLazyListState()
+    var loadedPosts by rememberSaveable { mutableIntStateOf(PAGE) }
     LaunchedEffect(Unit) {
         rex.repo.homeChanges().collect {
-            // Keep as many posts as were loaded, so a change doesn't jump the list back to the top
-            val want = maxOf(PAGE, posts?.size ?: 0)
+            // Keep as many posts as were loaded, so a change, or coming back from a post, doesn't jump the list
+            // back to the top
+            val want = loadedPosts
             val got = withContext(Dispatchers.IO) { rex.repo.everything(want) }
             posts = got
             exhausted = got.size < want
@@ -204,6 +216,7 @@ fun EverythingScreen(rex: RexApp, onOpenPost: (Long) -> Unit, modifier: Modifier
         val more = withContext(Dispatchers.IO) { rex.repo.everything(PAGE, shown.size) }
         posts = shown + more
         exhausted = more.size < PAGE
+        loadedPosts = maxOf(PAGE, shown.size + more.size)
     }
     LazyColumn(modifier.fillMaxSize().testTag("everything"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (shown.isEmpty()) item(key = "empty") { Quiet("No posts yet.", "everythingEmpty") }
@@ -213,6 +226,15 @@ fun EverythingScreen(rex: RexApp, onOpenPost: (Long) -> Unit, modifier: Modifier
         }
     }
     editing?.let { rule -> EditRule(rex, rule, onDismiss = { editing = null }) }
+}
+
+/**
+ * Whether this list was given back a place further down than its top, on coming back to its screen. Such a list isn't
+ * drawn before its items are loaded: a shorter one would lose the place.
+ */
+@Composable
+internal fun LazyListState.returns(): Boolean = remember(this) {
+    Snapshot.withoutReadObservation { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0 }
 }
 
 /** Calls [load] when the list nears its end. */

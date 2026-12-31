@@ -27,8 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reosam.rex.RexApp
 import io.github.reosam.rex.data.DigestIssue
@@ -127,19 +125,11 @@ private fun LazyListScope.issueItems(
     onOpenBlog: (Long) -> Unit,
 ) {
     items(issue.blogs, key = { "w${issue.weekStart}-b${it.feedId}" }) { blog ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("digestBlog-${issue.weekStart}-${blog.feedId}")) {
-            Text(
-                blog.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clickable { onOpenBlog(blog.feedId) }
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+        Column(Modifier.fillMaxWidth().padding(bottom = BLOG_GROUP_END).testTag("digestBlog-${issue.weekStart}-${blog.feedId}")) {
+            BlogName(blog.title) { onOpenBlog(blog.feedId) }
             for (post in blog.posts) {
                 PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}"),
-                    length = readingTimeLabel(post.length), onHideLikeThis = null) {
+                    length = readingTimeLabel(post.length), onHideLikeThis = null, padding = GROUPED_POST_PADDING) {
                     onOpenPost(post.id, issue.weekStart)
                 }
             }
