@@ -2,7 +2,9 @@
 blogs.py wrote, lets it fetch the five blogs, and saves screenshots of its main screens in light and dark
 with a fixed, clean status bar. Notes go to <out>/report.txt.
 
-Usage: drive.py <apk> <settings file> <plan.json> <out dir>
+Last, it signs Rex in to the job's own Miniflux with made-up blogs (icons/made_up_blogs.py) for the check of icons.
+
+Usage: drive.py <apk> <settings file> <plan.json> <out dir> <miniflux.json>
 """
 import json
 import os
@@ -18,6 +20,7 @@ PKG = "io.github.reosam.rex"
 SETTINGS_NAME = "rex-screenshots-settings.json"
 report = open(os.path.join(OUT, "report.txt"), "w")
 taken = []
+MINIFLUX = json.load(open(sys.argv[5])) if len(sys.argv) > 5 else None
 
 
 def note(msg):
@@ -275,10 +278,45 @@ def start_rex():
     note("Home after the first fetch shows: %s" % [l for l in labels() if len(l) > 3][:30])
 
 
+def marks(titles):
+    """What stands before each blog's name on the list on screen, measured: {name: {...}}. The square there is 16 dp
+    in from the edge and as wide as 16 sp. "ink" is the share of it that isn't the background, "apart" how far its
+    strongest dot is from the background (0 to 255), "tint" how far the colours are from grey, and "colour" the mean."""
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout
+    width, height = int.from_bytes(raw[0:4], "little"), int.from_bytes(raw[4:8], "little")
+    px = raw[len(raw) - width * height * 4:]
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+
+    def dot(x, y):
+        at = (int(y) * width + int(x)) * 4
+        return px[at], px[at + 1], px[at + 2]
+
+    found, seen = {}, nodes()
+    for title in titles:
+        same = [n for n in seen if n.label() == title]
+        if not same:
+            continue
+        n = min(same, key=lambda n: (n.box[2] - n.box[0]) * (n.box[3] - n.box[1]))
+        ground = dot(6 * dp, n.cy)
+        dots = [dot(x, y) for y in range(int(n.cy - 8 * dp), int(n.cy + 8 * dp)) for x in range(int(16 * dp), int(32 * dp))]
+        off = [d for d in dots if max(abs(a - b) for a, b in zip(d, ground)) > 6]
+        mean = [sum(d[i] for d in off) // max(len(off), 1) for i in range(3)]
+        found[title] = {
+            "ink": round(len(off) / len(dots), 2),
+            "apart": max([max(abs(a - b) for a, b in zip(d, ground)) for d in off] or [0]),
+            "tint": max([max(d) - min(d) for d in off] or [0]),
+            "colour": "#%02x%02x%02x" % tuple(mean),
+            "nameLeft": n.box[0],
+        }
+    return found
+
+
 def tour(theme):
     p = PLAN
     home(); to_top()
     shot("01-home", theme)
+    # From the blogs' own sites, in the background, so one may still be missing the first time
+    note("icons on Home (%s): %s" % (theme, marks([b["title"] for b in p["blogs"]])))
 
     # A blog's page, from Levels (a quiet blog may sit folded under Older on Home)
     if tap_text("Levels"):
@@ -630,6 +668,51 @@ def sharing_check(current, read):
     check("the file holds no key", "apiKey" not in read(current))
 
 
+def icons_check():
+    """Rex emptied and signed in to a Miniflux with made-up blogs: each has its own icon before its name, or its
+    letter when it has none or shares one with another site, in light and dark. Lines start with "icons:"."""
+    def check(what, ok):
+        note("icons: %s: %s%s" % (what, "ok" if ok else "FAILED", "" if ok else "; on screen %s" % labels()[:25]))
+        return ok
+
+    if MINIFLUX is None:
+        return note("icons: no Miniflux in this run")
+    shell("cmd uimode night no")
+    shell("pm clear %s" % PKG)
+    shell("am start -n %s/.android.MainActivity" % PKG)
+    if not check("the first screen", tap_text("Use my Miniflux", timeout=60)):
+        return
+    for field, text in (("Server address", MINIFLUX["server"]), ("API key", MINIFLUX["key"])):
+        tap_text(field)
+        shell("input text '%s'" % text)
+        time.sleep(1); hide_keyboard()
+    tap_text("Sign in")
+    own, none = ["The Lantern Post", "Ink and Iron", "Green Star"], ["3 Rivers Review", "On a platform", "Another on it"]
+    if not check("signed in, Home shows the blogs", find(by_text(own[0]), timeout=60) is not None):
+        return
+    time.sleep(10)
+    for theme in ("light", "dark"):
+        if theme == "dark":
+            shell("cmd uimode night yes")
+            shell("am force-stop %s" % PKG)
+            shell("am start -n %s/.android.MainActivity" % PKG)
+            find(by_text(own[0]), timeout=30); time.sleep(5)
+            demo_status_bar()
+        shot_to("13-icons-%s" % theme)
+        seen = marks(own + none)
+        for title, m in seen.items():
+            note("icons: %s, %s: %s" % (theme, title, m))
+        if not check("%s: all six are on screen" % theme, len(seen) == 6):
+            continue
+        check("%s: the names start at one edge" % theme, len({m["nameLeft"] for m in seen.values()}) == 1)
+        for title in ("The Lantern Post", "Green Star"):
+            check("%s: %s has its coloured icon" % (theme, title), seen[title]["tint"] > 90 and seen[title]["ink"] > 0.8)
+        # A black drawing on nothing: seen on the dark theme too, and with nothing put behind it
+        check("%s: Ink and Iron's ring shows, on no ground" % theme, seen["Ink and Iron"]["apart"] > 60 and seen["Ink and Iron"]["ink"] < 0.8)
+        for title in none:
+            check("%s: %s has its letter" % (theme, title), seen[title]["tint"] < 60 and seen[title]["ink"] > 0.8)
+
+
 def main():
     shell("settings put global hide_error_dialogs 1")
     demo_status_bar()
@@ -645,6 +728,7 @@ def main():
     place_check()
     share_check()
     copy_check()
+    icons_check()
 
 
 try:
