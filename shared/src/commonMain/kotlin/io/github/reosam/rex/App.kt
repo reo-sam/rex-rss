@@ -56,7 +56,9 @@ import io.github.reosam.rex.ui.RexIcons
 import io.github.reosam.rex.ui.HomeScreen
 import io.github.reosam.rex.ui.FiltersScreen
 import io.github.reosam.rex.ui.SearchScreen
+import io.github.reosam.rex.ui.BlogIcons
 import io.github.reosam.rex.ui.EverythingScreen
+import io.github.reosam.rex.ui.LocalBlogIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -241,7 +243,8 @@ fun App(rex: RexApp, platform: RexPlatform) {
 
         PlatformBackHandler(enabled = screens.size > 1) { back() }
 
-        CompositionLocalProvider(LocalListenNext provides listenNext) {
+        val blogIcons = remember(rex) { BlogIcons(rex.repo::iconData) }
+        CompositionLocalProvider(LocalListenNext provides listenNext, LocalBlogIcons provides blogIcons) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("snackbar")) },
             // While a post is read aloud: its title and play or pause, on the lists (not in the reader, whose bar has them)

@@ -126,7 +126,7 @@ private fun LazyListScope.issueItems(
 ) {
     items(issue.blogs, key = { "w${issue.weekStart}-b${it.feedId}" }) { blog ->
         Column(Modifier.fillMaxWidth().padding(bottom = BLOG_GROUP_END).testTag("digestBlog-${issue.weekStart}-${blog.feedId}")) {
-            BlogName(blog.title) { onOpenBlog(blog.feedId) }
+            BlogName(blog.title, blog.icon) { onOpenBlog(blog.feedId) }
             for (post in blog.posts) {
                 PostWithMenu(post.id, post.title, ageLabel(now, post.published), post.read, Modifier.testTag("digestPost-${post.id}"),
                     length = readingTimeLabel(post.length), onHideLikeThis = null, padding = GROUPED_POST_PADDING) {
