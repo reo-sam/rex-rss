@@ -14,4 +14,4 @@ Rex is a feed reader for blogs and newsletters that doesn't count what you haven
 
 <b>Yours to move.</b> Your levels, rules and settings go into one file you can export and import on another device. Rex can keep a weekly copy of it in a folder you choose, and, if your own sync app keeps that folder in step, share levels and rules with your other devices through it, the later change winning. Your Miniflux API key is never put in it.
 
-Rex connects only to the blogs you follow, the sites their posts draw on, and your Miniflux server if you use one. No ads, no tracking, no account.
+Rex connects only to the blogs you follow, the sites their posts draw on and their icons come from, and your Miniflux server if you use one. No ads, no tracking, no account.
