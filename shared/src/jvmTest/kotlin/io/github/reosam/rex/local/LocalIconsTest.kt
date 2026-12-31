@@ -43,7 +43,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun aBlogAddedByItsPageTakesTheIconThatPageNamesAndIsNotKeptWaitingForIt() = runBlocking {
+    fun aBlogAddedByItsPageTakesTheIconThatPageNamesAndIsNotKeptWaitingForIt() = runBlocking<Unit> {
         blog("one.example", MadeUpIcons.square())
         add("https://one.example/")
         assertNull(picture("one.example"))
@@ -60,7 +60,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun aBlogAddedByItsFeedTakesTheFeedsOwnIconOrElseItsSites() = runBlocking {
+    fun aBlogAddedByItsFeedTakesTheFeedsOwnIconOrElseItsSites() = runBlocking<Unit> {
         blog("one.example", MadeUpIcons.square(), feedIcon = "<icon>/own.png</icon>")
         web["https://one.example/own.png"] = MadeUpIcons.ring(MadeUpIcons.NAVY)
         blog("two.example", MadeUpIcons.square())
@@ -72,7 +72,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun importedBlogsGetTheirsAfterTheFirstRefreshAndSitesWithOnePictureShowNone() = runBlocking {
+    fun importedBlogsGetTheirsAfterTheFirstRefreshAndSitesWithOnePictureShowNone() = runBlocking<Unit> {
         blog("one.example", MadeUpIcons.square())
         // The platform's own picture, from an address of each blog's own
         blog("a.platform.example", MadeUpIcons.ring(MadeUpIcons.ORANGE))
@@ -91,7 +91,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun aSiteWithoutOneIsAskedAgainOnlyAfterAMonthAndOneInTroubleAfterADay() = runBlocking {
+    fun aSiteWithoutOneIsAskedAgainOnlyAfterAMonthAndOneInTroubleAfterADay() = runBlocking<Unit> {
         blog("none.example", null)
         blog("ill.example", MadeUpIcons.square())
         val page = web.remove("https://ill.example/")!!
@@ -117,7 +117,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun onMobileDataWithFetchingOffNoIconIsAskedFor() = runBlocking {
+    fun onMobileDataWithFetchingOffNoIconIsAskedFor() = runBlocking<Unit> {
         blog("one.example", MadeUpIcons.square())
         add("https://one.example/")
         rex.repo.fetchOnMobileData = false
@@ -130,7 +130,7 @@ class LocalIconsTest {
     }
 
     @Test
-    fun startingOverLeavesNoIcons() = runBlocking {
+    fun startingOverLeavesNoIcons() = runBlocking<Unit> {
         blog("one.example", MadeUpIcons.square())
         add("https://one.example/")
         rex.fetchIcons()
