@@ -1,0 +1,7 @@
+Each blog's own icon before its name on Home and in the Digest. Without Miniflux, Rex asks each blog's site for it.
+
+Blogs stand apart more clearly on Home.
+
+A grey post on Home is now always one you've opened.
+
+Back finds every list where you left it.
