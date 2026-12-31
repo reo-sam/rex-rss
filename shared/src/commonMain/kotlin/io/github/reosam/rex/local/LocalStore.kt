@@ -60,6 +60,7 @@ class LocalStore(
                 val title = feed.title.ifEmpty { row.title }
                 val site = feed.siteUrl.ifEmpty { row.siteUrl }
                 if (title != row.title || site != row.siteUrl) q.updateLocalFeedInfo(title, site, feedId)
+                if (feed.icon != row.feedIcon) q.setLocalFeedsOwnIcon(feed.icon, feedId)
             }
             // Oldest first, so ids grow with the order the blog published in
             for (e in feed.entries.asReversed()) {

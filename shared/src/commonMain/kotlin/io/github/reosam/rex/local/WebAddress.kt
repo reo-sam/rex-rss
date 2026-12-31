@@ -192,7 +192,7 @@ private fun removeDotSegments(path: String): String {
 }
 
 /** [s] with %-escapes decoded as UTF-8 (bad sequences become U+FFFD); a '%' between brackets stays. */
-private fun decodeEscapes(s: String): String {
+internal fun decodeEscapes(s: String): String {
     if ('%' !in s) return s
     val out = StringBuilder(s.length)
     var brackets = false

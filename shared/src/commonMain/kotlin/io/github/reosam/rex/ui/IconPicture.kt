@@ -54,9 +54,9 @@ internal fun towards(text: Color): ColorFilter {
 
 /**
  * The icon in [bytes], a file a stranger made; null for anything that wouldn't do as one: not a picture, too
- * large, a dot, a banner, or blank.
+ * large, a dot, a banner (its long side over [longest] times the short one), or blank.
  */
-internal fun iconPicture(bytes: ByteArray): IconPicture? {
+internal fun iconPicture(bytes: ByteArray, longest: Float = 2f): IconPicture? {
     if (bytes.isEmpty() || bytes.size > MAX_ICON_BYTES) return null
     val svg = when (iconKind(bytes)) {
         Sniffed.Raster -> false
@@ -69,7 +69,7 @@ internal fun iconPicture(bytes: ByteArray): IconPicture? {
         return null
     }
     val short = min(icon.width, icon.height)
-    if (short < 8 || max(icon.width, icon.height) > short * 2) return null
+    if (short < 8 || max(icon.width, icon.height) > short * longest) return null
     val pixels = icon.bitmap.toPixelMap()
     // Every second dot each way says enough
     val step = if (min(pixels.width, pixels.height) >= 32) 2 else 1

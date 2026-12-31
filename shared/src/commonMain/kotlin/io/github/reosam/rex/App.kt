@@ -476,7 +476,10 @@ fun App(rex: RexApp, platform: RexPlatform) {
                 is Screen.AddBlog -> key(screen) {
                     AddBlogScreen(
                         rex = rex,
-                        onAdded = { replaceTop(Screen.Blog(it)) },
+                        onAdded = {
+                            replaceTop(Screen.Blog(it))
+                            scope.launch { rex.fetchIcons() }
+                        },
                         onOpenBlog = { replaceTop(Screen.Blog(it)) },
                         modifier = inner,
                         initialAddress = screen.address,

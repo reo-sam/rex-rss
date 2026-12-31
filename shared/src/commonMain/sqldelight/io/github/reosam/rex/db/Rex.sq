@@ -332,6 +332,21 @@ DELETE FROM Icon
 WHERE Icon.key NOT IN (SELECT Feed.icon FROM Feed WHERE Feed.icon IS NOT NULL AND Feed.removed != 1)
   AND Icon.key NOT IN (SELECT LocalFeed.icon FROM LocalFeed WHERE LocalFeed.icon IS NOT NULL);
 
+-- Phone-only mode: the blogs to look for an icon for. One whose feed never answered can wait
+localIconsWanted:
+SELECT id, feedUrl, siteUrl, feedIcon FROM LocalFeed
+WHERE removedAt IS NULL AND icon IS NULL AND iconNext <= ? AND lastSuccess IS NOT NULL
+ORDER BY iconNext, id;
+
+setLocalFeedsOwnIcon:
+UPDATE LocalFeed SET feedIcon = ? WHERE id = ?;
+
+setLocalIcon:
+UPDATE LocalFeed SET icon = ? WHERE id = ?;
+
+setLocalIconNext:
+UPDATE LocalFeed SET iconNext = ? WHERE id = ?;
+
 iconCount:
 SELECT COUNT(*) FROM Icon;
 

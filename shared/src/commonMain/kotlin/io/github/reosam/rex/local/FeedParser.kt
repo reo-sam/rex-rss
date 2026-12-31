@@ -67,7 +67,10 @@ private fun parseRss(root: Element, url: String, format: FeedFormat): ParsedFeed
     val items = (channel.children() + if (channel !== root) root.children() else emptyList())
         .filter { it.local() == "item" }
     val entries = items.map { item -> rssItem(item, baseOf(item, base), feedAuthor) }
-    return ParsedFeed(format, feedTitle, resolve(site, base), uniqueKeys(entries))
+    // RSS 1.0 has its image beside the channel. A podcast's itunes:image has no url in it, and is a poster
+    val icon = (channel.children() + if (channel !== root) root.children() else emptyList())
+        .filter { it.local() == "image" }.firstNotNullOfOrNull { it.child("url")?.wholeText() }
+    return ParsedFeed(format, feedTitle, resolve(site, base), uniqueKeys(entries), resolve(icon.orEmpty(), base))
 }
 
 private fun rssItem(item: Element, base: String, feedAuthor: String): ParsedEntry {
@@ -125,7 +128,7 @@ private fun parseAtom(root: Element, url: String): ParsedFeed {
         val tags = e.children().filter { it.local() == "category" }.map { it.attr("term").ifBlank { it.attr("label") } }
         entry(id, link, atomText(e.child("title")), author, published, content, link.ifEmpty { entryBase }, dateText, tags)
     }
-    return ParsedFeed(FeedFormat.Atom, feedTitle, site, uniqueKeys(entries))
+    return ParsedFeed(FeedFormat.Atom, feedTitle, site, uniqueKeys(entries), resolve(root.child("icon")?.wholeText().orEmpty(), base))
 }
 
 /** The alternate (web page) link: rel="alternate" or no rel, HTML preferred. */
@@ -193,7 +196,8 @@ private fun parseJsonFeed(text: String, url: String): ParsedFeed {
             item.str("date_published"), tags)
     }
     return ParsedFeed(FeedFormat.JsonFeed, collapse(root.str("title").orEmpty()),
-        resolve(root.str("home_page_url").orEmpty(), base), uniqueKeys(entries))
+        resolve(root.str("home_page_url").orEmpty(), base), uniqueKeys(entries),
+        resolve(root.str("favicon") ?: root.str("icon").orEmpty(), base))
 }
 
 private fun JsonObject.str(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
