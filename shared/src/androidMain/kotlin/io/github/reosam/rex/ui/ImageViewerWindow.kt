@@ -80,7 +80,7 @@ private fun decodeSvg(bytes: ByteArray, kb: Int, longSidePx: Int): ViewerImage {
 }
 
 /** Draws an SVG at [longSidePx] on its long side, keeping its proportions; a size-less one gets a default box. */
-private fun renderSvg(text: String, longSidePx: Int): Bitmap {
+internal fun renderSvg(text: String, longSidePx: Int): Bitmap {
     val svg = SVG.getFromString(text)
     val box = svg.documentViewBox
         ?: RectF(0f, 0f, svg.documentWidth.takeIf { it > 0 } ?: 800f, svg.documentHeight.takeIf { it > 0 } ?: 600f)

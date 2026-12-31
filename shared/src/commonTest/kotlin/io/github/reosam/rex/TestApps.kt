@@ -26,7 +26,7 @@ val NO_PAGES = PageFetcher { throw PageException("No pages in tests.") }
 
 /**
  * A RexApp on an in-memory database whose server is [server]; only [GOOD_KEY] is accepted. Phone-only mode
- * fetches with [feeds] (none by default: tests never reach live sites).
+ * fetches with [feeds] (none by default: tests never reach live sites), and blogs' icons with [icons], if given.
  */
 fun testApp(
     server: FakeFeedSource = FakeFeedSource(),
@@ -36,9 +36,10 @@ fun testApp(
     onMobileData: () -> Boolean = { false },
     feeds: FeedFetcher? = null,
     folders: CopyFolders = NoCopyFolders,
+    icons: FeedFetcher? = null,
 ): RexApp =
     RexApp(testDatabase(), MemorySecretStore(), now, pageFetcher = pages, crashReports = crashes,
-        onMobileData = onMobileData, feedFetcher = feeds, copyFolders = folders, sourceFactory = { url, key ->
+        onMobileData = onMobileData, feedFetcher = feeds, iconFetcher = icons, copyFolders = folders, sourceFactory = { url, key ->
         when {
             url.contains("unreachable") -> object : FeedSource by server {
                 override suspend fun me() = throw SourceException.Unreachable(null)

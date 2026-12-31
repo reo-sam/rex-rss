@@ -1,0 +1,13 @@
+-- Version 9 to 10: each blog's icon, fetched after the next sync or refresh.
+
+CREATE TABLE Icon (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    data BLOB NOT NULL
+);
+
+ALTER TABLE Feed ADD COLUMN icon TEXT;
+
+ALTER TABLE LocalFeed ADD COLUMN feedIcon TEXT NOT NULL DEFAULT '';
+ALTER TABLE LocalFeed ADD COLUMN icon TEXT;
+ALTER TABLE LocalFeed ADD COLUMN iconNext INTEGER NOT NULL DEFAULT 0;

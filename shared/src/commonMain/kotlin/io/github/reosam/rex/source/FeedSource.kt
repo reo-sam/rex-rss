@@ -20,6 +20,12 @@ interface FeedSource {
 
     suspend fun categories(): List<RemoteCategory>
 
+    /**
+     * The picture under a [RemoteFeed.icon], as the server keeps it; null when it has none by that key, or one
+     * over [io.github.reosam.rex.data.MAX_ICON_BYTES]. Phone-only mode finds icons itself.
+     */
+    suspend fun icon(key: String): ByteArray? = null
+
     /** One page of posts, ordered by id, oldest first. */
     suspend fun entries(query: EntryQuery): EntryPage
 
@@ -76,6 +82,8 @@ data class RemoteFeed(
     val siteUrl: String,
     val feedUrl: String,
     val categoryId: Long?,
+    /** Which picture is its icon: the same key for the same picture, whichever blogs have it. Null: none. */
+    val icon: String? = null,
 )
 
 data class RemoteEntry(

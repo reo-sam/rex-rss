@@ -47,6 +47,36 @@ class MinifluxSourceTest {
     }
 
     @Test
+    fun readsWhichIconEachFeedHas() = runTest {
+        val s = source {
+            respond(
+                """[{"id":1,"title":"A","site_url":"https://a.example","feed_url":"https://a.example/f","category":{"id":2,"title":"All"},
+                    "icon":{"feed_id":1,"icon_id":7,"external_icon_id":"abc"}},
+                    {"id":2,"title":"B","icon":null},{"id":3,"title":"C","icon":{"feed_id":3,"icon_id":0}},{"id":4,"title":"D"}]""",
+                HttpStatusCode.OK, jsonHeaders,
+            )
+        }
+        assertEquals(listOf("miniflux-7", null, null, null), s.feeds().map { it.icon })
+    }
+
+    @Test
+    fun readsAnIconAndSaysWhenThereIsNone() = runTest {
+        fun answer(data: String) = source { respond("""{"id":7,"mime_type":"image/png","data":"$data"}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals(listOf<Byte>(1, 2, 3, 4), answer("image/png;base64,AQIDBA==").icon("miniflux-7")!!.toList())
+        assertEquals("/v1/icons/7", requests.last().url.encodedPath)
+        assertEquals("secret", requests.last().headers["X-Auth-Token"])
+        assertEquals(listOf<Byte>(1, 2, 3, 4), answer("data:image/png;base64,AQIDBA").icon("miniflux-7")!!.toList())
+        assertEquals(null, answer("image/png;base64,").icon("miniflux-7"))
+        assertEquals(null, answer("image/png").icon("miniflux-7"))
+        assertEquals(null, source { respond("""{"error_message":"Resource Not Found"}""", HttpStatusCode.NotFound, jsonHeaders) }.icon("miniflux-7"))
+        // Too large to take
+        assertEquals(null, answer("image/png;base64," + "A".repeat(io.github.reosam.rex.data.MAX_ICON_BYTES * 2)).icon("miniflux-7"))
+        // Anything but Miniflux saying so is no answer about the icon
+        assertFailsWith<SourceException.NotMiniflux> { source { respond("404 page not found", HttpStatusCode.NotFound) }.icon("miniflux-7") }
+        assertFailsWith<SourceException.Unreachable> { source { throw IOException("no network") }.icon("miniflux-7") }
+    }
+
+    @Test
     fun fullArticleUsesFetchContentWithoutSavingOnTheServer() = runTest {
         val s = source { respond("""{"content":"<p>The whole column</p>","reading_time":12}""", HttpStatusCode.OK, jsonHeaders) }
         assertEquals("<p>The whole column</p>", s.fullArticle(42))

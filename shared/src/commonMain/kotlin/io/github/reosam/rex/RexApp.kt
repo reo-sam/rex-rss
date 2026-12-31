@@ -62,6 +62,8 @@ import io.github.reosam.rex.local.writeOpml
 import io.github.reosam.rex.local.LocalFetch
 import io.github.reosam.rex.local.feedUserAgent
 import io.github.reosam.rex.local.httpFeedFetcher
+import io.github.reosam.rex.local.httpIconFetcher
+import io.github.reosam.rex.local.IconFinder
 import io.github.reosam.rex.source.FeedSource
 import io.github.reosam.rex.source.LocalFeedSource
 import io.github.reosam.rex.source.HttpPageFetcher
@@ -70,6 +72,7 @@ import io.github.reosam.rex.source.PageFetcher
 import io.github.reosam.rex.source.RemoteCategory
 import io.github.reosam.rex.source.SourceException
 import io.github.reosam.rex.source.normalizeServerUrl
+import io.github.reosam.rex.sync.IconSync
 import io.github.reosam.rex.sync.SyncEngine
 import io.github.reosam.rex.sync.SyncReport
 import io.github.reosam.rex.ui.ThemeChoice
@@ -85,6 +88,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -128,6 +132,7 @@ enum class BackgroundSync {
  * @param appVersion goes into the User-Agent phone-only mode sends to blogs
  * @param onMobileData true while the device's connection is metered (mobile data)
  * @param feedFetcher phone-only mode's feed downloads; tests use a local server or a fake
+ * @param iconFetcher phone-only mode's downloads of blogs' icons; with a [feedFetcher] and none of these, none are fetched
  */
 class RexApp(
     val db: RexDatabase,
@@ -139,6 +144,7 @@ class RexApp(
     val appVersion: String = "dev",
     private val onMobileData: () -> Boolean = { false },
     feedFetcher: FeedFetcher? = null,
+    iconFetcher: FeedFetcher? = null,
     /** Opens the folder the weekly copy of the settings goes to. */
     copyFolders: CopyFolders = NoCopyFolders,
     private val sourceFactory: (url: String, key: String) -> FeedSource = { url, key -> MinifluxSource(url, key) },
@@ -146,7 +152,11 @@ class RexApp(
     val repo = RexRepository(db, now = now)
     private val transfer = SettingsTransfer(db, repo, now)
     private val engine = SyncEngine(db, now)
+    private val icons = IconSync(db)
     private val fetcher by lazy { feedFetcher ?: httpFeedFetcher(feedUserAgent(appVersion)) }
+    private val iconFinder by lazy {
+        (iconFetcher ?: if (feedFetcher == null) httpIconFetcher(feedUserAgent(appVersion)) else null)?.let { IconFinder(fetcher, it) }
+    }
     private val localFetch by lazy { LocalFetch(db, fetcher, now) }
     private val discovery by lazy { FeedDiscovery(fetcher) }
     private val _status = MutableStateFlow(SyncStatus(lastError = repo.lastSyncError))
@@ -273,11 +283,13 @@ class RexApp(
     val username: String? get() = repo.value(KEY_USERNAME)
 
     fun source(): FeedSource? {
-        if (isPhoneOnly) return LocalFeedSource(db, localFetch, mayFetch = { repo.fetchOnMobileData || !onMobileData() })
+        if (isPhoneOnly) return LocalFeedSource(db, localFetch, mayFetch = ::mayFetch)
         val url = repo.value(KEY_SERVER_URL) ?: return null
         val key = secrets.readApiKey() ?: return null
         return sourceFactory(url, key)
     }
+
+    private fun mayFetch() = repo.fetchOnMobileData || !onMobileData()
 
     /**
      * Checks the address and key with `/v1/me` and saves them only if the server accepts them.
@@ -411,7 +423,8 @@ class RexApp(
      * Subscribes to a feed found by [lookUp] and syncs so it appears on the "New blogs start on" level.
      * Phone-only mode keeps the posts already fetched; with Miniflux the server subscribes, in [categoryId] or
      * its first category, and a refusal is thrown as [SourceException]. Returns the blog's id. If the sync
-     * after it fails, the blog stays subscribed and appears with the next one.
+     * after it fails, the blog stays subscribed and appears with the next one. Its icon isn't waited for:
+     * [fetchIcons] brings it.
      */
     suspend fun addBlog(found: FoundFeed, categoryId: Long? = null): Long = tracked {
         if (isPhoneOnly) addBlogNow(found) else unsubscribeLock.withLock {
@@ -426,7 +439,7 @@ class RexApp(
                 goneFromServer(id)
             }
             source.createFeed(found.url, categoryId)
-        }.also { runCatching { sync() } }
+        }.also { runCatching { syncNow(forceFull = false, icons = false) } }
     }
 
     private fun leavingAt(feedUrl: String): Long? {
@@ -445,7 +458,8 @@ class RexApp(
         }
         localFetch.prune(id)
         db.rexQueries.localFetchWorked(found.etag, found.lastModified, now(), id)
-        runCatching { sync() }
+        if (found.pageIcons.isNotEmpty()) pageIcons.update { it + (id to found.pageIcons) }
+        runCatching { syncNow(forceFull = false, icons = false) }
         return id
     }
 
@@ -539,6 +553,7 @@ class RexApp(
         q.deleteLevelOf(feedId); q.deleteLevelChangesOf(feedId); q.deleteReadEventsOf(feedId)
         q.deleteSuggestionsOf(feedId); q.deleteFeedSettingOf(feedId)
         q.deleteRulesOf(feedId); q.deleteRuleSuggestionsOf(feedId)
+        q.deleteUnusedIcons()
     }
 
     // Unsubscribing with Miniflux. The server can't take it back, so it is told only once Undo has run out in
@@ -679,7 +694,7 @@ class RexApp(
     /** Full sync. Returns null when not signed in. Errors are kept for Settings and rethrown. */
     suspend fun sync(forceFull: Boolean = false): SyncReport? = tracked { syncNow(forceFull) }
 
-    private suspend fun syncNow(forceFull: Boolean): SyncReport? {
+    private suspend fun syncNow(forceFull: Boolean, icons: Boolean = true): SyncReport? {
         // First, so blogs another device added are fetched in this sync, and those it removed aren't
         weeklyCopy.share()
         if (isPhoneOnly) purgeUnsubscribed()
@@ -697,7 +712,38 @@ class RexApp(
             throw e
         }
         indexBackfill()
+        if (icons) fetchIcons(source)
         return report
+    }
+
+    private val iconLock = Mutex()
+
+    /** Phone-only mode: the icons on the page each blog was just added from, until [fetchIcons] has looked at them. */
+    private val pageIcons = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
+
+    /** Brings the icon of a blog just added. Every sync does the same when it has ended. */
+    suspend fun fetchIcons() {
+        tracked { source()?.let { fetchIcons(it) } }
+    }
+
+    /**
+     * The icons of blogs that have none here yet, once a sync has ended and the screens show its posts: from
+     * Miniflux, or in phone-only mode from the blogs' own sites. What isn't done in [ICONS_FOR_MS] is left to the
+     * next one, and nothing that goes wrong is the sync's concern.
+     */
+    private suspend fun fetchIcons(source: FeedSource) {
+        iconLock.withLock { try {
+            val finder = if (isPhoneOnly) iconFinder else null
+            withTimeoutOrNull(ICONS_FOR_MS) {
+                if (!isPhoneOnly) icons.fromServer(source)
+                else if (finder != null && mayFetch()) icons.fromSites(finder, now(), pageIcons.getAndUpdate { emptyMap() })
+            }
+            icons.tidy()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The next sync tries again
+        } }
     }
 
     /**
@@ -906,6 +952,9 @@ class RexApp(
 
         /** Opening the app syncs when the last sync is older than this. */
         const val STALE_AFTER_MS = 15L * 60 * 1000
+
+        /** How long one sync goes on fetching icons after it. */
+        const val ICONS_FOR_MS = 60L * 1000
     }
 }
 

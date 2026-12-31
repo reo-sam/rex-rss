@@ -177,7 +177,7 @@ private fun BlogCard(
     onHideLikeThis: ((Long) -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = BLOG_GROUP_END).testTag("blog-${blog.feedId}")) {
-        BlogName(blog.title, Modifier.testTag("blogName-${blog.feedId}")) { onOpenBlog(blog.feedId) }
+        BlogName(blog.title, blog.icon, Modifier.testTag("blogName-${blog.feedId}")) { onOpenBlog(blog.feedId) }
         if (blog.posts.isEmpty()) {
             Text(
                 "No posts yet",
@@ -197,15 +197,17 @@ private fun BlogCard(
 
 /**
  * A blog's name over its posts, on Home and in the Digest: a label in the accent colour, smaller than the titles
- * under it, with its space above and hardly any below, so it belongs to them. Tapping it, that space included,
- * opens the blog's page.
+ * under it, with its space above and hardly any below, so it belongs to them. Before it stands the blog's [icon]
+ * ([BlogIcon]). Tapping it, that space included, opens the blog's page.
  */
 @Composable
-fun BlogName(title: String, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+fun BlogName(title: String, icon: Long?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        BlogIcon(title, icon)
+        Spacer(Modifier.width(BLOG_ICON_GAP))
         Text(
             title,
             style = MaterialTheme.typography.labelLarge,

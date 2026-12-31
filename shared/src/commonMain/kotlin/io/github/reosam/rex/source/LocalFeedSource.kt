@@ -32,7 +32,7 @@ class LocalFeedSource(
     override suspend fun me(): RemoteAccount = RemoteAccount(0, "")
 
     override suspend fun feeds(): List<RemoteFeed> = q.localFeeds().executeAsList().map {
-        RemoteFeed(it.id, it.title, it.siteUrl, it.feedUrl, categoryId = null)
+        RemoteFeed(it.id, it.title, it.siteUrl, it.feedUrl, categoryId = null, icon = it.icon)
     }
 
     override suspend fun categories(): List<RemoteCategory> = emptyList()

@@ -33,6 +33,8 @@ data class HomeBlog(
     val posts: List<HomePost>,
     /** Front (pinned), the recency list, or the collapsed Older section. */
     val section: HomeSection = HomeSection.Recent,
+    /** Its own icon, for [RexRepository.iconData]; null when it has none that tells it apart. */
+    val icon: Long? = null,
 )
 
 data class BlogPost(
@@ -81,7 +83,7 @@ sealed interface ReaderOrigin {
 
 data class DigestPost(val id: Long, val title: String, val published: Long, val read: Boolean, val length: Long = 0)
 
-data class DigestBlog(val feedId: Long, val title: String, val posts: List<DigestPost>)
+data class DigestBlog(val feedId: Long, val title: String, val posts: List<DigestPost>, /** As [HomeBlog.icon]. */ val icon: Long? = null)
 
 /** One week's Digest: Monday 00:00 to the next Monday 00:00, posts grouped by blog, newest blog first. */
 data class DigestIssue(val weekStart: Long, val weekEnd: Long, val blogs: List<DigestBlog>) {
@@ -106,6 +108,7 @@ class RexRepository(
      * unread posts of the last 30 days are chosen first, then the latest, and the card lists them newest first.
      */
     fun home(postsPerBlog: Int): List<HomeBlog> {
+        val icons = blogIcons()
         val limit = postsPerBlog.toLong()
         val n = now()
         return db.transactionWithResult {
@@ -136,13 +139,20 @@ class RexRepository(
             } + older.map { f ->
                 HomeBlog(f.id, f.title, f.siteUrl, f.lastShown, latest(f.id, limit), HomeSection.Older)
             }
-        }
+        }.map { it.copy(icon = icons[it.feedId]) }
     }
+
+    /** The icon of each followed blog that has one of its own. Worked out each time, as blogs come and go. */
+    private fun blogIcons(): Map<Long, Long> =
+        ownIcons(q.iconUses().executeAsList().map { IconUse(it.feedId, it.iconId, it.siteUrl.ifBlank { it.feedUrl }) })
+
+    /** An icon's file, as the blog's site made it. */
+    fun iconData(icon: Long): ByteArray? = q.iconData(icon).executeAsOneOrNull()
 
     /** Emits whenever feeds or posts change, so Home redraws after a sync or after reading. */
     fun homeChanges(): Flow<Unit> =
         combine(q.feedsWithLevels().asFlow(), q.entryChangeMarker().asFlow(), q.allRules().asFlow(),
-            q.fullContentChangeMarker().asFlow()) { _, _, _, _ -> }
+            q.fullContentChangeMarker().asFlow(), q.iconUses().asFlow()) { _, _, _, _, _ -> }
 
     fun blogChanges(feedId: Long): Flow<Unit> =
         combine(q.feedById(feedId).asFlow(), q.entryChangeMarker().asFlow(), q.levelFor(feedId).asFlow(),
@@ -555,8 +565,9 @@ class RexRepository(
 
     private fun issue(start: Long, end: Long, rows: List<io.github.reosam.rex.db.DigestEntries>): DigestIssue {
         // Rows come newest first, so blogs come in the order of their newest post that week
+        val icons = if (rows.isEmpty()) emptyMap() else blogIcons()
         val blogs = rows.groupBy { it.feedId }.map { (feedId, posts) ->
-            DigestBlog(feedId, posts.first().feedTitle, posts.map { DigestPost(it.id, it.title, it.published, it.read != 0L, it.length ?: 0) })
+            DigestBlog(feedId, posts.first().feedTitle, posts.map { DigestPost(it.id, it.title, it.published, it.read != 0L, it.length ?: 0) }, icons[feedId])
         }
         return DigestIssue(start, end, blogs)
     }
@@ -783,7 +794,7 @@ class RexRepository(
     /** Sign out: every local table emptied. */
     fun clearAll() {
         db.transaction {
-            q.clearCategories(); q.clearFeeds(); q.clearEntries(); q.clearContent()
+            q.clearCategories(); q.clearFeeds(); q.clearIcons(); q.clearEntries(); q.clearContent()
             q.clearPositions(); q.clearOutbox(); q.clearStarOutbox(); q.clearValues()
             q.clearFullContent(); q.clearFeedSettings()
             q.clearLevels(); q.clearLevelChanges(); q.clearReadEvents(); q.clearSuggestions()

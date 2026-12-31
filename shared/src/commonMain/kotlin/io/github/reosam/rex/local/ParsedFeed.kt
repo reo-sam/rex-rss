@@ -13,6 +13,8 @@ data class ParsedFeed(
     /** The blog's own site, absolute; empty when the feed names none. */
     val siteUrl: String,
     val entries: List<ParsedEntry>,
+    /** The icon the feed names: an Atom feed's icon, an RSS channel's image, a JSON Feed's favicon. Absolute; empty when none. */
+    val icon: String = "",
 )
 
 data class ParsedEntry(
@@ -37,6 +39,16 @@ data class ParsedEntry(
 
 /** The address answered, but with something that isn't RSS, Atom or a JSON Feed. */
 class NotAFeedException(message: String = "not a feed") : Exception(message)
+
+/** 64-bit FNV-1a of [bytes], in hex, as the other [stableHash]. */
+fun stableHash(bytes: ByteArray): String {
+    var h = -0x340d631b7bdddcdbL
+    for (b in bytes) {
+        h = h xor (b.toLong() and 0xff)
+        h *= 0x100000001b3L
+    }
+    return h.toULong().toString(16).padStart(16, '0')
+}
 
 /** 64-bit FNV-1a of [text], in hex: stable across runs and platforms, for post keys and change checks. */
 fun stableHash(text: String): String {

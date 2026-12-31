@@ -60,7 +60,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(9L, RexDatabase.Schema.version)
+        assertEquals(10L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -104,7 +104,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val q = db.rexQueries
-        assertEquals(9L, RexDatabase.Schema.version)
+        assertEquals(10L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -162,7 +162,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db) { 2000L }
-        assertEquals(9L, RexDatabase.Schema.version)
+        assertEquals(10L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -214,7 +214,7 @@ class MigrationTest {
 
         val db = jvmDatabase(file.path)
         val repo = RexRepository(db)
-        assertEquals(9L, RexDatabase.Schema.version)
+        assertEquals(10L, RexDatabase.Schema.version)
         assertEquals(RexDatabase.Schema.version, DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
             c.createStatement().use { it.executeQuery("PRAGMA user_version").getLong(1) }
         })
@@ -243,5 +243,40 @@ class MigrationTest {
         // The table of removals works
         repo.deleteRule(1)
         assertEquals(1, db.rexQueries.removedItems().executeAsList().size)
+    }
+
+    /** The owner's phone has 0.7.0's database (schema 9), which knew no icons. */
+    @Test
+    fun a070DatabaseGetsRoomForIconsAndKeepsItsBlogs() {
+        val file = Files.createTempFile("rex-v9", ".db").toFile().also { it.delete(); it.deleteOnExit() }
+        val v9 = javaClass.getResource("/schema-v9.sql")!!.readText()
+        DriverManager.getConnection("jdbc:sqlite:${file.path}").use { c ->
+            c.createStatement().use { st ->
+                v9.lines().joinToString("\n") { it.substringBefore("--") }
+                    .split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { st.execute(it) }
+                st.execute("INSERT INTO Feed(id, title, siteUrl, feedUrl, addedAt) VALUES (1, 'Blog', 'https://b1.example', 'https://b1.example/feed', 77)")
+                st.execute("INSERT INTO LocalFeed(id, feedUrl, title, addedAt, changedBy) VALUES (1, 'https://b1.example/feed', 'Blog', 77, 'x')")
+                st.execute("PRAGMA user_version = 9")
+            }
+        }
+
+        val q = jvmDatabase(file.path).rexQueries
+        assertEquals(10L, RexDatabase.Schema.version)
+        val feed = q.feedById(1).executeAsOne()
+        assertEquals("Blog", feed.title)
+        assertEquals(77L, feed.addedAt)
+        assertEquals(null, feed.icon)
+        val local = q.localFeedById(1).executeAsOne()
+        assertEquals("x", local.changedBy)
+        assertEquals(null, local.icon)
+        assertEquals("" to 0L, local.feedIcon to local.iconNext, "one is looked for after the next refresh")
+        // and the table works
+        q.setFeedIcon("miniflux-3", 1)
+        assertEquals(listOf("miniflux-3"), q.iconsWanted().executeAsList())
+        q.putIcon("miniflux-3", byteArrayOf(1, 2))
+        assertEquals(emptyList(), q.iconsWanted().executeAsList())
+        val use = q.iconUses().executeAsOne()
+        assertEquals(1L, use.feedId)
+        assertEquals(listOf<Byte>(1, 2), q.iconData(use.iconId).executeAsOne().toList())
     }
 }

@@ -1,5 +1,6 @@
 package io.github.reosam.rex.local
 
+import io.github.reosam.rex.data.siteHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,6 +52,8 @@ class FoundFeed(
     val etag: String? = null,
     val lastModified: String? = null,
     private val serverTitle: String = "",
+    /** The icons of the page it was found through, best first: "Add a blog" has read that page already. */
+    val pageIcons: List<String> = emptyList(),
 ) {
     val title: String get() = (feed?.title ?: serverTitle).ifBlank { url }
     val newest: ParsedEntry? get() = feed?.entries?.maxByOrNull { it.published ?: Long.MIN_VALUE }
@@ -86,17 +89,18 @@ class FeedDiscovery(private val fetcher: FeedFetcher) {
         asFeed(first, subscribeAt)?.let { return listOf(it) }
 
         val linked = feedLinksInPage(first.body, first.url).map { it.url }.distinct()
-        val found = tryAll(linked)
+        val icons = iconLinksInPage(first.body, first.url)
+        val found = tryAll(linked, first.url, icons)
         if (found.isNotEmpty()) return found
         val guesses = usualPlaces(first.url).filter { it !in linked }
-        return tryAll(guesses).ifEmpty { throw DiscoveryException("Found no feed at that address.") }
+        return tryAll(guesses, first.url, icons).ifEmpty { throw DiscoveryException("Found no feed at that address.") }
     }
 
-    private suspend fun tryAll(urls: List<String>): List<FoundFeed> = coroutineScope {
+    private suspend fun tryAll(urls: List<String>, page: String, pageIcons: List<String>): List<FoundFeed> = coroutineScope {
         urls.take(MAX_CANDIDATES).map { url ->
             async {
                 try {
-                    (fetcher.fetch(url, null, null) as? FeedResponse.Fetched)?.let { asFeed(it, it.movedTo ?: url) }
+                    (fetcher.fetch(url, null, null) as? FeedResponse.Fetched)?.let { asFeed(it, it.movedTo ?: url, page, pageIcons) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -106,8 +110,11 @@ class FeedDiscovery(private val fetcher: FeedFetcher) {
         }.awaitAll().filterNotNull().distinctBy { it.url }
     }
 
-    private fun asFeed(r: FeedResponse.Fetched, subscribeAt: String): FoundFeed? = try {
-        FoundFeed(subscribeAt, parseFeed(r.body, r.url), r.etag, r.lastModified)
+    private fun asFeed(r: FeedResponse.Fetched, subscribeAt: String, page: String = "", pageIcons: List<String> = emptyList()): FoundFeed? = try {
+        val feed = parseFeed(r.body, r.url)
+        // A page can point to another site's feed, whose icon isn't this page's
+        val itsPage = siteHost(feed.siteUrl.ifEmpty { r.url }) == siteHost(page)
+        FoundFeed(subscribeAt, feed, r.etag, r.lastModified, pageIcons = if (itsPage) pageIcons else emptyList())
     } catch (e: Exception) {
         null // a web page, or nothing a feed reader can read
     }

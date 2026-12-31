@@ -3,6 +3,8 @@
 # Revolution, Dynomight and Wait But Why), and saves Home, a blog's page, the reader, Levels, Digest, Search, Settings and
 # Filters in light and dark as the artifact rex-screenshots.
 #
+# It then signs Rex in to a Miniflux of its own, with made-up blogs, and checks the icons before their names.
+#
 # This is the one job that fetches real blogs, and only these five: the tests never do, and nothing here
 # touches anyone's Miniflux or the private test data. Posts and images stay on the runner and the emulator;
 # nothing from the blogs is committed.
@@ -68,6 +70,9 @@ jobs:
       - name: Find and check the five blogs' feeds
         run: python3 .github/screenshots/blogs.py "$RUNNER_TEMP/blogs"
 
+      - name: Made-up blogs with made-up icons, and a Miniflux that follows them
+        run: python3 .github/screenshots/icons/made_up_blogs.py "$RUNNER_TEMP/sites" "$RUNNER_TEMP/miniflux.json"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -83,7 +88,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 .github/screenshots/drive.py "$RUNNER_TEMP/rex.apk" "$RUNNER_TEMP/blogs/rex-screenshots-settings.json" "$RUNNER_TEMP/blogs/plan.json" screenshots
+          script: python3 .github/screenshots/drive.py "$RUNNER_TEMP/rex.apk" "$RUNNER_TEMP/blogs/rex-screenshots-settings.json" "$RUNNER_TEMP/blogs/plan.json" screenshots "$RUNNER_TEMP/miniflux.json"
 
       - name: Report
         if: always()

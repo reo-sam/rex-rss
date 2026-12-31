@@ -1,0 +1,39 @@
+# Screenshots job only: an empty Miniflux and the made-up sites that made_up_blogs.py writes, for the check of
+# the blogs' icons. Never holds real data.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: miniflux
+      POSTGRES_PASSWORD: miniflux
+      POSTGRES_DB: miniflux
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "miniflux"]
+      interval: 5s
+      retries: 20
+
+  sites:
+    image: nginx:alpine
+    volumes:
+      - ${SITES}:/sites:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      default:
+        aliases: [lantern.test, ink.test, star.test, rivers.test, one.platform.test, two.platform.test]
+
+  miniflux:
+    image: miniflux/miniflux:2.3.6
+    depends_on:
+      db:
+        condition: service_healthy
+      sites:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://miniflux:miniflux@db/miniflux?sslmode=disable
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: test123
+      FETCHER_ALLOW_PRIVATE_NETWORKS: "1"

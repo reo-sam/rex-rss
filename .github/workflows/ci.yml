@@ -63,6 +63,15 @@ jobs:
           REX_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew --console=plain :shared:allTests :androidApp:testDebugUnitTest :androidApp:assembleDebug :desktopApp:build :desktopApp:packageDeb
 
+      # Home and the Digest as BlogIconUiTest drew them, in every theme: made-up blogs with made-up icons
+      - name: Upload pictures of Home
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rex-home-pictures
+          path: shared/build/home-pictures/*.png
+          if-no-files-found: warn
+
       # Releases ship a release build: not debuggable, no "Crash now". Same key, so it installs over test builds.
       - name: Android release APK
         if: env.REX_RELEASE != ''
